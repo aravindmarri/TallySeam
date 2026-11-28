@@ -102,6 +102,15 @@ StatementRepository ─▶ ImportedStatement / StatementTransaction / Reconcilia
 - **Transaction delete:** deleting a transaction always asks for confirmation. Duplicating opens an unsaved draft.
 - **Store errors:** on a store-open failure the app shows an error. It never resets the store.
 
+## Getting started guide
+
+`Features/Onboarding` shows two steps (welcome, "How do you usually pay?") in place of the tabs, inside the lock. `OnboardingDecision`
+runs once at launch, after seeding: the guide opens by itself only when the `onboarding.completed` flag (UserDefaults) is unset and
+the store holds nothing the user made (transactions, payment methods, bills, budgets, receipts, statements, investments,
+check-ins, split people, own categories, or an enabled lock). Seeded categories, settings and subscription types don't count. An
+existing user gets the flag set. Finishing or skipping sets it too. The payment step reuses active methods, turns inactive ones back
+on and creates only missing types, so repeating it adds nothing. Settings → Getting Started reopens it. No schema change.
+
 ## Diagnostics
 
 `Services/Diagnostics` is separate from financial data. `DiagnosticsService` (injected as `AppLogger`, shared instance by default) checks

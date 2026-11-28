@@ -28,6 +28,9 @@ final class AppContainer {
     let textRecognizer: any ReceiptTextRecognizing
     let categorySuggester: any CategorySuggesting
     var selectedTab: AppTab = .home
+    let onboardingStore: OnboardingStore
+    /// The getting-started guide, when it is showing. Shown inside the lock, in place of the tabs.
+    var onboarding: OnboardingMode?
 
     init(persistence: PersistenceService,
          receiptStorage: ReceiptStorageService,
@@ -35,9 +38,11 @@ final class AppContainer {
          textRecognizer: any ReceiptTextRecognizing = VisionReceiptOCRService(),
          categorySuggester: any CategorySuggesting = HeuristicCategorySuggestionService(),
          authenticator: any DeviceAuthenticating = LocalDeviceAuthenticator(),
-         diagnostics: DiagnosticsService = .shared) {
+         diagnostics: DiagnosticsService = .shared,
+         onboardingStore: OnboardingStore = OnboardingStore()) {
         self.persistence = persistence
         self.diagnostics = diagnostics
+        self.onboardingStore = onboardingStore
         self.finance = finance
         self.transactions = TransactionRepository(context: persistence.context, logger: diagnostics)
         self.referenceData = ReferenceDataRepository(context: persistence.context)
@@ -61,6 +66,10 @@ final class AppContainer {
         try persistence.seedDefaultsIfNeeded()
         let container = AppContainer(persistence: persistence, receiptStorage: try ReceiptStorageService.live())
         _ = try? container.receipts.removeOrphanedImages()
+        // Decided once, after seeding, so seeded defaults never make a fresh install look like an existing one.
+        if OnboardingDecision.shouldShowAtLaunch(context: persistence.context, store: container.onboardingStore) {
+            container.onboarding = .firstLaunch
+        }
         return container
     }
 

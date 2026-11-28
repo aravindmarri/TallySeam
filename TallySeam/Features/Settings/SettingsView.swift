@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
+    @Environment(AppContainer.self) private var app
     @Query private var settings: [AppSettings]
 
     var body: some View {
@@ -30,6 +31,7 @@ struct SettingsView: View {
                     NavigationLink { DeveloperDiagnosticsView() } label: { Label("Developer Diagnostics", systemImage: "stethoscope") }
                 }
                 Section("About") {
+                    Button { app.onboarding = .reopened } label: { Label("Getting Started", systemImage: "hand.wave") }
                     NavigationLink { PrivacyInfoView() } label: { Label("Privacy", systemImage: "lock.shield") }
                     NavigationLink { AboutDeveloperView() } label: { Label("About the Developer", systemImage: "person.crop.circle") }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
