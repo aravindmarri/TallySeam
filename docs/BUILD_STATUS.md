@@ -1,21 +1,27 @@
 # Build Status
 
-_Last updated: 2026-11-24 (CI run #64)_
+_Last updated: 2026-11-28 (CI run #67)_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-15` runner, XcodeGen).
 
-## Latest: CI run #64, commit `1f40a9e` (version 1.3)
+## Latest: CI run #67, commit `6040807` (getting started guide)
 
 | Check | Result |
 |---|---|
-| Simulator compile and tests | **Pass: 302 of 302** |
-| Unsigned IPA | **Pass:** 1.3 (64), arm64 device build, 2,119,380 bytes |
-| dSYM | **Pass:** UUID `98BE669A-F049-3AB2-A271-1FDD3445C314` matches the app; kept 90 days |
+| Simulator compile and tests | **Pass: 309 of 309** (6 new onboarding tests) |
+| Unsigned IPA | **Pass:** 1.3 (67), arm64 device build, 2,152,373 bytes |
+| dSYM | **Pass:** UUID `581C0F24-E7E6-3D53-B3DA-50B49AB3FA50` matches the app; kept 90 days |
 | Debug-only diagnostic actions absent from the release binary | **Pass** |
+| Getting started guide on a real iPhone | **Not done** |
 | MetricKit delivery on a real iPhone | **Not done** (simulator tests use synthetic data) |
-| Run on a real iPhone | **Not done** |
 
-Run: https://github.com/aravindmarri/TallySeam/actions/runs/45541535031
+Run: https://github.com/aravindmarri/TallySeam/actions/runs/46187034275
+
+The version was raised to 1.4 after this run. v1.3 is tagged on run #66 (`5e8e062`).
+
+## CI run #64, commit `1f40a9e` (version 1.3)
+
+302 of 302 tests, IPA 1.3 (64). Run: https://github.com/aravindmarri/TallySeam/actions/runs/45541535031
 
 Runs #62 (a repeated end of one operation crashed) and #63 (a test used fractional seconds) failed and were fixed.
 
