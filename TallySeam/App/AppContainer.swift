@@ -23,6 +23,7 @@ final class AppContainer {
     let investments: InvestmentRepository
     let splits: SplitRepository
     let subscriptions: SubscriptionRepository
+    let reminders: BillReminderService
     let lock: AppLockController
     let diagnostics: DiagnosticsService
     let textRecognizer: any ReceiptTextRecognizing
@@ -39,7 +40,8 @@ final class AppContainer {
          categorySuggester: any CategorySuggesting = HeuristicCategorySuggestionService(),
          authenticator: any DeviceAuthenticating = LocalDeviceAuthenticator(),
          diagnostics: DiagnosticsService = .shared,
-         onboardingStore: OnboardingStore = OnboardingStore()) {
+         onboardingStore: OnboardingStore = OnboardingStore(),
+         notificationScheduler: any NotificationScheduling = SystemNotificationScheduler()) {
         self.persistence = persistence
         self.diagnostics = diagnostics
         self.onboardingStore = onboardingStore
@@ -55,6 +57,7 @@ final class AppContainer {
         self.investments = InvestmentRepository(context: persistence.context, logger: diagnostics)
         self.splits = SplitRepository(context: persistence.context)
         self.subscriptions = SubscriptionRepository(context: persistence.context)
+        self.reminders = BillReminderService(context: persistence.context, scheduler: notificationScheduler)
         let lockEnabled = (try? persistence.context.fetch(FetchDescriptor<AppSettings>()).first?.requireBiometricUnlock) ?? false
         self.lock = AppLockController(isEnabled: lockEnabled, authenticator: authenticator)
         self.textRecognizer = textRecognizer

@@ -23,6 +23,7 @@ struct SettingsView: View {
                 if let s = settings.first {
                     SecuritySection(settings: s)
                 }
+                BillRemindersSection()
                 SmartSuggestionsSection()
                 Section("Data") {
                     NavigationLink { DataManagementView() } label: { Label("Backup & Data", systemImage: "externaldrive") }
@@ -59,6 +60,72 @@ private struct PreferencesSection: View {
     }
 }
 
+/// Optional local reminders before bills are due. Off by default; permission is asked only when turned on.
+private struct BillRemindersSection: View {
+    @Environment(AppContainer.self) private var app
+    @AppStorage(BillReminderSettings.enabledKey) private var isEnabled = false
+    @AppStorage(BillReminderSettings.daysBeforeKey) private var daysBefore = BillReminderSettings.defaultDaysBefore
+    @AppStorage(BillReminderSettings.minuteOfDayKey) private var minuteOfDay = BillReminderSettings.defaultMinuteOfDay
+    @AppStorage(BillReminderSettings.showDetailsKey) private var showDetails = false
+    @State private var authorization: ReminderAuthorization?
+    @State private var isAsking = false
+
+    private var time: Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60, second: 0, of: .now) ?? .now },
+                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); minuteOfDay = (c.hour ?? 9) * 60 + (c.minute ?? 0) })
+    }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { isEnabled }, set: turn)) { Label("Bill Reminders", systemImage: "bell.badge") }
+                .disabled(isAsking)
+            if isEnabled {
+                Picker("Remind Me", selection: $daysBefore) {
+                    ForEach(BillReminderSettings.dayChoices, id: \.self) { Text(BillReminderSettings.daysBeforeLabel($0)).tag($0) }
+                }
+                DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
+                Toggle("Show Bill Names and Amounts", isOn: $showDetails)
+            }
+        } header: {
+            Text("Reminders")
+        } footer: {
+            Text(footer)
+        }
+        .task { authorization = await app.reminders.authorization() }
+        .onChange(of: daysBefore) { app.reminders.refresh() }
+        .onChange(of: minuteOfDay) { app.reminders.refresh() }
+        .onChange(of: showDetails) { app.reminders.refresh() }
+    }
+
+    private var footer: String {
+        if authorization == .denied {
+            return "Notifications are turned off for TallySeam. To get reminders, open the iPhone Settings app, find TallySeam and turn on Notifications."
+        }
+        var text = "Reminders for active recurring bills, including subscriptions you track as bills, are scheduled on this iPhone. Nothing is sent anywhere."
+        if isEnabled && !showDetails { text += " They say only that a bill is due, so no names or amounts show on the Lock Screen." }
+        return text
+    }
+
+    private func turn(_ on: Bool) {
+        guard on else {
+            isEnabled = false
+            app.reminders.refresh()
+            return
+        }
+        isAsking = true
+        Task {
+            var status = await app.reminders.authorization()
+            if status == .notDetermined {
+                status = await app.reminders.requestAuthorization() ? .allowed : .denied
+            }
+            authorization = status
+            isEnabled = status == .allowed
+            isAsking = false
+            app.reminders.refresh()
+        }
+    }
+}
+
 /// Optional Apple Intelligence for statement suggestions. Off by default; the built-in rules always work.
 private struct SmartSuggestionsSection: View {
     @AppStorage(DescriptionAssistantFactory.preferenceKey) private var useOnDeviceModel = false
@@ -86,6 +153,7 @@ struct PrivacyInfoView: View {
                 Label("Data never leaves this iPhone", systemImage: "iphone")
                 Label("No iCloud sync", systemImage: "icloud.slash")
                 Label("Receipts read on-device with Apple Vision", systemImage: "text.viewfinder")
+                Label("Bill reminders scheduled on this iPhone", systemImage: "bell.badge")
             }
             Section("Optional Diagnostics") {
                 Text("Developer Diagnostics is off unless you turn it on. \(DeveloperDiagnosticsView.privacyText) Records are deleted after 7 days.")

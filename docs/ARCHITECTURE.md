@@ -111,6 +111,16 @@ check-ins, split people, own categories, or an enabled lock). Seeded categories,
 existing user gets the flag set. Finishing or skipping sets it too. The payment step reuses active methods, turns inactive ones back
 on and creates only missing types, so repeating it adds nothing. Settings → Getting Started reopens it. No schema change.
 
+## Bill reminders
+
+`Services/BillReminders.swift`. `BillReminderPlanner` is pure: for each active bill it takes the next due date and the ones after it
+(walking forward past an unpaid old date), up to 3 per bill within 120 days, at the chosen time 0, 1, 2, 3 or 7 days before, and keeps
+the 60 soonest (iOS allows 64 pending). By default a reminder has no bill name or amount, and bills due the same day share one.
+`BillReminderService` replaces every pending notification whose id starts with `bill-reminder.` on each refresh, so a paid, edited,
+paused or deleted bill never leaves a stale reminder. `RootTabView` refreshes when any bill changes and when the app becomes active;
+the Settings section refreshes when a choice changes. Choices live in UserDefaults (off by default). Permission is requested only
+when the user turns reminders on. No schema change.
+
 ## Diagnostics
 
 `Services/Diagnostics` is separate from financial data. `DiagnosticsService` (injected as `AppLogger`, shared instance by default) checks

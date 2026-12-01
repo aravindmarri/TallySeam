@@ -133,6 +133,7 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 ## Privacy
 
 - Everything stays on the device. The app has no iCloud sync, analytics, ads or accounts, and never connects to your bank.
+- Bill reminders are off by default. They are local notifications scheduled on the iPhone, and notification permission is asked only when you turn them on. Unless you choose otherwise, a reminder says only that a bill is due, with no name or amount.
 - Developer Diagnostics is off by default, stays on the device and is shared only by a manual export. It holds no personal or financial data: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - Never commit screenshots of real finances, real receipts, local databases, exports, signing keys or credentials. `.gitignore` blocks common cases, but always review `git status` before committing.
 
