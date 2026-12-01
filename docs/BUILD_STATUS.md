@@ -1,10 +1,26 @@
 # Build Status
 
-_Last updated: 2026-11-28 (CI run #67)_
+_Last updated: 2026-12-01 (CI run #69)_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-15` runner, XcodeGen).
 
-## Latest: CI run #67, commit `6040807` (getting started guide)
+## Latest: CI run #69, commit `6527878` (bill reminders)
+
+| Check | Result |
+|---|---|
+| Simulator compile and tests | **Pass: 321 of 321** (12 new reminder tests) |
+| Unsigned IPA | **Pass:** 1.4 (69), arm64 device build, 2,180,581 bytes |
+| dSYM | **Pass:** UUID `BCADFA27-CAC3-37D3-ACDA-A2C940671986` matches the app; kept 90 days |
+| Debug-only diagnostic actions absent from the release binary | **Pass** |
+| Bill reminders delivered on a real iPhone | **Not done** |
+| Getting started guide on a real iPhone | **Not done** |
+| MetricKit delivery on a real iPhone | **Not done** (simulator tests use synthetic data) |
+
+Run: https://github.com/aravindmarri/TallySeam/actions/runs/46743785614
+
+The version was raised to 1.5 after this run. v1.4 is tagged on run #68 (`2c10106`).
+
+## CI run #67, commit `6040807` (getting started guide)
 
 | Check | Result |
 |---|---|
@@ -12,7 +28,6 @@ Development happens on Windows. iOS builds and tests run on GitHub Actions (`.gi
 | Unsigned IPA | **Pass:** 1.3 (67), arm64 device build, 2,152,373 bytes |
 | dSYM | **Pass:** UUID `581C0F24-E7E6-3D53-B3DA-50B49AB3FA50` matches the app; kept 90 days |
 | Debug-only diagnostic actions absent from the release binary | **Pass** |
-| Getting started guide on a real iPhone | **Not done** |
 | MetricKit delivery on a real iPhone | **Not done** (simulator tests use synthetic data) |
 
 Run: https://github.com/aravindmarri/TallySeam/actions/runs/46187034275

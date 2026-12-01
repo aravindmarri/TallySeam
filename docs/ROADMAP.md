@@ -16,6 +16,6 @@
 
 | 9. Developer diagnostics | Optional local logs, MetricKit reports, performance times, manual export: see docs/DIAGNOSTICS.md | Code complete; real-device MetricKit check pending |
 | 10. Getting started guide | Two-step first-launch guide, optional payment setup, first expense; reopened from Settings | **Done:** CI passing (run #67); iPhone check pending |
-| 11. Bill reminders | Optional local notifications before bills are due, private by default, permission asked only when turned on | Code complete; CI and iPhone check pending |
+| 11. Bill reminders | Optional local notifications before bills are due, private by default, permission asked only when turned on | **Done:** CI passing (run #69); iPhone check pending |
 
 **Status:** Phases 1–7b compile and pass 236 automated tests on GitHub Actions (run #39). Manual on-device testing is still pending.
