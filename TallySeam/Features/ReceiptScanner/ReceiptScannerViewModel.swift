@@ -9,6 +9,8 @@ struct ReceiptReviewState: Identifiable {
     var parsed: ParsedReceipt?
     var ocrFailed: Bool
     var suggestion: CategorySuggestion?
+    /// The on-device model's answer after checking, when Apple Intelligence was used.
+    var modelCheck: CheckedModelReceipt? = nil
 }
 
 /// Builds a pre-filled, *unsaved* transaction draft from an image. Saving only happens after the
@@ -21,7 +23,8 @@ final class ReceiptScannerViewModel {
     var errorMessage: String?
 
     func process(imageData: Data, currencyCode: String, recognizer: any ReceiptTextRecognizing,
-                 suggester: any CategorySuggesting, categories: [CategoryOption], history: [TransactionRecord]) async {
+                 suggester: any CategorySuggesting, categories: [CategoryOption], history: [TransactionRecord],
+                 modelReader: (any ReceiptModelReading)? = nil) async {
         isProcessing = true
         defer { isProcessing = false }
 
@@ -38,7 +41,18 @@ final class ReceiptScannerViewModel {
             lines = []   // OCR failure is not fatal: the user can still enter everything manually.
         }
 
-        let parsed = lines.isEmpty ? nil : ReceiptParserService().parse(lines: lines, defaultCurrency: currencyCode)
+        var parsed = lines.isEmpty ? nil : ReceiptParserService().parse(lines: lines, defaultCurrency: currencyCode)
+        // Optional Apple Intelligence pass. Its answer is checked against the text and merged over the
+        // rule-based result only where it passes; any failure leaves the rule-based result as it was.
+        var modelCheck: CheckedModelReceipt?
+        if !lines.isEmpty, let modelReader {
+            let code = parsed?.currencyCode?.value ?? currencyCode
+            if let fields = await modelReader.read(lines: lines, currencyCode: code) {
+                let checked = ModelReceiptChecker.check(fields, lines: lines, currencyCode: code)
+                parsed = ModelReceiptChecker.merge(rules: parsed, model: checked, lines: lines)
+                modelCheck = checked
+            }
+        }
         let text = lines.joined(separator: "\n")
         var draft = Self.makeDraft(from: parsed, defaultCurrency: currencyCode)
         let suggestion = suggester.suggest(merchant: parsed?.merchant?.value, receiptText: text, kind: .expense,
@@ -47,7 +61,7 @@ final class ReceiptScannerViewModel {
 
         review = ReceiptReviewState(
             receipt: ReceiptImport(jpegData: image.jpeg, fingerprint: fingerprint, recognizedText: text.isEmpty ? nil : text, parsed: parsed),
-            draft: draft, parsed: parsed, ocrFailed: lines.isEmpty, suggestion: suggestion)
+            draft: draft, parsed: parsed, ocrFailed: lines.isEmpty, suggestion: suggestion, modelCheck: modelCheck)
     }
 
     /// Pure mapping from parsed values to an editable expense draft.

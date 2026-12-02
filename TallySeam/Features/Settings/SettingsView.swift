@@ -126,7 +126,7 @@ private struct BillRemindersSection: View {
     }
 }
 
-/// Optional Apple Intelligence for statement suggestions. Off by default; the built-in rules always work.
+/// Optional Apple Intelligence for receipts and statement suggestions. Off by default; the built-in rules always work.
 private struct SmartSuggestionsSection: View {
     @AppStorage(DescriptionAssistantFactory.preferenceKey) private var useOnDeviceModel = false
 
@@ -138,7 +138,7 @@ private struct SmartSuggestionsSection: View {
             Text("Smart Suggestions")
         } footer: {
             Text(DescriptionAssistantFactory.isOnDeviceModelAvailable
-                 ? "Helps explain unusual statement descriptions and suggest merchant names, on this iPhone only. It never changes amounts or saves anything by itself."
+                 ? "Helps read receipts and explain unusual statement descriptions, on this iPhone only. Every amount it reads is checked against the receipt, and it never saves anything by itself."
                  : DescriptionAssistantFactory.onDeviceModelStatus + " The built-in rules work fully offline.")
         }
     }

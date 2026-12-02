@@ -135,7 +135,8 @@ struct ReceiptScannerView: View {
     private func process(_ data: Data) async {
         let options = categories.map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) }
         await model.process(imageData: data, currencyCode: currency, recognizer: app.textRecognizer,
-                            suggester: app.categorySuggester, categories: options, history: transactions.map(\.record))
+                            suggester: app.categorySuggester, categories: options, history: transactions.map(\.record),
+                            modelReader: ReceiptModelReaderFactory.make())
     }
 }
 

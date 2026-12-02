@@ -45,6 +45,7 @@ struct ReceiptReviewView: View {
                 detailsSection
                 categorySection
                 paymentSection
+                modelSection
                 recognizedTextSection
             }
             .brandScreen()
@@ -97,6 +98,38 @@ struct ReceiptReviewView: View {
                 Label("Check the highlighted fields before saving.", systemImage: "checkmark.shield")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if let check = state.modelCheck {
+                    Label(check.isRejected
+                          ? "Apple Intelligence's total didn't match the receipt, so the built-in rules were used for the amount."
+                          : (check.totalReconciles ? "Read with Apple Intelligence on this iPhone. The totals add up."
+                                                   : "Read with Apple Intelligence on this iPhone. Check the total."),
+                          systemImage: check.isRejected ? "exclamationmark.triangle" : "sparkles")
+                        .font(.subheadline)
+                        .foregroundStyle(check.isRejected ? Color.orange : Color.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var modelSection: some View {
+        if let check = state.modelCheck {
+            if !check.items.isEmpty {
+                Section("Items on Receipt") {
+                    ForEach(Array(check.items.enumerated()), id: \.offset) { _, item in
+                        LabeledContent(item.name, value: CurrencyMath.format(item.minorUnits, currencyCode: draft.currencyCode))
+                    }
+                    if let tip = check.tipMinorUnits {
+                        LabeledContent("Tip", value: CurrencyMath.format(tip, currencyCode: draft.currencyCode))
+                    }
+                }
+            }
+            Section {
+                DisclosureGroup("How Apple Intelligence Was Checked") {
+                    ForEach(Array(check.notes.enumerated()), id: \.offset) { _, note in
+                        Text(note).font(.footnote)
+                    }
+                }
             }
         }
     }
