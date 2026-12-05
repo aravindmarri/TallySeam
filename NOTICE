@@ -12,15 +12,19 @@ Apache License, Version 2.0, and remain reserved. This covers these files:
   TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/
   branding/AppIcon-1024.png
   branding/am-logo.svg
+  the icon design drawn by tools/make_app_icon.py (the script itself is
+  licensed under the Apache License, Version 2.0)
 
 It also covers the official distribution identity: the bundle identifier
 io.github.aravindmarri.tallyseam and any official App Store listing.
 
 Under section 6 of the License, no permission is granted to use the
-TallySeam name or logos. If you redistribute the app or build a modified
-version, use a different name, a different icon and a different bundle
-identifier, and do not suggest that your build is the official TallySeam app
-or that it is endorsed by the project.
+TallySeam name or logos. If you distribute a build other than by
+contributing back to this repository, including a fork, a modified version or
+a rebuilt IPA, use a different name, a different icon and a different bundle
+identifier, remove or replace the maintainer's name, biography and links on
+the About the Developer screen, and do not suggest that your build is the
+official TallySeam app or that it is endorsed by the project.
 
 Third-party software
 

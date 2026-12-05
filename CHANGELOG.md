@@ -11,13 +11,14 @@ of the app, or contributors, would notice are listed.
 
 ## [Unreleased]
 
-Open-source project files. No change to the app.
+Open-source project files and repository security. No change to the app.
 
 ### Added
 
-- Apache License 2.0 for the source code. The TallySeam name, the app icon, the AM logo and the
-  official bundle ID are not licensed under Apache-2.0. Forks must use their own name, icon and
-  bundle ID. The NOTICE file lists the reserved files.
+- Apache License 2.0 for the source code. The TallySeam name, the app icon, the AM logo, the
+  official bundle ID and any official App Store listing are not licensed under Apache-2.0.
+  Builds distributed other than by contributing back must use their own name, icon and bundle ID.
+  The NOTICE file lists the reserved files.
 - Contribution guide. Contributions are accepted under the Developer Certificate of Origin 1.1,
   using a sign-off on each commit (`git commit -s`). The DCO text is in the DCO file. There is no
   CLA.
@@ -29,6 +30,21 @@ Open-source project files. No change to the app.
 - CODEOWNERS file.
 - Dependabot configuration that keeps the GitHub Actions used by CI up to date.
 - This changelog.
+
+### Security
+
+- CI hardening: every GitHub Action is pinned to a full commit SHA, workflows run with read-only
+  permissions by default, checkouts don't keep credentials, and XcodeGen is installed from a
+  pinned, checksum-verified release. Builds use a fixed macOS runner version (`macos-26`) and a
+  pinned Xcode version.
+- The unsigned IPA is archived only after the tests pass, and is published only for runs on the
+  repository's branches, never for pull requests. It comes with a SHA-256 checksum, the source
+  commit, and (for builds from `main`) a signed build provenance attestation.
+- New checks on pull requests: DCO sign-off, dependency review, and a workflow policy check
+  (`tools/check_workflows.py`) that blocks unpinned actions, `pull_request_target`, untrusted
+  text in scripts, and secrets in pull request workflows.
+- CodeQL analysis of the Swift code and the workflows, and OpenSSF Scorecard.
+- Rulesets for `main` and release tags, kept in `.github/rulesets`, and a maintainer guide.
 
 ## [1.5] - 2026-12-01
 

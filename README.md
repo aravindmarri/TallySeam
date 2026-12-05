@@ -39,7 +39,10 @@ Install and test TallySeam on your own iPhone from a Windows PC, **free**: no pa
 1. Sign in to GitHub and open the repository's **Actions** tab, then the **iOS Build** workflow.
 2. Open the most recent run with a green tick on `main`.
 3. Under **Artifacts**, download **`TallySeam-unsigned-ipa`**. GitHub delivers it as a ZIP, so unzip it to get **`TallySeam-unsigned.ipa`**.
-4. Artifacts are kept for 14 days. If they have expired, open **iOS Build → Run workflow** on `main` to build a fresh one. This is free for a public repository.
+4. Artifacts are kept for 14 days. The next change merged into `main` produces a fresh one; if you need one sooner, ask in a discussion and the maintainer can run the workflow again.
+5. Optional: check the download. The artifact also holds `TallySeam-unsigned.ipa.sha256` and `BUILD_INFO.txt`, which record the checksum and the exact commit. IPAs built from `main` also carry a signed build provenance attestation, which you can check with `gh attestation verify TallySeam-unsigned.ipa -R aravindmarri/TallySeam`.
+
+Only download IPAs from runs on `main` in this repository. Pull request runs build and check the app but do not publish an IPA.
 
 The IPA is **unsigned and can't be installed as-is**. Sideloadly signs it with your Apple Account in the next step. CI checks that it is the real arm64 iPhone app (not the simulator build) with bundle ID `io.github.aravindmarri.tallyseam`.
 
@@ -107,7 +110,7 @@ These checks are **not** compilation. Type errors, API misuse and test failures 
 
 ## Building on a Mac
 
-Requirements: macOS with **Xcode 16 or later** (iOS 17+ SDK, Swift Testing) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: macOS with **Xcode 26** (CI uses Xcode 26.6; iOS 17+ deployment target, Swift Testing) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 XcodeGen is a build-time tool only; the app has no dependencies.
 
 ```bash
@@ -157,6 +160,7 @@ Please don't report security problems in public issues. Use GitHub's private vul
 - [Governance](GOVERNANCE.md)
 - [Support](SUPPORT.md)
 - [Changelog](CHANGELOG.md)
+- [Maintainer guide](docs/MAINTAINER_GUIDE.md)
 - [License](LICENSE) and [Notice](NOTICE)
 
 ## License
@@ -165,4 +169,4 @@ Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTI
 
 ## Name and branding
 
-The TallySeam name, the app icon (`TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/` and `branding/AppIcon-1024.png`) and the AM logo (`branding/am-logo.svg`) are not licensed under Apache-2.0 and remain reserved, as does the official bundle ID `io.github.aravindmarri.tallyseam`. If you redistribute or modify the app, use your own name, icon and bundle ID, and don't present your build as the official TallySeam app. See [NOTICE](NOTICE).
+The TallySeam name, the app icon (`TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/`, `branding/AppIcon-1024.png` and the design that `tools/make_app_icon.py` draws), the AM logo (`branding/am-logo.svg`), the official bundle ID `io.github.aravindmarri.tallyseam` and any official App Store listing are not licensed under Apache-2.0 and remain reserved. If you distribute a build other than by contributing back to this repository, including a fork, a modified version or a rebuilt IPA, use your own name, icon and bundle ID, remove or replace the maintainer's name, bio and links on the About the Developer screen, and don't present your build as the official TallySeam app. See [NOTICE](NOTICE).
