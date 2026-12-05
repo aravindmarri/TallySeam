@@ -9,3 +9,7 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci"
+    # One pull request per week for all action updates, so each needs one review and one CI run.
+    groups:
+      actions:
+        patterns: ["*"]

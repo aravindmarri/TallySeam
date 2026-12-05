@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: ios-build-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded pull request runs only; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,28 +20,24 @@ env:
   # Must match PRODUCT_BUNDLE_IDENTIFIER in project.yml. Keeping it stable lets a re-signed
   # build install over the previous one and keep the app's data.
   EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
+  # The Xcode every job builds with (tools/ci_select_xcode.sh). Xcode 26 meets Apple's current
+  # App Store upload requirement and is the newest Xcode CodeQL can analyse Swift with.
+  XCODE_VERSION: "26.6"
 
 jobs:
   build-and-test:
     name: Simulator build and tests
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - name: Use the newest Xcode (needed for Apple Intelligence)
-        run: |
-          # The newest non-beta Xcode on the runner. Xcode 26+ includes the FoundationModels SDK;
-          # with an older Xcode the app builds without Apple Intelligence.
-          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
-          xcodebuild -version
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          if [ -d "$SDK/System/Library/Frameworks/FoundationModels.framework" ]; then
-            echo "::notice title=Apple Intelligence::FoundationModels is in the iOS SDK ($(xcodebuild -version | head -1)); the on-device model can be used"
-          else
-            echo "::warning title=Apple Intelligence::FoundationModels is not in this SDK ($(xcodebuild -version | head -1)); the app is built without Apple Intelligence"
-          fi
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
 
       - name: Show toolchain
         run: |
@@ -51,8 +48,13 @@ jobs:
       - name: Static source checks
         run: python3 tools/check_sources.py
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Workflow policy and tool tests
+        run: |
+          python3 tools/check_workflows.py
+          python3 -m unittest discover -s tools/tests -v
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -60,10 +62,14 @@ jobs:
       - name: Pick an iPhone simulator
         id: sim
         run: |
-          UDID=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones).
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          UDID=$(xcrun simctl list devices available --json | SDK="$SDK" python3 -c '
+          import json, os, sys
           data = json.load(sys.stdin)["devices"]
-          ios = sorted((k for k in data if "iOS" in k), key=lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")], reverse=True)
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")]
+          ios = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
           for runtime in ios:
               for d in data[runtime]:
                   if d["name"].startswith("iPhone"):
@@ -152,7 +158,7 @@ jobs:
 
       - name: Upload logs and test results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: build-and-test-results
           path: |
@@ -163,29 +169,25 @@ jobs:
 
   unsigned-archive:
     name: Unsigned device archive (IPA for re-signing)
-    runs-on: macos-latest
+    # Only archive code whose tests passed.
+    needs: build-and-test
+    runs-on: macos-26
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - name: Use the newest Xcode (needed for Apple Intelligence)
-        run: |
-          # The newest non-beta Xcode on the runner. Xcode 26+ includes the FoundationModels SDK;
-          # with an older Xcode the app builds without Apple Intelligence.
-          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
-          xcodebuild -version
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          if [ -d "$SDK/System/Library/Frameworks/FoundationModels.framework" ]; then
-            echo "::notice title=Apple Intelligence::FoundationModels is in the iOS SDK ($(xcodebuild -version | head -1)); the on-device model can be used"
-          else
-            echo "::warning title=Apple Intelligence::FoundationModels is not in this SDK ($(xcodebuild -version | head -1)); the app is built without Apple Intelligence"
-          fi
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
 
-      - name: Install XcodeGen and generate project
-        run: |
-          brew install xcodegen
-          xcodegen generate
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
 
       - name: Archive for iOS devices without signing
         run: |
@@ -293,24 +295,72 @@ jobs:
           echo "::notice title=dSYM verified::uuid=$SYM_UUID, build=${{ github.run_number }}"
 
       - name: Upload dSYM
-        uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: TallySeam-dSYM-build${{ github.run_number }}-${{ github.sha }}
           path: build/TallySeam.xcarchive/dSYMs
           retention-days: 90
 
+      - name: Record checksum and source
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          cd build
+          shasum -a 256 TallySeam-unsigned.ipa > TallySeam-unsigned.ipa.sha256
+          {
+            echo "TallySeam unsigned IPA"
+            echo "version: $(plutil -extract CFBundleShortVersionString raw verify/Payload/TallySeam.app/Info.plist)"
+            echo "build: $RUN_NUMBER"
+            echo "commit: $SOURCE_SHA"
+            echo "ref: $SOURCE_REF"
+            echo "event: $EVENT"
+            echo "sha256: $(awk '{print $1}' TallySeam-unsigned.ipa.sha256)"
+          } > BUILD_INFO.txt
+          cat BUILD_INFO.txt
+
+      # Pull request builds (including from forks) are archived and verified above, but their IPA
+      # is not published: only builds of code already on this repository's branches are offered.
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: TallySeam-unsigned-ipa
-          path: build/TallySeam-unsigned.ipa
+          path: |
+            build/TallySeam-unsigned.ipa
+            build/TallySeam-unsigned.ipa.sha256
+            build/BUILD_INFO.txt
           retention-days: 14
 
       - name: Upload archive log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: archive-log
           path: build/logs
           if-no-files-found: ignore
           retention-days: 14
+
+  attest:
+    name: Build provenance (main only)
+    # Signs a provenance statement for IPAs built from main, so anyone can check that a download
+    # came from this repository's workflow: gh attestation verify <ipa> -R aravindmarri/TallySeam
+    needs: unsigned-archive
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: TallySeam-unsigned-ipa
+          path: ipa
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ipa/TallySeam-unsigned.ipa
