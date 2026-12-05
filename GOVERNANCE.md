@@ -67,9 +67,6 @@ written.
 The protection rules are kept as files in [`.github/rulesets/`](.github/rulesets) and applied in the repository settings,
 as described in the [maintainer guide](docs/MAINTAINER_GUIDE.md).
 
-**Status:** the rulesets and the related repository settings are switched on after the pull request that adds the workflows is merged, because the required checks must exist first. Until then the maintainer follows these rules by hand.
-
-
 - **`main`:** changes only through pull requests, required checks must pass on an up-to-date branch, review conversations
   must be resolved, squash merge only, no force pushes and no deletion. Nobody, including the maintainer, has a bypass.
 - **Release tags (`v*`):** only the maintainer can create them, and nobody can move or delete one.
