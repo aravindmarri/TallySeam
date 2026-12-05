@@ -1,0 +1,28 @@
+TallySeam
+Copyright 2026 Aravind Marri
+
+This product's source code is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+Name and branding
+
+The TallySeam name, the app icon and the AM logo are not licensed under the
+Apache License, Version 2.0, and remain reserved. This covers these files:
+
+  TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/
+  branding/AppIcon-1024.png
+  branding/am-logo.svg
+
+It also covers the official distribution identity: the bundle identifier
+io.github.aravindmarri.tallyseam and any official App Store listing.
+
+Under section 6 of the License, no permission is granted to use the
+TallySeam name or logos. If you redistribute the app or build a modified
+version, use a different name, a different icon and a different bundle
+identifier, and do not suggest that your build is the official TallySeam app
+or that it is endorsed by the project.
+
+Third-party software
+
+The app bundles no third-party libraries. It uses only Apple system
+frameworks provided by iOS.
