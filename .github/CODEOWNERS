@@ -1,0 +1,142 @@
+# CODEOWNERS for TallySeam
+#
+# GitHub requests a review from the owners listed here when a pull request changes a matching path.
+# The last matching pattern wins, so the default owner comes first and specific paths follow.
+#
+# Today there is one maintainer, so every entry names the same owner. The explicit entries mark the
+# areas where a change needs extra care: financial correctness, privacy, data safety and the build.
+# They also make it easy to add more reviewers for an area later.
+
+# Default owner for everything in the repository.
+*                                                       @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Financial calculations and money handling (money is Int64 minor units)
+# ---------------------------------------------------------------------------
+/TallySeam/Services/FinanceCalculationService.swift     @aravindmarri
+/TallySeam/Services/BudgetCalculationService.swift      @aravindmarri
+/TallySeam/Services/InvestmentCalculations.swift        @aravindmarri
+/TallySeam/Services/SplitCalculations.swift             @aravindmarri
+/TallySeam/Services/BillSchedule.swift                  @aravindmarri
+/TallySeam/Services/CreditCardRepaymentDetector.swift   @aravindmarri
+/TallySeam/Services/SubscriptionService.swift           @aravindmarri
+/TallySeam/Utilities/CurrencyFormatter.swift            @aravindmarri
+/TallySeam/Utilities/DateUtilities.swift                @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Data models and schema versions (never edit a shipped model in place;
+# add a new schema version with a migration in Schema.swift)
+# ---------------------------------------------------------------------------
+/TallySeam/Models/                                      @aravindmarri
+/TallySeam/Models/Schema.swift                          @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Persistence and data access
+# ---------------------------------------------------------------------------
+/TallySeam/Services/PersistenceService.swift            @aravindmarri
+/TallySeam/Services/*Repository.swift                   @aravindmarri
+/TallySeam/App/AppContainer.swift                       @aravindmarri
+
+# ---------------------------------------------------------------------------
+# App lock and authentication
+# ---------------------------------------------------------------------------
+/TallySeam/App/LockGate.swift                           @aravindmarri
+/TallySeam/Services/AppLockService.swift                @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Backup and restore (including backup encryption)
+# ---------------------------------------------------------------------------
+/TallySeam/Services/BackupService.swift                 @aravindmarri
+/TallySeam/Services/BackupCrypto.swift                  @aravindmarri
+/TallySeam/Services/BackupReconciliation.swift          @aravindmarri
+/TallySeam/Features/Settings/DataManagementView.swift   @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Statement parsing, import, review, reconciliation and balance validation
+# ---------------------------------------------------------------------------
+/TallySeam/Services/DocumentReading.swift               @aravindmarri
+/TallySeam/Services/StatementParsing.swift              @aravindmarri
+/TallySeam/Services/StatementImportService.swift        @aravindmarri
+/TallySeam/Services/StatementReview.swift               @aravindmarri
+/TallySeam/Services/StatementReconciliationService.swift @aravindmarri
+/TallySeam/Services/StatementBalanceValidation.swift    @aravindmarri
+/TallySeam/Features/Import/                             @aravindmarri
+
+# ---------------------------------------------------------------------------
+# CSV import and export
+# ---------------------------------------------------------------------------
+/TallySeam/Services/CSVParser.swift                     @aravindmarri
+/TallySeam/Services/CSVTransactionService.swift         @aravindmarri
+/TallySeam/Features/Settings/CSVImportView.swift        @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Duplicate detection
+# ---------------------------------------------------------------------------
+/TallySeam/Services/DuplicateDetectionService.swift     @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Receipts: OCR, parsing and on-device storage
+# ---------------------------------------------------------------------------
+/TallySeam/Services/ReceiptOCRService.swift             @aravindmarri
+/TallySeam/Services/ReceiptParserService.swift          @aravindmarri
+/TallySeam/Services/ReceiptStorageService.swift         @aravindmarri
+/TallySeam/Services/ImageNormalizer.swift               @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Diagnostics and logging (local only, privacy filtered)
+# ---------------------------------------------------------------------------
+/TallySeam/Services/Diagnostics/                        @aravindmarri
+/TallySeam/Features/Settings/Diagnostics/               @aravindmarri
+
+# ---------------------------------------------------------------------------
+# On-device AI integration (Apple Foundation Models)
+# ---------------------------------------------------------------------------
+/TallySeam/Services/DescriptionAssistant.swift          @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Local notifications (bill reminders)
+# ---------------------------------------------------------------------------
+/TallySeam/Services/BillReminders.swift                 @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Tests that guard privacy and data safety
+# ---------------------------------------------------------------------------
+/TallySeam/Tests/PrivacyDataTests.swift                 @aravindmarri
+/TallySeam/Tests/PersistenceTests.swift                 @aravindmarri
+/TallySeam/Tests/DiagnosticsTests.swift                 @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Build, CI and repository automation
+# ---------------------------------------------------------------------------
+/.github/                                               @aravindmarri
+/.github/workflows/                                     @aravindmarri
+/.github/CODEOWNERS                                     @aravindmarri
+/.github/dependabot.yml                                 @aravindmarri
+/project.yml                                            @aravindmarri
+/tools/                                                 @aravindmarri
+/.gitattributes                                         @aravindmarri
+/.gitignore                                             @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Reserved branding (not licensed under Apache-2.0)
+# ---------------------------------------------------------------------------
+/branding/                                              @aravindmarri
+/TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/ @aravindmarri
+
+# ---------------------------------------------------------------------------
+# License and project policy files
+# ---------------------------------------------------------------------------
+/LICENSE                                                @aravindmarri
+/NOTICE                                                 @aravindmarri
+/CODE_OF_CONDUCT.md                                     @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Placeholders for files that do not exist yet.
+# GitHub ignores a pattern until a matching file is added.
+# ---------------------------------------------------------------------------
+# Privacy manifest (App Store requirement), wherever it is added.
+**/PrivacyInfo.xcprivacy                                @aravindmarri
+# Release and signing: entitlements, export options and scripts.
+**/*.entitlements                                       @aravindmarri
+**/ExportOptions*.plist                                 @aravindmarri
+/scripts/                                               @aravindmarri

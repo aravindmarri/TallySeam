@@ -1,0 +1,114 @@
+# Security policy
+
+TallySeam is an offline personal finance recordkeeping app for iPhone. It is maintained by one person, in their own time.
+This page explains how to report a security problem privately, and what to expect after you do.
+
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| 1.5.x | Yes |
+| Older than 1.5 | No |
+
+Only the latest release line gets security fixes. Please check that a problem still happens in the latest release, or on
+`main`, before you report it.
+
+TallySeam is not on the App Store yet. Once it is, the latest App Store version will be the supported version.
+
+## How to report a vulnerability
+
+Report it privately through GitHub private vulnerability reporting:
+
+1. Open the repository's **Security** tab.
+2. Choose **Report a vulnerability**.
+
+Direct link: <https://github.com/aravindmarri/TallySeam/security/advisories/new>
+
+The report stays private between you and the maintainer until an advisory is published. You need a GitHub account to send
+one.
+
+## What not to do
+
+- Don't open a public issue, pull request or discussion about a vulnerability before it is fixed.
+- Don't post exploit details, proof-of-concept files or crash logs that reveal the problem in public.
+- Don't include real personal or financial data in your report. No real bank statements, receipts, account numbers,
+  backups, screenshots with real data or unreviewed diagnostic reports.
+- Never test against other people's devices, backups or data. Only test on devices and data you own.
+
+## What to include
+
+A good report helps the maintainer reproduce the problem quickly. Please include:
+
+- The TallySeam version (Settings > About > Version) and, if you know it, the build number or the CI run you installed from.
+- The iOS version and the iPhone model.
+- How you installed the app (for example, the unsigned IPA from CI re-signed with your own Apple Account, or your own build
+  from source).
+- Clear steps to reproduce the problem.
+- What an attacker could do, and what they would need first (for example, a crafted file the user imports, or access to the
+  device).
+- Proof-of-concept files made with synthetic data only, such as a crafted CSV, PDF or backup file with made-up values.
+- Any suggested fix, if you have one.
+
+## What happens next
+
+- The maintainer will acknowledge the report when possible. This is best effort. There are no guaranteed response or fix
+  times.
+- The maintainer will try to confirm the problem and may ask you questions in the private advisory.
+- Fixes are developed privately, then released.
+- Disclosure is coordinated. Please keep the details private until a fix is released and the advisory is published. The
+  maintainer will agree a disclosure date with you where possible.
+- You will be credited in the advisory if you want to be. Tell the maintainer how you would like to be named, or that you
+  prefer to stay anonymous.
+- Confirmed and fixed issues get a GitHub Security Advisory. A CVE is requested through GitHub where appropriate.
+
+## Scope
+
+In scope:
+
+- The app source code in this repository (`TallySeam/`).
+- The CI workflow (`.github/workflows/ios-build.yml`) and the tools it runs (`tools/`).
+- The release process: tags, the unsigned IPA built by CI, and the dSYM artifacts.
+
+Out of scope:
+
+- Bugs in iOS, Apple frameworks or Apple hardware. Please report those to Apple.
+- Issues that need a jailbroken device, or physical access to an unlocked iPhone. TallySeam's protections are limited in
+  these situations, because it relies on iOS to protect its files. Reports of this kind are usually treated as hardening
+  ideas, not vulnerabilities.
+- Social engineering of the maintainer, contributors or users.
+- Third-party forks, and IPAs that were rebuilt or modified outside this repository. Only builds produced by this repository's iOS Build
+  workflow from `main` or a release tag are covered.
+- Third-party signing and sideloading tools, such as Sideloadly or AltStore.
+
+## No bug bounty
+
+There is no bug bounty. Reports are very welcome, but there is no payment or reward.
+
+## Security model
+
+This is a short, high-level summary. TallySeam aims to
+keep your records private on your iPhone. It does not claim to be immune to every attack.
+
+- **Local storage.** Data is kept in a local SwiftData store in the app's Application Support folder. CloudKit sync is
+  turned off. The store folder uses iOS Data Protection with the "complete until first user authentication" class, so the
+  files are encrypted at rest until the first unlock after the iPhone restarts. Receipt images use the stronger "complete"
+  class, so they are encrypted whenever the iPhone is locked.
+- **Optional app lock.** Settings > Security can require Face ID, Touch ID or the device passcode to open the app. It uses
+  Apple's LocalAuthentication framework. When the lock is on, the app locks each time it goes to the background. Turning the lock on or off needs authentication. The app lock controls access
+  to the app's screens. It does not add a separate layer of encryption, and it relies on the passcode, Face ID or Touch ID set up
+  in iOS.
+- **Encrypted backups.** Exported backups are encrypted with a password of at least 8 characters. The key is derived with
+  PBKDF2-HMAC-SHA256 (600,000 iterations by default) and a random salt. The data is sealed with AES-256-GCM, and the file
+  header is authenticated. A backup is only as strong as its password, and the password can't be recovered. Where you save a
+  backup file is your choice. Other exports, such as CSV files, are not encrypted.
+- **No network code.** The app has no networking code, no third-party packages, no accounts and no analytics. CI enforces
+  this: `tools/check_sources.py` rejects networking APIs and web addresses in Swift sources (except a few links on the About
+  screen, which open in Safari), and the IPA check fails if the app links the Network, CloudKit or WebKit frameworks or
+  bundles third-party frameworks.
+- **On-device processing.** Receipt text recognition uses Apple Vision on the device. Optional Apple Intelligence features use
+  the on-device model only.
+- **Diagnostics.** Developer Diagnostics is off by default and stays on the device unless you export a report. See
+  [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+
+TallySeam is a recordkeeping app. It is not a bank, broker, financial institution or advisory service, and it does not
+connect to any of them.
