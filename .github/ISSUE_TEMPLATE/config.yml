@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/aravindmarri/TallySeam/security/advisories/new
+    about: Report security issues privately. Do not open a public issue for them.
+  - name: Questions and ideas
+    url: https://github.com/aravindmarri/TallySeam/discussions
+    about: Ask questions and discuss ideas in GitHub Discussions.

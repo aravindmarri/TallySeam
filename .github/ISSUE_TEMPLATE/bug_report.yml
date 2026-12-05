@@ -1,0 +1,133 @@
+name: Bug report
+description: Report something in TallySeam that does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Do not share real financial data.** This issue is public. Do not attach or paste bank statements, receipts,
+        > account or card numbers, backup files, screenshots that show real data, or diagnostic exports you have not
+        > reviewed line by line. Use made-up (synthetic) data to show the problem.
+
+        **Security issues do not belong here.** If you found a vulnerability, follow the
+        [security policy](https://github.com/aravindmarri/TallySeam/security/policy) and use
+        [private vulnerability reporting](https://github.com/aravindmarri/TallySeam/security/advisories/new).
+
+        Thank you for taking the time to report a bug. Clear steps make it much easier to fix.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Settings > About shows the version. If you built from source, also give the commit or tag if you know it.
+      placeholder: "1.5"
+    validations:
+      required: true
+  - type: input
+    id: ios-version
+    attributes:
+      label: iOS version
+      placeholder: "18.1"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: iPhone model
+      placeholder: "iPhone 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Install method
+      description: TallySeam is not on TestFlight or the App Store yet. Those options are for future releases.
+      options:
+        - Unsigned IPA from GitHub Actions, re-signed by me
+        - Built from source in Xcode
+        - TestFlight
+        - App Store
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the app is affected?
+      options:
+        - Transactions
+        - Receipts / OCR
+        - Statement import
+        - CSV import / export
+        - Reconciliation
+        - Budgets
+        - Bills / reminders
+        - Splits
+        - Subscriptions
+        - Payment methods and accounts
+        - Investments
+        - Reports / dashboard
+        - Backup / restore
+        - App lock
+        - Diagnostics
+        - Onboarding
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps, starting from a known state such as a fresh install or a specific screen.
+      placeholder: |
+        1. Go to ...
+        2. Tap ...
+        3. Enter ...
+        4. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happened instead? Include any error message shown in the app.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: Frequency
+      description: How often does this happen when you follow the steps?
+      options:
+        - Every time
+        - Often
+        - Sometimes
+        - Only once
+    validations:
+      required: true
+  - type: textarea
+    id: sample-data
+    attributes:
+      label: Synthetic sample data (optional)
+      description: |
+        If the bug depends on input data, such as a CSV file or statement text, paste a small made-up example that
+        shows the problem. Replace every real name, amount, date, merchant and account number with invented values.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no personal financial data, only synthetic examples.
+          required: true
+        - label: I searched the existing issues and this bug has not been reported yet.
+          required: true
