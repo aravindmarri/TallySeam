@@ -5,6 +5,8 @@ name: Pull request checks
 # code from a fork runs with nothing to steal and no write access.
 on:
   pull_request:
+    # "edited" re-runs the checks when the base branch changes, so they check the new range.
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: pr-checks-${{ github.ref }}
