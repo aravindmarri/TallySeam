@@ -137,9 +137,32 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 - Developer Diagnostics is off by default, stays on the device and is shared only by a manual export. It holds no personal or financial data: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - Never commit screenshots of real finances, real receipts, local databases, exports, signing keys or credentials. `.gitignore` blocks common cases, but always review `git status` before committing.
 
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open an issue or pull request, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Use synthetic data only: never attach real bank statements, receipts, backups or screenshots of real finances.
+
+## Security
+
+Please don't report security problems in public issues. Use GitHub's private vulnerability reporting instead (**Security** tab → **Report a vulnerability**). See [SECURITY.md](SECURITY.md) for details.
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Build status](docs/BUILD_STATUS.md)
 - [Developer diagnostics](docs/DIAGNOSTICS.md)
+- [Contributing](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md)
+- [Governance](GOVERNANCE.md)
+- [Support](SUPPORT.md)
+- [Changelog](CHANGELOG.md)
+- [License](LICENSE) and [Notice](NOTICE)
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Name and branding
+
+The TallySeam name, the app icon (`TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/` and `branding/AppIcon-1024.png`) and the AM logo (`branding/am-logo.svg`) are not licensed under Apache-2.0 and remain reserved, as does the official bundle ID `io.github.aravindmarri.tallyseam`. If you redistribute or modify the app, use your own name, icon and bundle ID, and don't present your build as the official TallySeam app. See [NOTICE](NOTICE).
