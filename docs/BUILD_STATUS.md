@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-01 (CI run #69)_
 
-Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-15` runner, XcodeGen).
+Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-26` runner with Xcode 26.6 pinned, XcodeGen).
 
 ## Latest: CI run #69, commit `6527878` (bill reminders)
 
@@ -230,7 +230,7 @@ Xcode counts parameterized cases separately, which is why the total is 236. All 
 ## Building
 
 - **CI:** every push to `main` builds, runs the tests and produces the unsigned IPA.
-- **Mac (optional):** Xcode 16+, `brew install xcodegen`, `xcodegen generate`, then build and test the `TallySeam` scheme.
+- **Mac (optional):** Xcode 26, `brew install xcodegen`, `xcodegen generate`, then build and test the `TallySeam` scheme.
 
 ## Next tasks
 

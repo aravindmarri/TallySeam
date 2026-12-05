@@ -66,8 +66,8 @@ A good report helps the maintainer reproduce the problem quickly. Please include
 In scope:
 
 - The app source code in this repository (`TallySeam/`).
-- The CI workflow (`.github/workflows/ios-build.yml`) and the tools it runs (`tools/`).
-- The release process: tags, the unsigned IPA built by CI, and the dSYM artifacts.
+- The CI workflows (`.github/workflows/`), the rulesets (`.github/rulesets/`) and the tools they run (`tools/`).
+- The release process: tags, and the unsigned IPA and dSYM artifacts that CI builds from `main`.
 
 Out of scope:
 
@@ -77,7 +77,7 @@ Out of scope:
   ideas, not vulnerabilities.
 - Social engineering of the maintainer, contributors or users.
 - Third-party forks, and IPAs that were rebuilt or modified outside this repository. Only builds produced by this repository's iOS Build
-  workflow from `main` or a release tag are covered.
+  workflow from `main` are covered.
 - Third-party signing and sideloading tools, such as Sideloadly or AltStore.
 
 ## No bug bounty
@@ -112,3 +112,21 @@ keep your records private on your iPhone. It does not claim to be immune to ever
 
 TallySeam is a recordkeeping app. It is not a bank, broker, financial institution or advisory service, and it does not
 connect to any of them.
+
+## Repository and build security
+
+- **Private vulnerability reporting**, **secret scanning** and **push protection** are enabled for this repository.
+- **Code scanning:** CodeQL analyses the Swift code and the GitHub Actions workflows, and OpenSSF Scorecard checks the
+  repository's supply-chain practices. Results appear under the Security tab.
+- **Protected branches and tags:** changes reach `main` only through pull requests with passing checks, and release tags
+  cannot be moved or deleted. The rules are kept in [`.github/rulesets/`](.github/rulesets) and described in
+  [GOVERNANCE.md](GOVERNANCE.md#repository-protection). **Status:** the rulesets and the related repository settings are switched on after the pull request that adds the workflows is merged, because the required checks must exist first. Until then the maintainer follows these rules by hand.
+- **CI isolation:** workflows use actions pinned to full commit SHAs and read-only permissions by default. Pull requests,
+  including those from forks, run with the `pull_request` trigger and no secrets. `tools/check_workflows.py` checks these
+  rules, and the maintainer reviews every change to workflows and tools, because a pull request runs its own copy of them.
+  Dependabot keeps the pinned actions up to date.
+- **Traceable builds:** the unsigned IPA is published only for runs on this repository's branches, never for pull requests.
+  It comes with a SHA-256 checksum and the source commit, and builds from `main` carry a signed build provenance
+  attestation.
+- **Signing credentials:** the project holds no Apple signing credentials today. When it does, they will live only in a
+  protected deployment environment that requires the maintainer's approval and that pull request workflows cannot use.

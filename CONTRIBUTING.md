@@ -171,7 +171,7 @@ Type errors, API misuse and test failures only show up in CI or on a Mac.
 
 ### On a Mac
 
-Requirements: macOS with Xcode 16 or later, and XcodeGen.
+Requirements: macOS with Xcode 26 (CI uses Xcode 26.6), and XcodeGen.
 
 ```bash
 brew install xcodegen
@@ -195,13 +195,16 @@ Run `python3 tools/check_sources.py` before you push. CI runs it too.
 
 ### What CI checks
 
-The [iOS Build workflow](.github/workflows/ios-build.yml) runs on every pull request. It:
+These checks run on every pull request, on GitHub-hosted runners, with no secrets and only the permissions each job needs (read-only, except that CodeQL may write its results to code scanning). Pull requests from forks wait until the maintainer approves the workflow run, so CI may not start straight away:
 
-- runs `tools/check_sources.py`;
-- builds the app for an iPhone simulator and runs the full test suite;
-- archives an unsigned device build and checks that it is an arm64 iPhone app with the expected bundle ID, links no networking or cloud framework (Network, CloudKit, WebKit), bundles no third-party frameworks, and leaves debug-only diagnostic actions out of the release binary.
+- **iOS Build** ([ios-build.yml](.github/workflows/ios-build.yml)):
+  - runs `tools/check_sources.py`, `tools/check_workflows.py` and the tests for the CI tools in `tools/tests`;
+  - builds the app for an iPhone simulator and runs the full test suite;
+  - after the tests pass, archives an unsigned device build and checks that it is an arm64 iPhone app with the expected bundle ID, links no networking or cloud framework (Network, CloudKit, WebKit), bundles no third-party frameworks, and leaves debug-only diagnostic actions out of the release binary. For pull requests the IPA is built and checked but not published.
+- **Pull request checks** ([pr-checks.yml](.github/workflows/pr-checks.yml)): the DCO sign-off check (`tools/check_dco.py`) and GitHub's dependency review.
+- **CodeQL** ([codeql.yml](.github/workflows/codeql.yml)): static security analysis of the Swift code and of the workflow files.
 
-A pull request must pass CI before it can be merged.
+The maintainer merges a pull request only when the required checks pass. If you change a workflow, run `python3 tools/check_workflows.py` first: actions must be pinned to a full commit SHA, and pull request workflows must not use secrets.
 
 ## Coding standards
 
@@ -323,7 +326,7 @@ Git adds a line like this at the end of the commit message, using the name and e
 Signed-off-by: Your Name <the email in your git config>
 ```
 
-Every commit in a pull request must be signed off. The name and email must be your own. Dependabot pull requests are the one exception: the maintainer reviews them and adds the sign-off when merging.
+Every commit in a pull request must be signed off. The name and email must be your own, and the sign-off email must match the commit's author email. The **DCO sign-off** check verifies this on every pull request. Dependabot pull requests are the one exception: the maintainer reviews them and adds the sign-off when merging. Merge commits, such as the ones GitHub's **Update branch** button makes, are not checked.
 
 ### Fixing a missing sign-off
 
@@ -363,10 +366,10 @@ You may use AI tools such as Claude, ChatGPT, GitHub Copilot or Cursor to help w
 - **Expect questions and change requests.** The maintainer checks financial correctness, privacy, offline behaviour, migrations, tests and accessibility. Push new commits to the same branch to respond. You do not need to open a new pull request.
 - **Some pull requests will be declined.** A change may not fit the project's scope or direction, even if it is well made. The maintainer will explain why.
 - **Squash merge.** Accepted pull requests are squash merged into `main`, so the whole pull request becomes one commit. The pull request title usually becomes the commit title, so make it clear.
-- **The maintainer's own changes follow the same process.** They also go through pull requests with passing CI. GitHub does not let an author approve their own pull request, so for the maintainer's pull requests the review is a written self-review against the same checklist. Pull requests from anyone else always need the maintainer's approval. Contributors and bots are not given routine permission to bypass these checks.
+- **The maintainer's own changes follow the same process.** They also go through pull requests with passing CI. GitHub does not let an author approve their own pull request, so for the maintainer's pull requests the review is a written self-review against the same checklist. Only the maintainer can merge, so pull requests from anyone else are merged only after the maintainer's review. Nobody, including the maintainer, contributors and bots, has a bypass for the branch rules.
 
 ## License, name and branding
 
 TallySeam's source code is licensed under the [Apache License, Version 2.0](LICENSE). Unless you state otherwise, any contribution you intentionally submit is licensed under the same terms, as described in section 5 of the license.
 
-The TallySeam name, the app icon, the AM logo and the official bundle ID `io.github.aravindmarri.tallyseam` are not licensed under Apache-2.0 and remain reserved. See [NOTICE](NOTICE). If you publish a fork or a modified build, use your own name, icon and bundle ID. Please do not submit changes to the app icon or logos unless the maintainer has asked for them.
+The TallySeam name, the app icon (`TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/`, `branding/AppIcon-1024.png` and the design that `tools/make_app_icon.py` draws), the AM logo (`branding/am-logo.svg`), the official bundle ID `io.github.aravindmarri.tallyseam` and any official App Store listing are not licensed under Apache-2.0 and remain reserved. If you distribute a build other than by contributing back to this repository, including a fork, a modified version or a rebuilt IPA, use your own name, icon and bundle ID, remove or replace the maintainer's name, bio and links on the About the Developer screen, and don't present your build as the official TallySeam app. See [NOTICE](NOTICE). Please do not submit changes to the app icon or logos unless the maintainer has asked for them.
