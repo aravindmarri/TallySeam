@@ -17,11 +17,18 @@ enum Theme {
     /// Stitch colour on cards.
     static let stitch = dynamic(light: (15, 118, 110, 0.22), dark: (45, 190, 175, 0.28))
 
-    static let income = dynamic(light: (16, 140, 96), dark: (70, 205, 150))
-    static let expense = dynamic(light: (214, 72, 64), dark: (255, 120, 108))
+    /// Light values are dark enough for 4.5:1 on white and on the screen background.
+    static let income = dynamic(light: (12, 122, 84), dark: (70, 205, 150))
+    static let expense = dynamic(light: (196, 52, 46), dark: (255, 120, 108))
     static let net = brand
+    /// Warning text and fills: a deep orange in light mode (4.5:1 on white), system orange in dark mode.
+    static let warning = dynamic(light: (160, 80, 0), dark: (255, 159, 10))
+    /// Label colour on a filled brand or warning button: white in light mode, near-black on the bright dark-mode fill.
+    static let onBrand = dynamic(light: (255, 255, 255), dark: (8, 14, 13))
 
-    static let heroGradient = LinearGradient(colors: [brand, brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// The hero gradient starts on icon teal in both modes, so white text on it stays above 4.5:1.
+    static let heroStart = dynamic(light: (15, 118, 110), dark: (15, 118, 110))
+    static let heroGradient = LinearGradient(colors: [heroStart, brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     static func color(_ identifier: String) -> Color {
         switch identifier {

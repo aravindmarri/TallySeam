@@ -120,7 +120,8 @@ Restore:
 ## Privacy controls
 
 - **Privacy cover.** A separate window above the alert level covers the app whenever it isn't active. It never takes focus,
-  so drafts and sheets underneath are kept.
+  so drafts and sheets underneath are kept while the app is only inactive. When the app lock locks the app (on going to
+  the background), open sheets close and unsaved drafts are discarded.
 - **Launch animation.** It is only a cover above the app and shows no financial data. The app underneath, including the
   lock and onboarding, is created and shown at the same time, so it is never skipped, and the privacy cover window stays
   above the animation. It plays once per process, never over the startup error screen. With the lock on, the lock screen

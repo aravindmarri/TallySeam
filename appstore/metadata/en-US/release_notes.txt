@@ -1,3 +1,1 @@
-First App Store version of TallySeam.
-
 If you used an earlier test build: TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later. Update TallySeam on every device before you restore a backup.

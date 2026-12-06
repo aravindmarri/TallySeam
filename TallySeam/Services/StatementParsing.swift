@@ -76,9 +76,10 @@ enum DocumentClassifier {
 // MARK: - Money and dates in free text
 
 enum MoneyText {
-    /// Amounts with cents, as printed on statements: "1,234.56", "-45.00", "- $45.00", "(12.00)", "$8.10", "8.10 CR", "8.10-".
+    /// Amounts with cents, as printed on statements: "1,234.56", "1,25,000.00", "-45.00", "- $45.00", "(12.00)", "$8.10",
+    /// "8.10 CR", "8.10-". The cents must end the number, so "1.234,56" gives no token instead of 1.23.
     private static let regex = try! NSRegularExpression(
-        pattern: #"(?<![\w.,])\(?(?:[-−]\s?(?=\$)|[-−])?\$?[-−]?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?(?:\s?(?:CR|DR)\b|-(?![\d]))?"#,
+        pattern: #"(?<![\w.,])\(?(?:[-−]\s?(?=\$)|[-−])?\$?[-−]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)\.\d{2}(?!\d|,\d)\)?(?:\s?(?:CR|DR)\b|-(?![\d]))?"#,
         options: [.caseInsensitive])
 
     struct Token: Equatable, Sendable {

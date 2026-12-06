@@ -98,6 +98,18 @@ final class BillRepository {
                                                   customIntervalDays: bill.customIntervalDays, calendar: calendar) else {
             throw RepositoryError.invalidBillSchedule
         }
+        // On any error nothing is left pending, so a later save can't write a payment the user was told failed.
+        do {
+            let record = try applyPayment(payment, to: bill, next: next, now: now)
+            try context.save()
+            return record
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private func applyPayment(_ payment: BillPayment, to bill: RecurringBill, next: Date, now: Date) throws -> TransactionRecord {
         let record: TransactionRecord
         switch payment {
         case let .newTransaction(amount, date, paymentMethodId):
@@ -124,7 +136,6 @@ final class BillRepository {
             record = r
         }
         bill.nextDueDate = next
-        try context.save()
         return record
     }
 

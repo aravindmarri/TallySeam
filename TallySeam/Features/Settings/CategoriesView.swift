@@ -82,6 +82,22 @@ struct CategoryEditorView: View {
                           "cross.case.fill", "pills.fill", "heart.fill", "film.fill", "gamecontroller.fill", "music.note",
                           "book.fill", "graduationcap.fill", "airplane", "bed.double.fill", "pawprint.fill", "figure.run",
                           "wrench.and.screwdriver.fill", "briefcase.fill", "banknote.fill", "percent", "building.columns.fill"]
+    /// Spoken names for the icons, so VoiceOver doesn't read raw SF Symbol identifiers.
+    static let symbolNames: [String: String] = [
+        "tag.fill": "Tag", "cart.fill": "Shopping cart", "fork.knife": "Dining", "cup.and.saucer.fill": "Coffee",
+        "car.fill": "Car", "bus.fill": "Bus", "fuelpump.fill": "Fuel", "house.fill": "Home", "bolt.fill": "Electricity",
+        "drop.fill": "Water", "wifi": "Internet", "phone.fill": "Phone", "bag.fill": "Shopping bag", "gift.fill": "Gift",
+        "tshirt.fill": "Clothing", "cross.case.fill": "Medical", "pills.fill": "Pharmacy", "heart.fill": "Health",
+        "film.fill": "Movies", "gamecontroller.fill": "Games", "music.note": "Music", "book.fill": "Books",
+        "graduationcap.fill": "Education", "airplane": "Travel", "bed.double.fill": "Lodging", "pawprint.fill": "Pets",
+        "figure.run": "Fitness", "wrench.and.screwdriver.fill": "Tools", "briefcase.fill": "Work", "banknote.fill": "Cash",
+        "percent": "Percent", "building.columns.fill": "Bank",
+    ]
+
+    static func symbolName(_ symbol: String) -> String {
+        symbolNames[symbol] ?? "Icon"
+    }
+
     static let colors = ["blue", "green", "orange", "red", "purple", "pink", "teal", "indigo", "yellow", "mint", "cyan", "brown", "gray"]
 
     init(route: CategoryEditorRoute) {
@@ -110,9 +126,11 @@ struct CategoryEditorView: View {
                             Button { symbol = s } label: {
                                 Image(systemName: s).frame(width: 36, height: 36)
                                     .background(symbol == s ? Theme.color(color).opacity(0.25) : .clear, in: Circle())
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(s)
+                            .accessibilityLabel(Self.symbolName(s))
                             .accessibilityAddTraits(symbol == s ? .isSelected : [])
                         }
                     }
@@ -123,6 +141,8 @@ struct CategoryEditorView: View {
                             Button { color = c } label: {
                                 Circle().fill(Theme.color(c)).frame(width: 30, height: 30)
                                     .overlay(Circle().stroke(.primary, lineWidth: color == c ? 2 : 0))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(c)

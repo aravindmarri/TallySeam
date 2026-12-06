@@ -107,13 +107,24 @@ enum CSVAmountParser {
             s.remove(at: i)
         }
         s = s.replacingOccurrences(of: "+", with: "")
+        // A "." or "," right before the first digit is a decimal point: ".125" is 0.125, not 125.
+        // After a letter it ends an abbreviation such as "Rs.", so it isn't part of the number.
+        var leadingSeparator: Character?
+        if let firstDigit = s.firstIndex(where: { $0.isASCII && $0.isNumber }), firstDigit > s.startIndex {
+            let before = s.index(before: firstDigit)
+            if s[before] == "." || s[before] == ",",
+               before == s.startIndex || !s[s.index(before: before)].isLetter {
+                leadingSeparator = s[before]
+            }
+        }
         // Letters are allowed only as a currency code or symbol around the number, not inside it.
         let digitsAndSeparators = s.filter { ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "," || $0 == " " || $0 == "'" || $0 == "\u{00A0}" }
         guard let first = digitsAndSeparators.firstIndex(where: \.isNumber),
               let last = digitsAndSeparators.lastIndex(where: \.isNumber) else { return nil }
         let core = digitsAndSeparators[first...last].filter { $0 != " " && $0 != "'" && $0 != "\u{00A0}" }
-        guard s.filter({ $0.isASCII && $0.isNumber }).count == core.filter(\.isNumber).count,
-              let value = CurrencyMath.parse(String(core), currencyCode: currencyCode) else { return nil }
+        guard s.filter({ $0.isASCII && $0.isNumber }).count == core.filter(\.isNumber).count else { return nil }
+        let number = leadingSeparator.map { "0" + String($0) + String(core) } ?? String(core)
+        guard let value = CurrencyMath.parse(number, currencyCode: currencyCode) else { return nil }
         return negative ? -value : value
     }
 }
@@ -506,7 +517,12 @@ enum CSVTransactionExporter {
     /// the amount columns stay plain numbers.
     static func csv(records: [TransactionRecord], categoryNames: [UUID: String], paymentMethodNames: [UUID: String],
                     calendar: Calendar) -> String {
-        let sorted = records.sorted { ($0.transactionDate, $0.createdAt, $0.id.uuidString) < ($1.transactionDate, $1.createdAt, $1.id.uuidString) }
+        // The id breaks ties only, so its string is built only when both dates are equal.
+        let sorted = records.sorted { a, b in
+            if a.transactionDate != b.transactionDate { return a.transactionDate < b.transactionDate }
+            if a.createdAt != b.createdAt { return a.createdAt < b.createdAt }
+            return a.id.uuidString < b.id.uuidString
+        }
         var rows = [header]
         for r in sorted {
             let c = calendar.dateComponents([.year, .month, .day], from: r.transactionDate)

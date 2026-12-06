@@ -71,13 +71,21 @@ struct BudgetsView: View {
 
     private var monthSelector: some View {
         HStack {
-            Button { month = Calendar.current.addingMonths(-1, to: month) } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Previous month")
+            Button { month = Calendar.current.addingMonths(-1, to: month) } label: {
+                Image(systemName: "chevron.left")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Previous month")
             Spacer()
             Text(month, format: .dateTime.month(.wide).year()).font(.headline)
             Spacer()
-            Button { month = Calendar.current.addingMonths(1, to: month) } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Next month")
+            Button { month = Calendar.current.addingMonths(1, to: month) } label: {
+                Image(systemName: "chevron.right")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Next month")
         }
         .buttonStyle(.borderless)
     }
@@ -117,7 +125,7 @@ struct BudgetProgressRow: View {
             HStack {
                 Text(name).foregroundStyle(.primary)
                 Spacer()
-                Text(remainingText).font(.subheadline).foregroundStyle(progress.status == .over ? .red : .secondary)
+                Text(remainingText).font(.subheadline).foregroundStyle(progress.status == .over ? Theme.expense : Color.secondary)
             }
             ProgressView(value: min(progress.fraction, 1)).tint(tint)
             Text("\(CurrencyMath.format(max(progress.spentMinorUnits, 0), currencyCode: code)) of \(CurrencyMath.format(progress.budget.amountMinorUnits, currencyCode: code))")

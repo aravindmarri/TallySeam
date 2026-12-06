@@ -79,6 +79,7 @@ struct LockScreenView: View {
             } label: {
                 Label("Unlock with \(app.lock.biometryName)", systemImage: "faceid")
                     .frame(maxWidth: .infinity)
+                    .foregroundStyle(Theme.onBrand)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)

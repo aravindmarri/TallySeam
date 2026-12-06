@@ -12,7 +12,7 @@ each file into the matching App Store Connect field by hand. Nothing here is upl
 | `metadata/en-US/keywords.txt` | Version > Keywords | 100 bytes (UTF-8), comma separated, no spaces after commas, each keyword at least 3 characters, never "TallySeam" or other apps' or companies' names |
 | `metadata/en-US/promotional_text.txt` | Version > Promotional Text | 170 characters; can be changed without a new review |
 | `metadata/en-US/description.txt` | Version > Description | 4000 characters, plain text, no `<` or `>` |
-| `metadata/en-US/release_notes.txt` | Version > What's New | 4000 characters; App Store Connect does not show this field for the first version, so this text is for the next version's What's New (the backup note is on the support page for 1.6) |
+| `metadata/en-US/release_notes.txt` | Version > What's New | 4000 characters; App Store Connect does not show this field for the first version, so this text is for the next version's What's New (the backup note is on the support page for 1.6). Rewrite it for that version before pasting it |
 | `metadata/en-US/support_url.txt` | Version > Support URL | `https://aravindmarri.github.io/TallySeam/support.html` |
 | `metadata/en-US/privacy_url.txt` | App Privacy > Privacy Policy URL | `https://aravindmarri.github.io/TallySeam/privacy.html` |
 | `metadata/en-US/marketing_url.txt` | Version > Marketing URL | `https://aravindmarri.github.io/TallySeam/` |

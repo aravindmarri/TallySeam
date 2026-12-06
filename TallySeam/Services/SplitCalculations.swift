@@ -69,13 +69,14 @@ enum SplitMath {
     }
 
     /// What each person owes the user in `currencyCode` (positive) or the user owes them (negative).
-    /// Shares only count for expenses that still exist in that currency.
+    /// Shares only count for expenses (not refunds) that still exist in that currency.
     static func balances(splits: [SplitShare], ledger: [SplitLedgerValue], transactions: [TransactionRecord],
                          currencyCode: String) -> [UUID: Int64] {
         let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var b: [UUID: Int64] = [:]
         for s in splits {
-            guard let t = byId[s.transactionId], t.currencyCode == currencyCode, t.transactionType == .expense else { continue }
+            guard let t = byId[s.transactionId], t.currencyCode == currencyCode, t.transactionType == .expense,
+                  !t.isRefund else { continue }
             b[s.personId, default: 0] = b[s.personId, default: 0].addingClamped(s.shareMinorUnits)
         }
         for e in ledger where e.currencyCode == currencyCode {

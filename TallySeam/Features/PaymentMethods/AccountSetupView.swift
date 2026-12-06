@@ -78,9 +78,13 @@ struct AccountSetupView: View {
                             .frame(width: 64)
                             .multilineTextAlignment(.trailing)
                             .onChange(of: item.lastFour) { _, v in if v.count > 4 { item.lastFour = String(v.prefix(4)) } }
-                        Button { remove(item.id) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.red) }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Remove \(item.name)")
+                        Button { remove(item.id) } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(item.name)")
                     }
                 }
             }

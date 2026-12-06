@@ -16,6 +16,7 @@ struct DashboardView: View {
     @State private var showCheckIn = false
     @State private var model = DashboardViewModel()
     @State private var editorRoute: TransactionEditorRoute?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
@@ -24,7 +25,10 @@ struct DashboardView: View {
         // Split expenses count only the user's share; repayments received aren't income.
         let records = SplitMath.personalRecords(allRecords, splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
         let summary = model.summary(records: records, currencyCode: currency, finance: app.finance)
-        let monthTransactions = transactions.filter { model.range.contains($0.record.reportingDate(in: app.finance.calendar)) }
+        // Reuse the records built above instead of building a second record per transaction.
+        let monthTransactions = zip(transactions, allRecords)
+            .filter { model.range.contains($0.1.reportingDate(in: app.finance.calendar)) }
+            .map { $0.0 }
         let categoryByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
 
         NavigationStack {
@@ -63,14 +67,18 @@ struct DashboardView: View {
     private var monthSelector: some View {
         HStack {
             Button { withAnimation { model.moveMonth(by: -1) } } label: {
-                Image(systemName: "chevron.left").padding(8)
+                Image(systemName: "chevron.left")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Previous month")
             Spacer()
             Text(model.monthTitle).font(.headline)
             Spacer()
             Button { withAnimation { model.moveMonth(by: 1) } } label: {
-                Image(systemName: "chevron.right").padding(8)
+                Image(systemName: "chevron.right")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Next month")
         }
@@ -79,14 +87,15 @@ struct DashboardView: View {
 
     private func summaryGrid(_ s: PeriodSummary) -> some View {
         let ratio = s.expenseToIncomeRatio.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—"
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: SummaryCard.columnCount(for: dynamicTypeSize))
+        return LazyVGrid(columns: columns, spacing: 12) {
             SummaryCard(title: "Income", value: CurrencyMath.format(s.incomeMinorUnits, currencyCode: currency),
                         systemImage: "arrow.down.circle.fill", tint: Theme.income)
             SummaryCard(title: "Expenses", value: CurrencyMath.format(s.expenseMinorUnits, currencyCode: currency),
                         systemImage: "arrow.up.circle.fill", tint: Theme.expense)
             SummaryCard(title: "Net Cash Flow", value: CurrencyMath.format(s.netCashFlowMinorUnits, currencyCode: currency),
                         systemImage: "equal.circle.fill", tint: Theme.net)
-            SummaryCard(title: "Spent of Income", value: ratio, systemImage: "percent", tint: .orange)
+            SummaryCard(title: "Spent of Income", value: ratio, systemImage: "percent", tint: Theme.warning)
         }
     }
 
@@ -111,7 +120,10 @@ struct DashboardView: View {
             Label("Add your cards and cash", systemImage: "creditcard.and.123").font(.headline)
             Text("See spending by Wells Fargo debit, Capital One, Amex, cash, or whatever you use.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            Button("Set Up Accounts") { showAccountSetup = true }.buttonStyle(.borderedProminent)
+            Button { showAccountSetup = true } label: {
+                Text("Set Up Accounts").foregroundStyle(Theme.onBrand)
+            }
+            .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()

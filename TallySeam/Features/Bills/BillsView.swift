@@ -94,8 +94,8 @@ struct BillRow: View {
 
     static func color(for status: BillDueStatus) -> Color {
         switch status {
-        case .overdue: .red
-        case .dueToday, .dueSoon: .orange
+        case .overdue: Theme.expense
+        case .dueToday, .dueSoon: Theme.warning
         case .upcoming, .inactive: .secondary
         }
     }
@@ -150,7 +150,7 @@ struct BillEditorView: View {
                 if !draft.validationErrors.isEmpty {
                     Section {
                         ForEach(draft.validationErrors, id: \.self) { e in
-                            Label(e.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label(e.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
                         }
                     }
                 }

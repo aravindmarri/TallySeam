@@ -289,7 +289,7 @@ struct LaunchSplashView: View {
                         .offset(y: CGFloat(1 - title) * timeline.rise)
                     Text(Self.tagline)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.white.opacity(0.9))
                         .multilineTextAlignment(.center)
                         .opacity(taglineShown)
                         .offset(y: CGFloat(1 - taglineShown) * timeline.rise)

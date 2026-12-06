@@ -151,7 +151,8 @@ private struct OnboardingActions: View {
     var body: some View {
         VStack(spacing: 8) {
             Button(action: onPrimary) {
-                Text(primary).frame(maxWidth: .infinity)
+                // Dark text on the bright dark-mode teal; white in light mode (Theme.onBrand).
+                Text(primary).frame(maxWidth: .infinity).foregroundStyle(Theme.onBrand)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)

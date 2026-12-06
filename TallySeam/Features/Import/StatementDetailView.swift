@@ -148,7 +148,7 @@ struct StatementDetailView: View {
                 Label("Reconciled: every line reviewed and the balance verified", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             case .incomplete:
                 Label("Every line is reviewed, but the balance isn't proven yet. See the balance check.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
             default:
                 EmptyView()
             }
@@ -165,7 +165,7 @@ struct StatementDetailView: View {
                 if let line = lines.first(where: { $0.id == id }), line.status == .unmatched || line.status == .suggested {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(line.originalDescription).lineLimit(1)
-                        Text("Already on an earlier statement for this account (overlapping periods).").font(.caption).foregroundStyle(.orange)
+                        Text("Already on an earlier statement for this account (overlapping periods).").font(.caption).foregroundStyle(Theme.warning)
                         Button("Skip as Duplicate") {
                             do { try app.statements.skip(lineId: id); loadChecks() } catch { message = error.localizedDescription }
                         }
@@ -307,10 +307,10 @@ struct StatementMatchRow: View {
                         Text("In the app: \(t.merchant ?? t.title)").font(.subheadline).lineLimit(1)
                         Spacer()
                         Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).font(.subheadline.monospacedDigit())
-                            .foregroundStyle(match.amountDifferenceMinorUnits == 0 ? Color.primary : Color.orange)
+                            .foregroundStyle(match.amountDifferenceMinorUnits == 0 ? Color.primary : Theme.warning)
                     }
                     Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted))
-                        .font(.caption).foregroundStyle(match.dateDifferenceDays == 0 ? Color.secondary : Color.orange)
+                        .font(.caption).foregroundStyle(match.dateDifferenceDays == 0 ? Color.secondary : Theme.warning)
                     DisclosureGroup("Why") {
                         ForEach(match.reasons, id: \.self) { Text("• " + $0).font(.caption) }
                         if !alternatives.isEmpty {
@@ -341,7 +341,7 @@ struct StatementMatchRow: View {
     }
 
     private func color(_ m: ReconciliationMatch) -> Color {
-        if m.isAmbiguous { return .orange }
+        if m.isAmbiguous { return Theme.warning }
         switch m.strength {
         case .strong: return .green
         case .possible: return .blue

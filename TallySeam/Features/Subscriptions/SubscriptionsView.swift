@@ -69,6 +69,8 @@ struct SubscriptionsView: View {
         let name: String
         let symbol: String
         var monthly: Int64 = 0
+        /// Added up from each bill's own yearly cost, not the rounded monthly figure times 12.
+        var yearly: Int64 = 0
         var varies = 0
         var bills: [RecurringBill] = []
         var spentThisMonth: Int64 = 0
@@ -79,14 +81,15 @@ struct SubscriptionsView: View {
         let typeOf = Dictionary(links.map { ($0.targetId, $0.typeId) }, uniquingKeysWith: { a, _ in a })
         let groups = makeGroups(subscriptionCategoryIds: subscriptionCategoryIds, typeOf: typeOf)
         let totalMonthly = groups.map(\.monthly).clampedSum()
+        let totalYearly = groups.map(\.yearly).clampedSum()
 
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Recurring subscriptions").font(.subheadline).opacity(0.85)
+                    Text("Recurring subscriptions").font(.subheadline).opacity(0.9)
                     Text("\(CurrencyMath.format(totalMonthly, currencyCode: currency)) / month")
                         .font(.title.weight(.bold).monospacedDigit())
-                    Text("\(CurrencyMath.format(SubscriptionMath.yearly(totalMonthly), currencyCode: currency)) / year").font(.subheadline.monospacedDigit()).opacity(0.85)
+                    Text("\(CurrencyMath.format(totalYearly, currencyCode: currency)) / year").font(.subheadline.monospacedDigit()).opacity(0.9)
                 }
                 .hero()
                 .listRowInsets(EdgeInsets())
@@ -116,7 +119,7 @@ struct SubscriptionsView: View {
                         Label(g.name, systemImage: g.symbol)
                         Spacer()
                         if g.monthly > 0 {
-                            Text("\(CurrencyMath.format(g.monthly, currencyCode: currency))/mo · \(CurrencyMath.format(SubscriptionMath.yearly(g.monthly), currencyCode: currency))/yr")
+                            Text("\(CurrencyMath.format(g.monthly, currencyCode: currency))/mo · \(CurrencyMath.format(g.yearly, currencyCode: currency))/yr")
                                 .monospacedDigit()
                         }
                     }
@@ -165,6 +168,11 @@ struct SubscriptionsView: View {
             if let m = SubscriptionMath.monthlyAmount(expected: b.expectedAmountMinorUnits, rule: b.recurrenceRule, customDays: b.customIntervalDays) {
                 let current = groups[k]?.monthly ?? 0
                 groups[k]?.monthly = current.addingClamped(m)
+                if let y = SubscriptionMath.yearlyAmount(expected: b.expectedAmountMinorUnits, rule: b.recurrenceRule,
+                                                         customDays: b.customIntervalDays) {
+                    let currentYearly = groups[k]?.yearly ?? 0
+                    groups[k]?.yearly = currentYearly.addingClamped(y)
+                }
             } else {
                 groups[k]?.varies += 1
             }

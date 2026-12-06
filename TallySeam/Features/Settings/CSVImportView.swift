@@ -48,6 +48,9 @@ struct CSVImportView: View {
     /// The plan is made off the main actor; a newer change cancels the one in progress.
     @State private var planTask: Task<Void, Never>?
     @State private var isPlanning = false
+    /// Transactions already in the app, read once when the sheet opens. They can't change while it is open.
+    @State private var existingRecords: [TransactionRecord] = []
+    @State private var isSaving = false
 
     private static let previewLimit = 300
 
@@ -62,6 +65,7 @@ struct CSVImportView: View {
     private var importCount: Int { plan.recordsToImport(includeDuplicates: includeDuplicates, includePending: includePending).count }
 
     var body: some View {
+        let count = importCount
         NavigationStack {
             Form {
                 fileSection
@@ -72,17 +76,22 @@ struct CSVImportView: View {
                 summarySection
                 previewSection
             }
+            .disabled(isSaving)
             .brandScreen()
             .navigationTitle("Import CSV")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSaving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || importCount == 0 || isPlanning)
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || count == 0 || isPlanning)
+                    }
                 }
             }
-            .confirmationDialog("Add \(importCount) transactions?", isPresented: $confirmImport, titleVisibility: .visible) {
-                Button("Add \(importCount) Transactions") { save() }
+            .confirmationDialog("Add \(count) transactions?", isPresented: $confirmImport, titleVisibility: .visible) {
+                Button("Add \(count) Transactions") { Task { await save() } }
             } message: {
                 Text("They're added to your existing data. Nothing already in the app is changed.")
             }
@@ -187,8 +196,8 @@ struct CSVImportView: View {
 
     private var summarySection: some View {
         Section {
-            if isPlanning {
-                HStack(spacing: 10) { ProgressView(); Text("Checking rows…").foregroundStyle(.secondary) }
+            if isPlanning || isSaving {
+                HStack(spacing: 10) { ProgressView(); Text(isSaving ? "Adding transactions…" : "Checking rows…").foregroundStyle(.secondary) }
             }
             LabeledContent("New", value: "\(plan.newCount)")
             LabeledContent("Already in the app", value: "\(plan.duplicateCount)")
@@ -250,6 +259,7 @@ struct CSVImportView: View {
     private func prepare() {
         guard !prepared else { return }
         prepared = true
+        existingRecords = (try? app.transactions.allRecords()) ?? []
         options.currencyCode = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         if let saved = CSVMappingStore().mapping(for: source) {
             mapping = saved
@@ -266,7 +276,7 @@ struct CSVImportView: View {
             mapping.dateOrder = dateOrders[0]   // triggers another refresh via onChange
             return
         }
-        let existing = (try? app.transactions.allRecords()) ?? []
+        let existing = existingRecords
         let planSource = source, planMapping = mapping, planOptions = options
         let categoryOptions = categories.map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) }
         let suggester = app.categorySuggester
@@ -284,8 +294,14 @@ struct CSVImportView: View {
         }
     }
 
-    private func save() {
+    /// The insert and save run on the main actor. The progress state is shown first and given a
+    /// moment to draw.
+    private func save() async {
+        guard !isSaving else { return }
         let records = plan.recordsToImport(includeDuplicates: includeDuplicates, includePending: includePending)
+        isSaving = true
+        defer { isSaving = false }
+        try? await Task.sleep(for: .milliseconds(50))
         do {
             let n = try app.transactions.insertImported(records)
             CSVMappingStore().save(mapping, for: source)

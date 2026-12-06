@@ -114,7 +114,8 @@ a different OpenSSL build for this one command.
 
 **Profiles** > **+** > **Distribution** > **App Store Connect** > App ID `io.github.aravindmarri.tallyseam` > the new Apple
 Distribution certificate > name `TallySeam App Store` > **Generate** > download the `.mobileprovision` file into the
-working folder. The workflow reads the profile's name and UUID from the file.
+working folder and rename it `profile.mobileprovision` (the downloaded name may differ, for example with underscores). The
+workflow reads the profile's name and UUID from the file.
 
 ### 5. Create the App Store Connect API key
 
@@ -142,9 +143,13 @@ Make one-line base64 files in Git Bash:
 
 ```bash
 base64 -w0 tallyseam_dist.p12 > p12.b64
-base64 -w0 "TallySeam App Store.mobileprovision" > profile.b64
+base64 -w0 profile.mobileprovision > profile.b64
 base64 -w0 AuthKey_KEYID.p8 > p8.b64
+test -s p12.b64 && test -s profile.b64 && test -s p8.b64 && echo "base64 files OK"
 ```
+
+If the last line does not print `base64 files OK`, a file name was wrong and a `.b64` file is empty. Fix it before setting
+the secrets.
 
 Set the file secrets in Git Bash, reading from the file so nothing is printed or saved in shell history:
 
@@ -204,9 +209,15 @@ Check with `gh secret list --env app-store --repo aravindmarri/TallySeam` and
 6. **Check the upload.** The run summary shows the version, build number and commit. In App Store Connect > **TestFlight**,
    the build appears after processing. It should not ask export compliance questions (see
    [EXPORT_COMPLIANCE.md](EXPORT_COMPLIANCE.md)).
-7. **Test.** Install the build with the TestFlight app on your iPhone and run
+7. **TestFlight internal testing (first release only).** In App Store Connect > TallySeam > **TestFlight** >
+   **Internal Testing**, click **+** to create a group (for example `Maintainer`) and turn on automatic distribution. Add
+   yourself, and the owner of any second test device (for example the iOS 17 iPhone), as testers. Internal testers must be
+   App Store Connect users on the team. When the build shows **Ready to Test**, check that it is in the group, then accept
+   the invitation in the TestFlight app on the iPhone. Check that the build number matches the run summary (10000 + run
+   number, plus `.attempt` for a re-run). External testing and Beta App Review are not needed.
+8. **Test.** Install the build with the TestFlight app on your iPhone and run
    [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md). Record results in [BUILD_STATUS.md](BUILD_STATUS.md).
-8. **Submit and release** only when you decide to, following [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md), with
+9. **Submit and release** only when you decide to, following [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md), with
    **Manual release**.
 
 To retry after a failure, re-run the failed jobs or start a new run (Actions > **TestFlight upload (manual approval)** >

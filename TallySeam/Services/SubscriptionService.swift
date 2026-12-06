@@ -53,6 +53,28 @@ enum SubscriptionMath {
 
     /// Twelve months of a monthly amount, stopping at ±Int64.max instead of trapping.
     static func yearly(_ monthly: Int64) -> Int64 { monthly.multipliedClamped(by: 12) }
+
+    /// A bill's cost per year in minor units, worked out from the expected amount and rounded once,
+    /// so a yearly bill shows exactly what was entered. Nil when the amount varies.
+    /// Stops at ±Int64.max instead of wrapping for an out-of-range stored amount.
+    static func yearlyAmount(expected: Int64?, rule: RecurrenceRule, customDays: Int?) -> Int64? {
+        guard let expected else { return nil }
+        let perYear: Decimal
+        switch rule {
+        case .yearly: return expected
+        case .monthly: return expected.multipliedClamped(by: 12)
+        case .weekly: return expected.multipliedClamped(by: 52)
+        case .custom:
+            guard let d = customDays, d > 0 else { return nil }
+            perYear = Decimal(expected) * 365 / Decimal(d)
+        }
+        var v = perYear, r = Decimal()
+        NSDecimalRound(&r, &v, 0, .plain)
+        let n = NSDecimalNumber(decimal: r)
+        if n.compare(NSDecimalNumber(value: Int64.max)) == .orderedDescending { return Int64.max }
+        if n.compare(NSDecimalNumber(value: -Int64.max)) == .orderedAscending { return -Int64.max }
+        return n.int64Value
+    }
 }
 
 enum SubscriptionError: Error, Equatable, LocalizedError {
