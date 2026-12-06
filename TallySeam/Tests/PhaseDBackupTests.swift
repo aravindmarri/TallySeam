@@ -154,8 +154,10 @@ final class PhaseDBackupTests: XCTestCase {
         let payload = try await Task.detached { try BackupService.decode(try BackupCrypto.decrypt(file.data, password: pass)) }.value
         XCTAssertEqual(payload.transactions.count, 2)
 
-        let (_, targetBackup, _, _) = try makeStore()
+        // Keep the target store: a SwiftData context traps if its container has been released.
+        let (target, targetBackup, _, _) = try makeStore()
         XCTAssertEqual(try targetBackup.restore(payload).receiptsAdded, 1)
+        XCTAssertEqual(try target.context.fetchCount(FetchDescriptor<Receipt>()), 1)
     }
 
     // MARK: Restore limits
