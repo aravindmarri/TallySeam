@@ -155,7 +155,15 @@ extension BackupPayload {
     /// them as export does instead of refusing the whole backup. Amounts that are never negative are
     /// only capped from above: a negative one is still refused by `validate`.
     func limitingAmounts() -> (payload: BackupPayload, limitedAmounts: Int) {
+        let result = limitingAmountsBySection()
+        return (result.payload, result.counts.limitedAmounts)
+    }
+
+    /// `limitingAmounts`, with how many amounts were changed in each section. `shortenedTextFields`
+    /// in `counts` is always 0 here.
+    func limitingAmountsBySection() -> (payload: BackupPayload, counts: BackupRestorePreflight) {
         var p = self
+        var counts = BackupRestorePreflight()
         var n = 0
         let maxAmount = CurrencyMath.maximumMinorUnits
         func capAmount(_ v: inout Int64) {
@@ -168,9 +176,17 @@ extension BackupPayload {
             if let x = v, BackupPayload.limited(x) != x { v = BackupPayload.limited(x); n += 1 }
         }
         for i in p.transactions.indices { capAmount(&p.transactions[i].amountMinorUnits) }
+        counts.transactionAmounts = n
+        n = 0
         for i in p.receipts.indices { limitSigned(&p.receipts[i].extractedTotalMinorUnits) }
+        counts.receiptTotals = n
+        n = 0
         for i in p.bills.indices { capOptionalAmount(&p.bills[i].expectedAmountMinorUnits) }
+        counts.billAmounts = n
+        n = 0
         for i in p.budgets.indices { capAmount(&p.budgets[i].amountMinorUnits) }
+        counts.budgetAmounts = n
+        n = 0
         if var r = p.reconciliation {
             for i in r.statements.indices {
                 limitSigned(&r.statements[i].openingBalance)
@@ -196,6 +212,8 @@ extension BackupPayload {
             }
             p.reconciliation = r
         }
+        counts.statementAmounts = n
+        n = 0
         if var inv = p.investments {
             for i in inv.investments.indices {
                 capAmount(&inv.investments[i].purchasePriceMinorUnits)
@@ -209,12 +227,31 @@ extension BackupPayload {
             }
             p.investments = inv
         }
+        counts.investmentAmounts = n
+        n = 0
         if var sp = p.splits {
             for i in sp.shares.indices { capAmount(&sp.shares[i].shareMinorUnits) }
             for i in sp.entries.indices { capAmount(&sp.entries[i].amountMinorUnits) }
             p.splits = sp
         }
-        return (p, n)
+        counts.splitAmounts = n
+        return (p, counts)
+    }
+
+    /// The payload a restore writes (long text shortened, then amounts above the limit brought down
+    /// to it) and what that changed. Restore and its preflight both use this, so their counts
+    /// always agree.
+    func preparedForRestore() -> (payload: BackupPayload, preflight: BackupRestorePreflight) {
+        let shortened = shorteningLongText()
+        let limited = shortened.payload.limitingAmountsBySection()
+        var preflight = limited.counts
+        preflight.shortenedTextFields = shortened.shortenedFields
+        return (limited.payload, preflight)
+    }
+
+    /// What restoring this backup would change. Pure: reads nothing and writes nothing.
+    func restorePreflight() -> BackupRestorePreflight {
+        preparedForRestore().preflight
     }
 
     /// `v` clamped to ±`CurrencyMath.maximumMinorUnits`.
@@ -227,6 +264,33 @@ extension BackupPayload {
         guard let s, s.utf8.count > limit, s.count > limit else { return nil }
         return String(s.prefix(limit))
     }
+}
+
+/// What a restore would change, worked out before anything is written. The counts cover the whole
+/// backup, including rows that restore later skips because they are already on this iPhone.
+struct BackupRestorePreflight: Equatable, Sendable {
+    /// Transaction amounts above `CurrencyMath.maximumMinorUnits`.
+    var transactionAmounts = 0
+    /// Receipt totals beyond ±`CurrencyMath.maximumMinorUnits`.
+    var receiptTotals = 0
+    var billAmounts = 0
+    var budgetAmounts = 0
+    /// Statement totals and balances, statement line amounts and balances, and match amounts.
+    var statementAmounts = 0
+    /// Investment prices and monthly snapshot balances.
+    var investmentAmounts = 0
+    /// Split shares and settle-up entries.
+    var splitAmounts = 0
+    /// Text fields longer than a restore keeps. They are shortened.
+    var shortenedTextFields = 0
+
+    /// Every amount a restore would bring down to the limit.
+    var limitedAmounts: Int {
+        transactionAmounts + receiptTotals + billAmounts + budgetAmounts + statementAmounts + investmentAmounts + splitAmounts
+    }
+
+    /// True when restoring would change amounts, so the user must confirm first.
+    var needsConfirmation: Bool { limitedAmounts > 0 }
 }
 
 /// What an import added and skipped.
@@ -255,7 +319,8 @@ struct ImportSummary: Equatable, Sendable {
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
     var textFieldsShortened = 0
-    /// Amounts above the largest amount the app accepts, restored at that limit.
+    /// Amounts in the backup above the largest amount the app accepts. Each was restored at that
+    /// limit where its row was added; rows skipped as already on this iPhone are counted too.
     var amountsLimited = 0
 }
 
@@ -410,18 +475,34 @@ final class BackupService {
 
     // MARK: Import
 
-    @discardableResult
-    func restore(_ payload: BackupPayload) throws -> ImportSummary {
-        try logger.measure(.backupRestore) { try performRestore(payload) }
+    /// Checks a decoded backup as `restore` does and reports what restoring it would change.
+    /// Writes nothing, and throws the same errors `restore` throws for data it refuses.
+    /// Safe to run off the main actor.
+    nonisolated static func restorePreflight(for payload: BackupPayload) throws -> BackupRestorePreflight {
+        let prepared = payload.preparedForRestore()
+        try prepared.payload.validate()
+        return prepared.preflight
     }
 
-    private func performRestore(_ original: BackupPayload) throws -> ImportSummary {
-        let (shortened, shortenedFields) = original.shorteningLongText()
-        let (payload, limitedAmounts) = shortened.limitingAmounts()
+    /// Adds the backup's items to this iPhone. Amounts are never changed without the user's
+    /// confirmation: when the backup has amounts above the limit and `allowingLimitedAmounts` is
+    /// false, this throws `limitedAmountsNeedConfirmation` before anything is written.
+    @discardableResult
+    func restore(_ payload: BackupPayload, allowingLimitedAmounts: Bool = false) throws -> ImportSummary {
+        try logger.measure(.backupRestore) { try performRestore(payload, allowingLimitedAmounts: allowingLimitedAmounts) }
+    }
+
+    private func performRestore(_ original: BackupPayload, allowingLimitedAmounts: Bool) throws -> ImportSummary {
+        let prepared = original.preparedForRestore()
+        let payload = prepared.payload
         try payload.validate()
+        // Checked before any record or receipt image is written.
+        guard allowingLimitedAmounts || !prepared.preflight.needsConfirmation else {
+            throw BackupError.limitedAmountsNeedConfirmation
+        }
         var summary = ImportSummary()
-        summary.textFieldsShortened = shortenedFields
-        summary.amountsLimited = limitedAmounts
+        summary.textFieldsShortened = prepared.preflight.shortenedTextFields
+        summary.amountsLimited = prepared.preflight.limitedAmounts
         var writtenImages: [String] = []
         do {
             let categoryMap = try restoreCategories(payload.categories, summary: &summary)

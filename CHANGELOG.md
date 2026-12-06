@@ -11,7 +11,8 @@ of the app, or contributors, would notice are listed.
 
 ## [Unreleased]
 
-Open-source project files, repository security, and security hardening of the app.
+Open-source project files, repository security, security hardening of the app, and App Store
+readiness. The next version is 1.6.
 
 ### Added
 
@@ -32,6 +33,20 @@ Open-source project files, repository security, and security hardening of the ap
 - This changelog.
 
 ### Changed
+
+- Restoring a backup that contains amounts above the largest amount TallySeam accepts now asks
+  first. The alert says how many amounts would be restored at the limit; Cancel imports nothing.
+  The summary after a restore no longer suggests that skipped rows were restored, and it reports
+  saved statements that were skipped.
+- Settings > Privacy links to the privacy policy, and About links to the support website. Both
+  open in Safari; the app itself still makes no network requests.
+- Version 1.6. Backups made by 1.6 use the new file format; releases 1.5 and earlier cannot open
+  them. Update every device before restoring a backup on it.
+- For contributors: an App Store listing folder (`appstore/`), a public website (`site/`, deployed
+  to GitHub Pages by hand), synthetic App Store screenshots made on CI, a manually approved
+  TestFlight upload workflow, an export compliance record, a real-device acceptance test plan, and
+  new checks in CI for the App Store listing, the privacy manifest and the release build's
+  Info.plist. See [docs/APP_STORE_SUBMISSION.md](docs/APP_STORE_SUBMISSION.md).
 
 - Settings > Privacy now says your data stays on the iPhone and its backups, and notes that
   iCloud Backup and computer backups include TallySeam's data. Turn on Encrypt Local Backup for

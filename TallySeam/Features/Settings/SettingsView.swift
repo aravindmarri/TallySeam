@@ -35,6 +35,9 @@ struct SettingsView: View {
                     Button { app.onboarding = .reopened } label: { Label("Getting Started", systemImage: "hand.wave") }
                     NavigationLink { PrivacyInfoView() } label: { Label("Privacy", systemImage: "lock.shield") }
                     NavigationLink { AboutDeveloperView() } label: { Label("About the Developer", systemImage: "person.crop.circle") }
+                    Link(destination: URL(string: "https://aravindmarri.github.io/TallySeam/support.html")!) {
+                        Label("Support Website", systemImage: "questionmark.circle")
+                    }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                 }
             }
@@ -164,6 +167,13 @@ struct PrivacyInfoView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Your iPhone backups include TallySeam's data, whether to iCloud Backup or to a computer. On a computer, turn on Encrypt Local Backup.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Link(destination: URL(string: "https://aravindmarri.github.io/TallySeam/privacy.html")!) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
+            } footer: {
+                Text("The full privacy policy opens in your web browser. The app itself never goes online.")
             }
         }
         .brandScreen()

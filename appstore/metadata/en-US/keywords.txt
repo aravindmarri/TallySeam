@@ -1,0 +1,1 @@
+budget,expense,receipt,spending,bills,finance,ledger,statement,income,scanner,reconcile,cash,privacy

@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: "1.5"
+    MARKETING_VERSION: "1.6"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   TallySeam:
@@ -35,6 +35,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         CODE_SIGN_STYLE: Automatic
   TallySeamTests:
@@ -48,6 +49,20 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.tests
+  # UI tests that capture the App Store screenshots (see appstore/screenshots/README.md).
+  # Kept outside TallySeam/ so they are never part of the app or the unit tests.
+  TallySeamUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TallySeamUITests
+    dependencies:
+      - target: TallySeam
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.uitests
+        TEST_TARGET_NAME: TallySeam
 schemes:
   TallySeam:
     build:
@@ -57,3 +72,13 @@ schemes:
       config: Debug
       targets:
         - TallySeamTests
+  # Used only by .github/workflows/screenshots.yml. The TallySeam scheme above runs the unit tests only.
+  TallySeamScreenshots:
+    build:
+      targets:
+        TallySeam: all
+        TallySeamUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - TallySeamUITests

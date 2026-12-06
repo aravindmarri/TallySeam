@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Get help with TallySeam: questions, bug reports, security reports and answers to common questions.">
+  <meta name="color-scheme" content="light dark">
+  <title>Support: TallySeam</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./">TallySeam</a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="./">Home</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+          <li><a href="support.html" aria-current="page">Support</a></li>
+          <li><a href="https://github.com/aravindmarri/TallySeam">Source code</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <h1>Support</h1>
+    <p class="lead">How to get help with TallySeam, and answers to common questions.</p>
+
+    <!--
+      MAINTAINER DECISION NEEDED BEFORE APP STORE SUBMISSION:
+      Apple requires the Support URL to lead to real contact information (App Review Guideline 1.5).
+      A GitHub Issues link alone may not be enough. Decide whether to add a dedicated public support
+      email address (or another direct contact method) to the "Contact the developer" section below.
+      Do not use a personal address. Do not commit any address until you have decided.
+      See docs/APP_STORE_SUBMISSION.md and docs/APP_STORE_READINESS.md.
+    -->
+
+    <h2 id="contact">Contact the developer</h2>
+    <p>TallySeam is made by Aravind Marri. Support is free and best effort, with no guaranteed response time.</p>
+    <ul>
+      <li><strong>Questions and bug reports:</strong> open an issue on
+        <a href="https://github.com/aravindmarri/TallySeam/issues">GitHub Issues</a>. You can also ask in
+        <a href="https://github.com/aravindmarri/TallySeam/discussions">GitHub Discussions</a>. You need a free GitHub
+        account.</li>
+      <li id="security"><strong>Security problems:</strong> report them privately through
+        <a href="https://github.com/aravindmarri/TallySeam/security/advisories/new">GitHub private vulnerability
+        reporting</a>. Never report a security problem in a public issue.</li>
+    </ul>
+
+    <div class="note">
+      <p><strong>Issues and discussions are public.</strong> Never post bank statements, receipts, account or card
+        numbers, backup files, passwords, CSV exports, unreviewed diagnostic reports or screenshots that show real names,
+        amounts or balances. Use made-up values instead, for example "Coffee Shop, 4.50".</p>
+    </div>
+
+    <p>A good bug report includes the TallySeam version (Settings &gt; About &gt; Version), your iPhone model and iOS
+      version, the steps that cause the problem, what you expected and what happened instead.</p>
+
+    <h2 id="faq">Common questions</h2>
+
+    <details id="backups">
+      <summary>How do backups work?</summary>
+      <p>Go to Settings &gt; Backup &amp; Data &gt; Export Encrypted Backup and choose a password of at least 8
+        characters. The backup includes your records and receipt photos. Save the file somewhere other than your iPhone,
+        for example on a computer. The password cannot be recovered, so keep it safe.</p>
+      <p>TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later. Backups made by earlier versions
+        still open in 1.6. Update TallySeam on every device before you restore a backup.</p>
+    </details>
+
+    <details id="restore">
+      <summary>What happens when I restore a backup?</summary>
+      <p>Go to Settings &gt; Backup &amp; Data &gt; Import Backup and enter the backup's password.</p>
+      <ul>
+        <li>Restoring only adds items that are not already on your iPhone. It never changes or deletes what is there, so
+          restoring the same backup twice adds nothing the second time.</li>
+        <li>The whole backup is checked first. If anything is wrong, nothing is imported.</li>
+        <li>If the backup contains amounts above the largest amount TallySeam accepts (100 billion in a currency with two
+          decimal places), the app asks before restoring them at that limit. Choose Cancel to import nothing.</li>
+        <li>A backup made by a newer version of TallySeam is refused. Update the app and try again.</li>
+      </ul>
+    </details>
+
+    <details id="new-iphone">
+      <summary>How do I move to a new iPhone?</summary>
+      <p>If you set up the new iPhone from an iCloud Backup, an encrypted computer backup or a direct transfer from your old
+        iPhone, TallySeam's data comes with it.</p>
+      <p>You can also move your data with a TallySeam backup:</p>
+      <ol>
+        <li>On the old iPhone, export an encrypted backup.</li>
+        <li>Copy the file to the new iPhone, for example with AirDrop or the Files app.</li>
+        <li>Install TallySeam 1.6 or later on the new iPhone.</li>
+        <li>Go to Settings &gt; Backup &amp; Data &gt; Import Backup and enter the password.</li>
+      </ol>
+      <p>Keep the old data until you have checked that everything arrived.</p>
+    </details>
+
+    <details id="app-lock">
+      <summary>How does the app lock work, and what if I am locked out?</summary>
+      <p>The app lock is off by default. Turn it on in Settings &gt; Security. When it is on, TallySeam asks for Face ID,
+        Touch ID or your device passcode each time you open it after leaving the app.</p>
+      <p>If Face ID or Touch ID fails, use your device passcode. The lock uses the passcode set in iOS, so if you can
+        unlock your iPhone you can unlock TallySeam. If you have forgotten your iPhone passcode, follow Apple's
+        instructions for resetting it.</p>
+      <p>The developer cannot unlock the app or recover your data. There is no back door. Deleting the app erases its
+        data, so restore from a TallySeam backup if you need to start again.</p>
+    </details>
+
+    <details id="receipts">
+      <summary>Tips for scanning receipts</summary>
+      <ul>
+        <li>Use the Import tab, then Take Photo or Choose Photo or Screenshot.</li>
+        <li>Lay the receipt flat, in good light, with the whole receipt in the frame and no glare.</li>
+        <li>Screenshots of digital receipts work too.</li>
+        <li>Text is read on your iPhone. Check every field before you save, because text recognition can make
+          mistakes.</li>
+      </ul>
+    </details>
+
+    <details id="csv">
+      <summary>How do I import a statement or CSV file?</summary>
+      <p>Use the Import tab and tap Choose Files to import PDF, CSV or text statements. For a CSV file you can also use
+        Settings &gt; Backup &amp; Data &gt; Import Bank Statement (CSV).</p>
+      <ul>
+        <li>For a CSV file, you choose which column holds the date, description and amount. TallySeam remembers the
+          choice for files with the same columns.</li>
+        <li>You see every row before anything is saved. Transactions that are already in the app are skipped.</li>
+        <li>For a password-protected PDF, the app asks for the password. The password is not stored.</li>
+        <li>Limits: CSV files up to 10 MB and 50,000 rows; text files up to 10 MB; PDF files up to 50 MB and 300 pages.</li>
+      </ul>
+    </details>
+
+    <details id="delete">
+      <summary>How do I delete all my data?</summary>
+      <p>Go to Settings &gt; Backup &amp; Data &gt; Delete All Data and type DELETE to confirm. This erases all your
+        records and receipt photos and cannot be undone. The app lock setting is kept. Export a backup first if you might
+        need the data again.</p>
+      <p>Deleting the app also removes its data from your iPhone. Copies in device backups or exported files stay until
+        you delete them.</p>
+    </details>
+
+    <details id="offline">
+      <summary>Does TallySeam need the internet?</summary>
+      <p>No. TallySeam works fully offline, including in Airplane Mode, and makes no network requests. Links in Settings (Support
+        Website, Privacy Policy and the links on About the Developer) open in Safari.</p>
+    </details>
+
+    <details id="requirements">
+      <summary>Which iPhones and iOS versions are supported?</summary>
+      <p>TallySeam needs an iPhone with iOS 17 or later.</p>
+      <p>Apple Intelligence suggestions are optional. They need iOS 26, an iPhone that supports Apple Intelligence, and
+        Apple Intelligence turned on in the iPhone Settings app. On other iPhones, TallySeam's built-in rules are used.</p>
+    </details>
+
+    <details id="advice">
+      <summary>Does TallySeam give financial advice?</summary>
+      <p>No. TallySeam is a personal record-keeping app. It does not connect to banks, move money, trade, lend or give
+        financial, tax, legal or investment advice.</p>
+    </details>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="privacy.html">Privacy policy</a></li>
+        <li><a href="support.html">Support</a></li>
+        <li><a href="https://github.com/aravindmarri/TallySeam">Source code</a></li>
+      </ul>
+      <p>&copy; 2026 Aravind Marri. Source code licensed under the Apache License 2.0. The TallySeam name and icon are reserved.</p>
+      <p>Apple, iPhone, Face ID, Touch ID, Apple Intelligence and App Store are trademarks of Apple Inc., registered in the U.S. and other countries and regions.</p>
+    </div>
+  </footer>
+</body>
+</html>

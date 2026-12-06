@@ -30,6 +30,9 @@ main protection is that your data stays inside the app on your iPhone, and iOS p
 - **Device backups.** iCloud Backup and computer backups include TallySeam's data. Their protection is set up by you in iOS.
 - **CI and release artifacts.** The unsigned IPA and dSYM files are built by GitHub Actions. See
   [SECURITY.md](../SECURITY.md#repository-and-build-security).
+- **Release signing.** The signed TestFlight upload runs only on a `v*` tag or by hand, after the maintainer approves the
+  `app-store` environment. Signing credentials exist only as secrets of that environment. See
+  [RELEASE_SIGNING.md](RELEASE_SIGNING.md).
 
 ## Adversaries
 
@@ -64,6 +67,7 @@ CI rejects networking APIs and frameworks.
 | Statement text tries to instruct the on-device model | MASVS-CODE-4 | The text is cleaned, shortened and delimited as data. Answers are checked, and nothing is applied without a tap. |
 | A CSV export runs formulas in a spreadsheet | MASVS-CODE-4 | Text cells, including the currency, are neutralised. Amounts stay plain numbers. |
 | A vulnerable dependency | MASVS-CODE-3 | No third-party packages. CI actions are pinned to commit SHAs. |
+| Signing credentials leak from CI, or an unreviewed build is uploaded | MASVS-CODE-3 | Credentials are secrets of the `app-store` environment only, readable after the maintainer approves each run, on a `v*` tag of a commit already on `main`. Pull request workflows can use no secrets or environments, secrets are passed through `env:` only, the keychain and key files are temporary and deleted in an always-run step, and the signed IPA is never uploaded as an artifact (`tools/check_workflows.py` rules 6 to 9). Uploading makes a build available for TestFlight only; App Store submission and release are manual. |
 | A tampered or rebuilt IPA | MASVS-RESILIENCE-2 | No runtime tamper or jailbreak detection, by design. Builds from `main` come with a SHA-256 checksum and a signed build provenance attestation. |
 | The app collects more than it needs | MASVS-PRIVACY-1, MASVS-PRIVACY-3 | Only the last four digits of account numbers are kept. Receipt images are re-encoded without metadata. The privacy manifest declares no tracking and no collected data. |
 | You can't see or remove your data | MASVS-PRIVACY-4 | Encrypted export, CSV export, deleting saved statements, and Delete All Data. |
@@ -103,7 +107,8 @@ Restore:
 
 - Titles, names, notes and descriptions over 10,000 characters (statement file names over 1,000) are shortened. The
   summary says how many.
-- Amounts over the cap are restored at the cap. The summary says how many. A negative amount where the app never stores one,
+- If any amount is over the cap, restore stops before writing anything and asks first. Only after you choose Restore at
+  Limit are those amounts restored at the cap; Cancel imports nothing. A negative amount where the app never stores one,
   a duplicate id, or other data the app could never have produced, rejects the whole backup.
 - A receipt image is restored only if it is a JPEG of at most 25 MB and at most 4096 px on each side. Only the image header
   is read for this check. Other images are left out, and the receipt is kept without its image.

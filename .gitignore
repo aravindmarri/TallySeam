@@ -73,12 +73,19 @@ receipts/
 !docs/images/**
 !TallySeam/Resources/**
 !TallySeam/Tests/Fixtures/**
-# Signing, keys and credentials
+# App Store screenshots of synthetic demo data (made by .github/workflows/screenshots.yml).
+!appstore/screenshots/
+!appstore/screenshots/**
+# Signing, keys and credentials (release signing keeps them only as GitHub environment secrets;
+# see docs/RELEASE_SIGNING.md)
 *.p12
 *.p8
+AuthKey_*.p8
 *.pem
 *.key
 *.cer
+*.certSigningRequest
+*.csr
 *.mobileprovision
 *.provisionprofile
 .env

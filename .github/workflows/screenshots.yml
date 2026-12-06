@@ -1,0 +1,246 @@
+name: App Store screenshots
+
+# Makes the App Store screenshots from a Debug build filled with synthetic demo data
+# (TallySeam/App/ScreenshotDemo.swift). The images are uploaded as artifacts; the maintainer
+# reviews them and copies them into appstore/screenshots/ by hand. See appstore/screenshots/README.md.
+on:
+  pull_request:
+    paths:
+      - "TallySeamUITests/**"
+      - "TallySeam/App/ScreenshotDemo.swift"
+      - ".github/workflows/screenshots.yml"
+      - "project.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: TallySeam.xcodeproj
+  SCHEME: TallySeamScreenshots
+  # Same pinned Xcode as ios-build.yml (tools/ci_select_xcode.sh).
+  XCODE_VERSION: "26.6"
+
+jobs:
+  screenshots:
+    name: Screenshots (${{ matrix.folder }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # App Store "6.9-inch" iPhone size.
+          - device: iPhone 17 Pro Max
+            family: Pro Max
+            folder: iPhone-6.9
+            width: 1320
+            height: 2868
+          # App Store "6.3-inch" iPhone size.
+          - device: iPhone 17 Pro
+            family: Pro
+            folder: iPhone-6.3
+            width: 1206
+            height: 2622
+    env:
+      DEVICE: ${{ matrix.device }}
+      FAMILY: ${{ matrix.family }}
+      FOLDER: ${{ matrix.folder }}
+      WIDTH: ${{ matrix.width }}
+      HEIGHT: ${{ matrix.height }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick the simulator
+        id: sim
+        run: |
+          # The named iPhone on the newest iOS runtime the pinned Xcode's SDK can run. If it is
+          # missing, the newest iPhone of the same family (Pro Max or Pro) is used instead.
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          mkdir -p build
+          xcrun simctl list devices available --json > build/simulators.json
+          SDK="$SDK" python3 - <<'PY'
+          import json, os, re, sys
+          data = json.load(open("build/simulators.json"))["devices"]
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          want = os.environ["DEVICE"]
+          family = re.compile(r"^iPhone (\d+) " + re.escape(os.environ["FAMILY"]) + r"$")
+          def version(key):
+              return [int(p) for p in key.rsplit("iOS-", 1)[-1].split("-")]
+          runtimes = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
+          chosen = None
+          for runtime in runtimes:
+              for d in data[runtime]:
+                  if d["name"] == want:
+                      chosen = d
+                      break
+              if chosen:
+                  break
+          if chosen is None:
+              best = None
+              for runtime in runtimes:
+                  for d in data[runtime]:
+                      m = family.match(d["name"])
+                      if m and (best is None or int(m.group(1)) > best[0]):
+                          best = (int(m.group(1)), d)
+                  if best:
+                      break
+              if best is None:
+                  sys.exit(f"No {want} simulator and no other iPhone {os.environ['FAMILY']} simulator found")
+              chosen = best[1]
+              print(f"::warning title=Simulator::{want} is not available; using {chosen['name']}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"udid={chosen['udid']}\n")
+              out.write(f"name={chosen['name']}\n")
+          print(f"Using {chosen['name']} ({chosen['udid']})")
+          PY
+
+      - name: Boot the simulator and set a clean status bar
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time 9:41 \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100
+
+      - name: Run the screenshot UI test
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          mkdir -p build/logs
+          # Signing: UI tests launch a separate test runner app, which must carry a valid code
+          # signature, so signing is not turned off here (unlike the unit tests in ios-build.yml).
+          # Manual style with the "-" identity is ad-hoc signing: the simulator accepts it, and it
+          # needs no certificate, team, profile or secret.
+          # Parallel testing stays off so the test runs on this booted simulator (with its status
+          # bar and appearance settings), not on a fresh clone of it.
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Screenshots-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/screenshots-$FOLDER.log"
+
+      - name: Export the screenshots from the test results
+        run: |
+          rm -rf build/attachments
+          mkdir -p build/attachments
+          xcrun xcresulttool export attachments \
+            --path "build/Screenshots-$FOLDER.xcresult" \
+            --output-path build/attachments
+          ls -la build/attachments
+
+      - name: Name and check the screenshots
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, shutil, struct, subprocess, sys
+
+          folder = os.environ["FOLDER"]
+          want = (int(os.environ["WIDTH"]), int(os.environ["HEIGHT"]))
+          expected = ["01-home", "02-transactions", "03-reports", "04-budgets", "05-bills", "06-privacy"]
+          source = pathlib.Path("build/attachments")
+          out = pathlib.Path("build/screenshots")
+          captioned_dir = out / "en-US" / folder
+          raw_dir = out / "raw" / folder
+          for d in (captioned_dir, raw_dir):
+              d.mkdir(parents=True, exist_ok=True)
+
+          # manifest.json maps each exported file to the attachment's name, e.g.
+          # "01-home-captioned_0_<UUID>.png" for the attachment named "01-home-captioned".
+          manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+          pattern = re.compile(r"^(\d\d-[a-z0-9-]+?)(-captioned)?(?:_\d+_[0-9A-Fa-f-]+)?(?:\.png)?$")
+          for test in manifest:
+              for item in test.get("attachments", []):
+                  human = item.get("suggestedHumanReadableName", "")
+                  exported = item.get("exportedFileName", "")
+                  m = pattern.match(human)
+                  if not m or not exported:
+                      print(f"Skipping attachment {human!r}")
+                      continue
+                  target = (captioned_dir if m.group(2) else raw_dir) / f"{m.group(1)}.png"
+                  shutil.copyfile(source / exported, target)
+
+          def png_info(path):
+              head = path.read_bytes()[:33]
+              if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+                  sys.exit(f"::error::{path} is not a PNG file")
+              width, height = struct.unpack(">II", head[16:24])
+              return width, height, head[24], head[25]
+
+          problems = []
+          rows = []
+          for d in (captioned_dir, raw_dir):
+              missing = [n for n in expected if not (d / f"{n}.png").is_file()]
+              if missing:
+                  problems.append(f"{d}: missing {', '.join(missing)}")
+          for path in sorted(out.rglob("*.png")):
+              width, height, depth, color = png_info(path)
+              # PNG colour type 2 is RGB without alpha. Anything else is flattened through JPEG.
+              if color != 2:
+                  print(f"{path}: colour type {color}, removing the alpha channel")
+                  tmp = path.with_suffix(".jpg")
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "100", str(path), "--out", str(tmp)],
+                                 check=True, stdout=subprocess.DEVNULL)
+                  subprocess.run(["sips", "-s", "format", "png", str(tmp), "--out", str(path)],
+                                 check=True, stdout=subprocess.DEVNULL)
+                  tmp.unlink()
+                  width, height, depth, color = png_info(path)
+              if (width, height) != want:
+                  problems.append(f"{path}: {width}x{height}, expected {want[0]}x{want[1]}")
+              if color != 2:
+                  problems.append(f"{path}: still has an alpha channel (PNG colour type {color})")
+              rows.append(f"| {path.relative_to(out)} | {width}x{height} | {depth}-bit, colour type {color} |")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"## Screenshots for {folder}\n\n| File | Size | Format |\n|---|---|---|\n")
+              summary.write("\n".join(rows) + "\n")
+          for p in problems:
+              print(f"::error title=Screenshot::{p}")
+          if problems:
+              sys.exit(1)
+          print(f"{len(rows)} screenshots are {want[0]}x{want[1]} with no alpha channel.")
+          PY
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-store-screenshots-${{ matrix.folder }}
+          path: build/screenshots
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the test results on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-test-results-${{ matrix.folder }}
+          path: |
+            build/logs
+            build/Screenshots-${{ matrix.folder }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 14

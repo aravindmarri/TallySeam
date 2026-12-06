@@ -96,6 +96,36 @@ jobs:
 """
 
 
+# A release-style workflow: tag push or manual run, a protected environment, secrets through env:.
+PROTECTED = f"""name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: macos-26
+    environment: app-store
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@{SHA} # v5
+        with:
+          persist-credentials: false
+      - name: Use a secret
+        env:
+          KEY_ID: ${{{{ secrets.KEY_ID }}}}
+        run: echo "$KEY_ID"
+      - name: Upload symbols
+        uses: actions/upload-artifact@{SHA} # v7
+        with:
+          name: dsym
+          path: build/dsym
+"""
+
+
 class WorkflowPolicyTests(unittest.TestCase):
     def problems(self, text):
         return check_workflows.check_text("wf.yml", text)
@@ -144,9 +174,26 @@ class WorkflowPolicyTests(unittest.TestCase):
         text = GOOD.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    environment: production\n")
         self.assertTrue(any("environment" in p for p in self.problems(text)))
 
-    def test_secret_allowed_when_not_triggered_by_pull_requests(self):
+    def test_secret_allowed_for_tag_push_and_manual_runs(self):
+        text = GOOD.replace("on:\n  push:\n    branches: [main]\n  pull_request:\n",
+                            "on:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n").replace(
+            "TITLE: ${{ github.event.pull_request.title }}", "KEY: ${{ secrets.SIGNING_KEY }}")
+        self.assertEqual(self.problems(text), [])
+
+    def test_secret_in_branch_push_workflow_fails(self):
         text = GOOD.replace("  pull_request:\n", "").replace(
             "TITLE: ${{ github.event.pull_request.title }}", "KEY: ${{ secrets.SIGNING_KEY }}")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_secret_with_schedule_trigger_fails(self):
+        text = GOOD.replace("on:\n  push:\n    branches: [main]\n  pull_request:\n",
+                            "on:\n  schedule:\n    - cron: '0 0 * * 0'\n").replace(
+            "TITLE: ${{ github.event.pull_request.title }}", "KEY: ${{ secrets.SIGNING_KEY }}")
+        self.assertTrue(any("'schedule'" in p for p in self.problems(text)))
+
+    def test_github_token_secret_does_not_restrict_triggers(self):
+        text = GOOD.replace("  pull_request:\n", "").replace(
+            "TITLE: ${{ github.event.pull_request.title }}", "TOKEN: ${{ secrets.GITHUB_TOKEN }}")
         self.assertEqual(self.problems(text), [])
 
     def test_list_form_trigger_is_parsed(self):
@@ -187,6 +234,93 @@ class WorkflowPolicyTests(unittest.TestCase):
     def test_checkout_step_with_name_first_is_recognised(self):
         text = GOOD.replace(f"      - uses: actions/checkout@{SHA} # v5\n",
                             f"      - name: Check out\n        uses: actions/checkout@{SHA} # v5\n")
+        self.assertEqual(self.problems(text), [])
+
+    def test_inline_secret_in_run_fails(self):
+        text = PROTECTED.replace('run: echo "$KEY_ID"', 'run: echo "${{ secrets.KEY_ID }}"')
+        self.assertTrue(any("inline" in p for p in self.problems(text)))
+
+    def test_inline_github_token_in_multiline_run_fails(self):
+        text = PROTECTED.replace('run: echo "$KEY_ID"',
+                                 'run: |\n          echo start\n          gh api x -H "${{ secrets.GITHUB_TOKEN }}"')
+        self.assertTrue(any("inline" in p for p in self.problems(text)))
+
+    def test_secret_in_env_is_not_inline(self):
+        self.assertFalse(any("inline" in p for p in self.problems(PROTECTED)))
+
+    def test_protected_workflow_passes(self):
+        self.assertEqual(self.problems(PROTECTED), [])
+
+    def test_environment_with_branch_push_fails(self):
+        text = PROTECTED.replace("    tags: ['v*']\n", "    branches: [main]\n")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_environment_with_branches_and_tags_fails(self):
+        text = PROTECTED.replace("    tags: ['v*']\n", "    tags: ['v*']\n    branches: [main]\n")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_environment_with_unfiltered_push_fails(self):
+        text = PROTECTED.replace("  push:\n    tags: ['v*']\n", "  push:\n")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_environment_with_flow_form_push_tags_passes(self):
+        text = PROTECTED.replace("on:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n",
+                                 "on: {push: {tags: ['v*']}, workflow_dispatch: {}}\n")
+        self.assertEqual(self.problems(text), [])
+
+    def test_environment_with_list_form_push_fails(self):
+        text = PROTECTED.replace("on:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n",
+                                 "on: [push, workflow_dispatch]\n")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_manual_only_environment_workflow_passes(self):
+        text = PROTECTED.replace("  push:\n    tags: ['v*']\n", "")
+        self.assertEqual(self.problems(text), [])
+
+    def test_environment_with_schedule_fails(self):
+        text = PROTECTED.replace("  workflow_dispatch:\n", "  schedule:\n    - cron: '0 0 * * 0'\n")
+        self.assertTrue(any("'schedule'" in p for p in self.problems(text)))
+
+    def test_environment_as_a_map_is_recognised(self):
+        text = PROTECTED.replace("    environment: app-store\n",
+                                 "    environment:\n      name: app-store\n").replace("    tags: ['v*']\n",
+                                                                                  "    branches: [main]\n")
+        self.assertTrue(any("tags only" in p for p in self.problems(text)))
+
+    def test_uploading_signed_or_signing_files_from_an_environment_workflow_fails(self):
+        for path in ("build/TallySeam.ipa", "build/TallySeam.xcarchive", "${{ runner.temp }}/export",
+                     "keys/dist.p12", "AuthKey.p8", "profile.mobileprovision", "$RUNNER_TEMP/signing"):
+            text = PROTECTED.replace("path: build/dsym", f"path: {path}")
+            self.assertTrue(any("signed or signing" in p for p in self.problems(text)), path)
+
+    def test_uploading_an_ipa_in_a_multiline_path_fails(self):
+        text = PROTECTED.replace("path: build/dsym", "path: |\n            build/dsym\n            build/out.ipa")
+        self.assertTrue(any("signed or signing" in p for p in self.problems(text)))
+
+    def test_uploading_an_unsigned_ipa_without_an_environment_is_allowed(self):
+        text = GOOD + (f"      - uses: actions/upload-artifact@{SHA} # v7\n"
+                       "        with:\n          path: build/TallySeam-unsigned.ipa\n")
+        self.assertEqual(self.problems(text), [])
+
+    def test_pages_style_workflow_passes(self):
+        text = f"""name: Pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{{{ steps.deployment.outputs.page_url }}}}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@{SHA} # v5
+"""
         self.assertEqual(self.problems(text), [])
 
     def test_repository_workflows_pass(self):
