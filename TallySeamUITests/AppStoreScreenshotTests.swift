@@ -149,19 +149,29 @@ final class AppStoreScreenshotTests: XCTestCase {
     /// Best effort: if the period menu can't be found, the report stays on This Month.
     @MainActor
     private func showLastThreeMonths(in app: XCUIApplication) {
-        var picker = app.buttons["Period"].firstMatch
+        // A menu-style Picker shows as one button whose label includes the current value, for example
+        // "Period, This Month", so match on the value rather than the exact label.
+        let current = NSPredicate(format: "label CONTAINS[c] %@", "This Month")
+        var picker: XCUIElement = app.buttons.matching(current).firstMatch
         if !picker.waitForExistence(timeout: 5) {
-            picker = app.buttons["This Month"].firstMatch
+            picker = app.buttons["Period"].firstMatch
         }
-        guard picker.exists, picker.isHittable else { return }
+        guard picker.waitForExistence(timeout: 2), picker.isHittable else { return }
         picker.tap()
-        let option = app.buttons["Last 3 Months"].firstMatch
-        if option.waitForExistence(timeout: 5) {
+        // Menu items appear as buttons on recent iOS versions and as menu items on others.
+        let wanted = NSPredicate(format: "label == %@", "Last 3 Months")
+        let candidates: [XCUIElement] = [
+            app.buttons.matching(wanted).firstMatch,
+            app.menuItems.matching(wanted).firstMatch,
+            app.cells.matching(wanted).firstMatch,
+            app.staticTexts.matching(wanted).firstMatch,
+        ]
+        for option in candidates where option.waitForExistence(timeout: 3) && option.isHittable {
             option.tap()
-        } else {
-            // Close the menu if it opened without the expected item.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            return
         }
+        // Close the menu if it opened without the expected item.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
     }
 
     // MARK: Capture
@@ -225,7 +235,7 @@ final class AppStoreScreenshotTests: XCTestCase {
     }
 
     /// A brand-colored App Store image: a white headline at the top and the screenshot below it,
-    /// at 82% width with rounded corners. Same pixel size as the screenshot.
+    /// at up to 82% width with rounded corners. Same pixel size as the screenshot.
     @MainActor
     private static func captionedPNG(_ image: UIImage, headline: String) -> Data? {
         guard let cgImage = image.cgImage else { return nil }
@@ -251,9 +261,18 @@ final class AppStoreScreenshotTests: XCTestCase {
         let textRect = CGRect(x: ((width - textWidth) / 2).rounded(), y: (height * 0.06).rounded(),
                               width: textWidth, height: ceil(measured.height))
 
-        let shotWidth = (width * 0.82).rounded()
-        let shotHeight = (shotWidth * height / width).rounded()
-        let shotRect = CGRect(x: ((width - shotWidth) / 2).rounded(), y: textRect.maxY + (height * 0.035).rounded(),
+        // The screenshot is 82% of the width, made smaller when a two-line headline leaves less room,
+        // so the whole phone screen and a bottom margin always fit on the image.
+        let shotTop: CGFloat = textRect.maxY + (height * 0.035).rounded()
+        let bottomMargin: CGFloat = (height * 0.035).rounded()
+        let availableHeight: CGFloat = height - shotTop - bottomMargin
+        var shotWidth: CGFloat = (width * 0.82).rounded()
+        var shotHeight: CGFloat = (shotWidth * height / width).rounded()
+        if shotHeight > availableHeight {
+            shotHeight = availableHeight.rounded(.down)
+            shotWidth = (shotHeight * width / height).rounded(.down)
+        }
+        let shotRect = CGRect(x: ((width - shotWidth) / 2).rounded(), y: shotTop,
                               width: shotWidth, height: shotHeight)
         let corner = (shotWidth * 0.07).rounded()
         let shadowColor: CGColor = UIColor.black.withAlphaComponent(0.3).cgColor
