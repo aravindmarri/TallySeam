@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Only the static launch screen is set here. Every other key is generated from the
+	INFOPLIST_KEY_ build settings in project.yml and merged with this file.
+	The launch screen is the brand teal alone (LaunchBackground in Assets.xcassets, darker in
+	Dark Mode). The SwiftUI launch animation (TallySeam/App/LaunchAnimation.swift) starts on the
+	same colour and draws the logo, so the hand-over shows no flash.
+	-->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+</dict>
+</plist>

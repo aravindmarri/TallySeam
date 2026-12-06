@@ -1,42 +1,40 @@
 #!/usr/bin/env python3
 """Draws the TallySeam app icon (1024x1024 PNG, opaque, full-bleed: iOS rounds the corners).
 
-Design: a white T with stitched seams along its bar and stem on teal, with a white band along the
-bottom carrying the AM logo in one black line (dot A dot M dot). Rendered at 4x and scaled down for smooth edges.
+Design: a white T with stitched seams along its bar and stem, centred on teal. Rendered at 4x and
+scaled down for smooth edges.
 
 Usage: python tools/make_app_icon.py
 Writes TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png and branding/AppIcon-1024.png.
-Needs Pillow and a serif font (Georgia, Lora or Times).
+Needs Pillow.
 """
 import math
 import pathlib
-import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 S = 4  # supersampling factor
 SIZE = 1024 * S
-NAVY = (20, 33, 61)
 TEAL = (15, 118, 110)
 WHITE = (255, 255, 255)
-MINT = (94, 234, 212)
-BLACK = (0, 0, 0)
 
-FONT_CANDIDATES = [
-    "C:/Windows/Fonts/georgia.ttf",
-    "/System/Library/Fonts/Supplemental/Georgia.ttf",
-    "/Library/Fonts/Lora-Regular.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-    "C:/Windows/Fonts/times.ttf",
-]
-
-
-def font(px):
-    for path in FONT_CANDIDATES:
-        if pathlib.Path(path).exists():
-            return ImageFont.truetype(path, px)
-    sys.exit("No serif font found; add one to FONT_CANDIDATES.")
+# The T, in icon pixels. It is 524 wide and 530 tall, centred in the icon.
+# TallySeam/App/LaunchAnimation.swift draws the same T for the launch animation; keep the two in step
+# (tools/tests/test_launch_logo.py checks this).
+LEFT = 250
+RIGHT = 774
+TOP = 247
+BOTTOM = 777
+BAR_HEIGHT = 130
+STEM_WIDTH = 130
+CORNER_RADIUS = 34
+# The stitched seams: round-capped dashes, cut through the T in the background colour.
+SEAM_WIDTH = 18
+SEAM_DASH = 46
+SEAM_GAP = 34
+BAR_SEAM_INSET = 35  # from each end of the bar
+STEM_SEAM_INSET = 30  # from the bottom of the bar and the bottom of the stem
 
 
 def p(v):
@@ -66,37 +64,16 @@ def draw():
     d = ImageDraw.Draw(img)
 
     # A white T (bar and stem) with stitched seams running along the middle of each.
-    d.rounded_rectangle([p(250), p(190), p(774), p(320)], radius=p(34), fill=WHITE)
-    d.rounded_rectangle([p(447), p(190), p(577), p(720)], radius=p(34), fill=WHITE)
-    dashed_line(d, (p(285), p(255)), (p(739), p(255)), p(18), p(46), p(34), TEAL)
-    dashed_line(d, (p(512), p(350)), (p(512), p(690)), p(18), p(46), p(34), TEAL)
-
-    # White band along the bottom with the AM logo in one black line: dot A dot M dot, evenly spaced.
-    # iOS rounds the band's outer corners along with the icon.
-    band_top = 880
-    d.rectangle([0, p(band_top), SIZE, SIZE], fill=WHITE)
-    cy = (band_top + 1024) / 2
-    f = font(p(64))
-    r = p(10)
-    # Equal visible gaps between neighbours (edge to edge), spanning the same width as before.
-    items = ["•", "A", "•", "M", "•"]
-    widths = []
-    for item in items:
-        if item == "•":
-            widths.append(2 * r)
-        else:
-            x0, _, x1, _ = d.textbbox((0, 0), item, font=f, anchor="lt")
-            widths.append(x1 - x0)
-    span = p(620)
-    gap = (span - sum(widths)) / (len(items) - 1)
-    x = p(512) - span / 2
-    for item, w in zip(items, widths):
-        cx = x + w / 2
-        if item == "•":
-            d.ellipse([cx - r, p(cy) - r, cx + r, p(cy) + r], fill=BLACK)
-        else:
-            d.text((cx, p(cy)), item, font=f, fill=BLACK, anchor="mm")
-        x += w + gap
+    bar_bottom = TOP + BAR_HEIGHT
+    stem_left = 512 - STEM_WIDTH / 2
+    stem_right = 512 + STEM_WIDTH / 2
+    d.rounded_rectangle([p(LEFT), p(TOP), p(RIGHT), p(bar_bottom)], radius=p(CORNER_RADIUS), fill=WHITE)
+    d.rounded_rectangle([p(stem_left), p(TOP), p(stem_right), p(BOTTOM)], radius=p(CORNER_RADIUS), fill=WHITE)
+    seam_y = TOP + BAR_HEIGHT / 2
+    dashed_line(d, (p(LEFT + BAR_SEAM_INSET), p(seam_y)), (p(RIGHT - BAR_SEAM_INSET), p(seam_y)),
+                p(SEAM_WIDTH), p(SEAM_DASH), p(SEAM_GAP), TEAL)
+    dashed_line(d, (p(512), p(bar_bottom + STEM_SEAM_INSET)), (p(512), p(BOTTOM - STEM_SEAM_INSET)),
+                p(SEAM_WIDTH), p(SEAM_DASH), p(SEAM_GAP), TEAL)
 
     return img.resize((1024, 1024), Image.LANCZOS)
 

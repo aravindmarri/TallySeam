@@ -73,6 +73,13 @@ for KEY in NSCameraUsageDescription NSFaceIDUsageDescription; do
   [ -n "$VALUE" ] || { echo "::error::Info.plist has no $KEY"; FAIL=1; }
 done
 plutil -extract UILaunchScreen xml1 -o - "$PLIST" >/dev/null 2>&1 || { echo "::error::Info.plist has no UILaunchScreen"; FAIL=1; }
+# The static launch screen is the brand colour the launch animation starts on (TallySeam/Info.plist,
+# merged with the generated keys), and that colour must be in the compiled asset catalog.
+LAUNCH_COLOR=$(plutil -extract UILaunchScreen.UIColorName raw "$PLIST" 2>/dev/null || echo missing)
+[ "$LAUNCH_COLOR" = "LaunchBackground" ] || { echo "::error::UILaunchScreen.UIColorName is '$LAUNCH_COLOR', expected LaunchBackground"; FAIL=1; }
+xcrun assetutil --info "$APP/Assets.car" 2>/dev/null | grep -q '"LaunchBackground"' \
+  || { echo "::error::Assets.car has no LaunchBackground colour"; FAIL=1; }
+plutil -extract UIApplicationSceneManifest xml1 -o - "$PLIST" >/dev/null 2>&1 || { echo "::error::Info.plist has no UIApplicationSceneManifest"; FAIL=1; }
 ENCRYPTION=$(plutil -extract ITSAppUsesNonExemptEncryption raw "$PLIST" 2>/dev/null || echo missing)
 [ "$ENCRYPTION" = "false" ] || { echo "::error::ITSAppUsesNonExemptEncryption is '$ENCRYPTION', expected false"; FAIL=1; }
 CAPABILITIES=$(plutil -extract UIRequiredDeviceCapabilities xml1 -o - "$PLIST" 2>/dev/null || true)

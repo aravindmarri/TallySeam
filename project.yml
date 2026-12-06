@@ -19,6 +19,7 @@ targets:
         excludes:
           - "Tests/**"
           - "Resources/PrivacyInfo.xcprivacy"
+          - "Info.plist"
       # The privacy manifest is listed once, as a resource of the app only.
       - path: TallySeam/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -29,10 +30,12 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+        # Holds only the static launch screen (brand teal, matching the launch animation); the keys
+        # below are generated and merged with it.
+        INFOPLIST_FILE: TallySeam/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         INFOPLIST_KEY_NSCameraUsageDescription: "TallySeam uses the camera to photograph receipts. Images stay on this iPhone."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "TallySeam uses Face ID to lock your financial data."
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64

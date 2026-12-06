@@ -218,6 +218,20 @@ Use the same bundle ID throughout. Do not delete the app between steps.
 |---|---|---|---|---|
 | DEV-IOS17-01 | On an iPhone with iOS 17: install from TestFlight. Run DEV-INS-02, DEV-TXN-01, DEV-RCP-02, DEV-RCP-03, DEV-STM-01, DEV-STM-05, DEV-BIL-03, DEV-SEC-02, DEV-BAK-02, DEV-BAK-03 and DEV-AI-05. | All pass. | | |
 
+## 18. Launch animation
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-LAU-01 | Force-quit TallySeam, then open it. | On teal, the T is drawn (bar, then stem), its seams are stitched, then "TallySeam" and "Your money. Your device. Your control." fade in. It dissolves into the app in about a second. No white or black flash at any point. | | |
+| DEV-LAU-02 | Go to the Home Screen and reopen TallySeam. Repeat from the app switcher. | The animation does not play. The app (or the lock screen) is there at once. | | |
+| DEV-LAU-03 | Turn on Settings > Accessibility > Motion > Reduce Motion. Force-quit and open TallySeam. | Nothing is drawn or moves: the finished logo, name and tagline fade in, then dissolve. | | |
+| DEV-LAU-04 | With Require Face ID on, force-quit and open TallySeam, in light and in dark appearance. | The animation plays to the end with no white or black cover over it, dissolves into the lock screen, and the Face ID prompt then appears by itself. No data is visible before Face ID succeeds. Cancelling Face ID leaves the app locked with Unlock offered. | | |
+| DEV-LAU-05 | Delete and reinstall TallySeam, then open it. | The animation dissolves into the Getting Started guide. | | |
+| DEV-LAU-06 | Turn on Dark Mode. Force-quit and open TallySeam. Repeat with Settings > Preferences > Appearance set to Light while the system is dark. | The launch screen and the animation are the same darker teal; the colour never jumps. The app then shows in the chosen appearance. | | |
+| DEV-LAU-07 | Open TallySeam and tap during the animation. | The animation dissolves straight away. | | |
+| DEV-LAU-08 | Force-quit, open TallySeam and go to the Home Screen during the animation. Open the app switcher, then reopen. | The privacy cover hides the app in the switcher. On return the animation does not start again. | | |
+| DEV-LAU-09 | Turn on VoiceOver. Force-quit and open TallySeam. | VoiceOver says "TallySeam. Your money. Your device. Your control." and nothing underneath can be focused until the animation has gone. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its
@@ -249,6 +263,7 @@ issue number. Do not include screenshots or any real data.
 | 15. Limits and stress | | |
 | 16. Developer Diagnostics | | |
 | 17. iOS 17 | | |
+| 18. Launch animation | | |
 
 Failed tests: DEV-…: #issue
 ```

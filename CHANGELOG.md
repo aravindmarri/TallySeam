@@ -34,6 +34,13 @@ readiness. The next version is 1.6.
 
 ### Changed
 
+- New app icon: the stitched T alone, centred on teal. The white band with the AM logo is gone.
+- A short launch animation on a cold start: on the brand teal, the T is drawn and stitched, then the
+  name and "Your money. Your device. Your control." appear, and it dissolves into the app in about a
+  second. It never plays on return from the background, follows Reduce Motion, can be skipped with a
+  tap, and never delays the app, which loads underneath at the same time. With Require Face ID on,
+  the app stays locked underneath and the Face ID prompt comes as soon as the animation has gone.
+  The launch screen is now the same teal (darker in Dark Mode) instead of plain white or black.
 - Restoring a backup that contains amounts above the largest amount TallySeam accepts now asks
   first. The alert says how many amounts would be restored at the limit; Cancel imports nothing.
   The summary after a restore no longer suggests that skipped rows were restored, and it reports

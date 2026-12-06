@@ -7,7 +7,10 @@ on:
   pull_request:
     paths:
       - "TallySeamUITests/**"
-      - "TallySeam/App/ScreenshotDemo.swift"
+      # App start-up code (launch animation, lock, privacy cover, screenshot demo mode) and the launch screen.
+      - "TallySeam/App/**"
+      - "TallySeam/Info.plist"
+      - "TallySeam/Resources/Assets.xcassets/**"
       - ".github/workflows/screenshots.yml"
       - "project.yml"
   workflow_dispatch:
@@ -143,6 +146,7 @@ jobs:
             -derivedDataPath build/DerivedData \
             -resultBundlePath "build/Screenshots-$FOLDER.xcresult" \
             -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/AppStoreScreenshotTests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
             2>&1 | tee "build/logs/screenshots-$FOLDER.log"
 
@@ -234,6 +238,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # After the screenshots are uploaded, so a failure here never holds them back.
+      # A normal Debug launch (no demo data): checks the launch animation plays on a cold launch only.
+      - name: Run the launch animation UI test
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Launch-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/LaunchAnimationUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/launch-$FOLDER.log"
+
       - name: Upload the test results on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -242,5 +264,6 @@ jobs:
           path: |
             build/logs
             build/Screenshots-${{ matrix.folder }}.xcresult
+            build/Launch-${{ matrix.folder }}.xcresult
           if-no-files-found: ignore
           retention-days: 14

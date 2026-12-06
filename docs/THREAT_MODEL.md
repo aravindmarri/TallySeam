@@ -121,6 +121,11 @@ Restore:
 
 - **Privacy cover.** A separate window above the alert level covers the app whenever it isn't active. It never takes focus,
   so drafts and sheets underneath are kept.
+- **Launch animation.** It is only a cover above the app and shows no financial data. The app underneath, including the
+  lock and onboarding, is created and shown at the same time, so it is never skipped, and the privacy cover window stays
+  above the animation. It plays once per process, never over the startup error screen. With the lock on, the lock screen
+  is underneath it and the first automatic Face ID prompt waits until it has gone (under a second); the lock state itself
+  is not changed. The covered app is hidden from VoiceOver while it shows.
 - **Notifications.** Bill reminders are off by default and are local notifications. Unless you turn on Show Bill Names and
   Amounts, a reminder says only that a bill is due. All delivered reminders are removed when reminders are turned off. A
   delivered reminder with a bill name and amount is removed when details are turned off, or when its bill is deleted,
