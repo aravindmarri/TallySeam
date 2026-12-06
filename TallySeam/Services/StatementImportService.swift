@@ -123,14 +123,15 @@ struct CSVMappingStore {
         legacySignature(source).map { DocumentFingerprint.sha256(Data($0.utf8)) }
     }
 
-    /// The key earlier versions used: the normalized header names themselves. Still read, so a
-    /// remembered mapping keeps working; saving replaces it with the hashed key.
+    /// The key earlier versions used: the normalized header names themselves. Such keys are
+    /// replaced by their hash the first time the store is read or written (`hashLegacyKeys`).
     static func legacySignature(_ source: CSVImportSource) -> String? {
         guard source.hasHeaderRow else { return nil }
         return source.columns.map { MerchantName.normalize($0) }.joined(separator: "|")
     }
 
     func mapping(for source: CSVImportSource) -> CSVColumnMapping? {
+        hashLegacyKeys()
         guard let sig = Self.signature(source), let all = defaults.dictionary(forKey: Self.key) as? [String: Data],
               let data = all[sig] ?? Self.legacySignature(source).flatMap({ all[$0] }),
               let m = try? JSONDecoder().decode(CSVColumnMapping.self, from: data) else { return nil }
@@ -141,6 +142,7 @@ struct CSVMappingStore {
     }
 
     func save(_ mapping: CSVColumnMapping, for source: CSVImportSource) {
+        hashLegacyKeys()
         guard source.columns.count <= CSVParser.maximumColumns, let sig = Self.signature(source),
               let data = try? JSONEncoder().encode(mapping) else { return }
         var all = defaults.dictionary(forKey: Self.key) as? [String: Data] ?? [:]
@@ -149,5 +151,25 @@ struct CSVMappingStore {
         // Keep the store small.
         if all.count > 50, let drop = all.keys.sorted().first(where: { $0 != sig }) { all[drop] = nil }
         defaults.set(all, forKey: Self.key)
+    }
+
+    /// Replaces every key saved by earlier versions (readable header text) with its hash, once.
+    /// Lossless: the hashed key is exactly `sha256(legacySignature)`. A hashed entry already saved
+    /// for the same layout is newer, so it is kept.
+    private func hashLegacyKeys() {
+        guard let all = defaults.dictionary(forKey: Self.key) as? [String: Data],
+              all.keys.contains(where: { !Self.isHashedKey($0) }) else { return }
+        var migrated: [String: Data] = [:]
+        for (k, v) in all where Self.isHashedKey(k) { migrated[k] = v }
+        for (k, v) in all where !Self.isHashedKey(k) {
+            let hashed = DocumentFingerprint.sha256(Data(k.utf8))
+            if migrated[hashed] == nil { migrated[hashed] = v }
+        }
+        defaults.set(migrated, forKey: Self.key)
+    }
+
+    /// True for a 64-character lowercase hex SHA-256 key.
+    private static func isHashedKey(_ key: String) -> Bool {
+        key.utf8.count == 64 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 }

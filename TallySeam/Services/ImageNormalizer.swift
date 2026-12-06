@@ -21,6 +21,11 @@ struct DecodedImage: @unchecked Sendable {
 enum ImageNormalizer {
     /// Above any phone camera (48 MP) and far below what a crafted header can claim.
     static let maximumSourcePixels = 120_000_000
+    /// For formats ImageIO generally decodes in full before scaling (PNG, GIF, TIFF and others),
+    /// a lower limit keeps that full decode to about 200 MB.
+    static let maximumFullDecodePixels = 50_000_000
+    /// Formats ImageIO can decode at a reduced size, so `maximumSourcePixels` applies.
+    private static let subsamplingTypes: Set<String> = ["public.jpeg", "public.heic", "public.heif"]
 
     static func normalize(_ data: Data, maxDimension: CGFloat = 2400, quality: CGFloat = 0.82) -> NormalizedImage? {
         guard maxDimension.isFinite, maxDimension >= 1, maxDimension <= 100_000, let source = imageSource(data),
@@ -44,8 +49,8 @@ enum ImageNormalizer {
     }
 
     /// The image source, or nil when the data isn't an image or claims too many pixels. Only the
-    /// header is read here.
-    private static func imageSource(_ data: Data) -> CGImageSource? {
+    /// header is read here. Internal so tests can check the size limit directly.
+    static func imageSource(_ data: Data) -> CGImageSource? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options), CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
@@ -53,7 +58,9 @@ enum ImageNormalizer {
               let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
               width > 0, height > 0 else { return nil }
         let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
-        guard !overflow, pixels <= maximumSourcePixels else { return nil }
+        let type = CGImageSourceGetType(source) as String? ?? ""
+        let limit = subsamplingTypes.contains(type) ? maximumSourcePixels : maximumFullDecodePixels
+        guard !overflow, pixels <= limit else { return nil }
         return source
     }
 

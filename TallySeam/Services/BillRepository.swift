@@ -118,7 +118,9 @@ final class BillRepository {
             guard r.currencyCode == bill.currencyCode else { throw RepositoryError.billCurrencyMismatch }
             r.recurringBillId = bill.id
             r.updatedAt = now
-            t.apply(r)
+            // Only the link and the edit time are written, so linking never rewrites the stored amount.
+            t.recurringBillId = bill.id
+            t.updatedAt = now
             record = r
         }
         bill.nextDueDate = next

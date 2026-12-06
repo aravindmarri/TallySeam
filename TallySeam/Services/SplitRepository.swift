@@ -107,16 +107,19 @@ struct BackupSplitData: Codable, Equatable, Sendable {
 
     var isEmpty: Bool { people.isEmpty && shares.isEmpty && entries.isEmpty }
 
+    /// Amounts stored before the cap existed are written at the cap, so the backup still restores.
     @MainActor
     static func make(from context: ModelContext) throws -> BackupSplitData {
         var d = BackupSplitData()
         d.people = try context.fetch(FetchDescriptor<SplitPerson>()).map { .init(id: $0.id, name: $0.name, isActive: $0.isActive, createdAt: $0.createdAt) }
             .sorted { $0.createdAt < $1.createdAt }
         d.shares = try context.fetch(FetchDescriptor<TransactionSplit>()).map {
-            .init(id: $0.id, transactionId: $0.transactionId, personId: $0.personId, shareMinorUnits: $0.shareMinorUnits, createdAt: $0.createdAt)
+            .init(id: $0.id, transactionId: $0.transactionId, personId: $0.personId,
+                  shareMinorUnits: CurrencyMath.clampedAmount($0.shareMinorUnits), createdAt: $0.createdAt)
         }.sorted { $0.createdAt < $1.createdAt }
         d.entries = try context.fetch(FetchDescriptor<SplitLedgerEntry>()).map {
-            .init(id: $0.id, personId: $0.personId, kind: $0.kindRaw, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode,
+            .init(id: $0.id, personId: $0.personId, kind: $0.kindRaw,
+                  amountMinorUnits: CurrencyMath.clampedAmount($0.amountMinorUnits), currencyCode: $0.currencyCode,
                   date: $0.date, note: $0.note, linkedTransactionId: $0.linkedTransactionId, createdAt: $0.createdAt)
         }.sorted { $0.createdAt < $1.createdAt }
         return d
@@ -125,14 +128,10 @@ struct BackupSplitData: Codable, Equatable, Sendable {
     func validate() throws {
         let personIds = Set(people.map(\.id))
         let amounts = 1...CurrencyMath.maximumMinorUnits
-        // Other people's shares of one expense can't add up to more than an expense can be.
-        var shareTotals: [UUID: Int64] = [:]
-        for s in shares {
-            shareTotals[s.transactionId, default: 0] = shareTotals[s.transactionId, default: 0].addingClamped(s.shareMinorUnits)
-        }
+        // Shares of one expense aren't checked against a total: an expense saved before the cap
+        // existed can be larger than the cap, and SplitMath sums shares with clamped arithmetic.
         guard people.allSatisfy({ !$0.name.isEmpty && $0.name.count <= 60 }),
               shares.allSatisfy({ amounts.contains($0.shareMinorUnits) && personIds.contains($0.personId) }),
-              shareTotals.values.allSatisfy({ $0 <= CurrencyMath.maximumMinorUnits }),
               entries.allSatisfy({ amounts.contains($0.amountMinorUnits) && !$0.currencyCode.isEmpty && personIds.contains($0.personId)
                                     && SplitLedgerKind(rawValue: $0.kind) != nil && ($0.note?.count ?? 0) <= 10_000 }),
               personIds.count == people.count,
@@ -141,20 +140,31 @@ struct BackupSplitData: Codable, Equatable, Sendable {
         else { throw BackupError.invalidContents }
     }
 
-    /// A person with the same name as one already here is merged into them, as `addPerson` does.
+    /// A person already here (same id) is kept as is. A backup person with a new id is merged into
+    /// a person here with the same name, as `addPerson` does, only when the name is unambiguous: exactly
+    /// one person here has it, no backup person already matches that person by id, and exactly one
+    /// new backup person has it. Otherwise they are restored as their own person, so two people in
+    /// one backup always stay two people.
     /// An expense's split is restored as a whole, and only when this iPhone has no split for it, so
     /// shares replaced by a later edit don't come back next to the current ones.
     @MainActor
     func restore(into context: ModelContext) throws {
-        var known = try context.fetch(FetchDescriptor<SplitPerson>()).map { (id: $0.id, name: $0.name) }
+        let device = try context.fetch(FetchDescriptor<SplitPerson>()).map { (id: $0.id, name: $0.name) }
+        let deviceIds = Set(device.map { $0.id })
+        let backupIds = Set(people.map(\.id))
+        let newPeople = people.filter { !deviceIds.contains($0.id) }
         var personMap: [UUID: UUID] = [:]
         for p in people {
-            if let same = known.first(where: { $0.id == p.id })
-                ?? known.first(where: { $0.name.caseInsensitiveCompare(p.name) == .orderedSame }) {
+            if deviceIds.contains(p.id) {
+                personMap[p.id] = p.id
+                continue
+            }
+            let sameNameHere = device.filter { $0.name.caseInsensitiveCompare(p.name) == .orderedSame }
+            let sameNameInBackup = newPeople.filter { $0.name.caseInsensitiveCompare(p.name) == .orderedSame }
+            if sameNameHere.count == 1, sameNameInBackup.count == 1, let same = sameNameHere.first, !backupIds.contains(same.id) {
                 personMap[p.id] = same.id
             } else {
                 context.insert(SplitPerson(id: p.id, name: p.name, isActive: p.isActive, createdAt: p.createdAt))
-                known.append((id: p.id, name: p.name))
                 personMap[p.id] = p.id
             }
         }

@@ -168,8 +168,11 @@ final class PhaseDBackupTests: XCTestCase {
 
         var tooBig = ok
         tooBig.transactions[0].amountMinorUnits = max + 1
+        expectError(.invalidContents) { try tooBig.validate() }
         let (p, backup, _, _) = try makeStore()
-        expectError(.invalidContents) { _ = try backup.restore(tooBig) }
+        var negative = ok
+        negative.transactions[0].amountMinorUnits = -1
+        expectError(.invalidContents) { _ = try backup.restore(negative) }
         XCTAssertEqual(try p.context.fetchCount(FetchDescriptor<MoneyTransaction>()), 0, "nothing is imported")
 
         var bill = ok
@@ -187,6 +190,39 @@ final class PhaseDBackupTests: XCTestCase {
         duplicate.bills = [.init(id: billId, title: "A", currencyCode: "USD", recurrence: RecurrenceRule.monthly.rawValue, nextDueDate: day, isActive: true),
                            .init(id: billId, title: "B", currencyCode: "USD", recurrence: RecurrenceRule.monthly.rawValue, nextDueDate: day, isActive: true)]
         expectError(.invalidContents) { try duplicate.validate() }
+    }
+
+    /// Builds before the cap stored and backed up larger amounts; restore brings them down to the
+    /// cap, as export does, instead of refusing the whole backup.
+    func testOversizedAmountsFromOlderBackupsAreRestoredAtTheCap() throws {
+        let max = CurrencyMath.maximumMinorUnits
+        let transaction = TransactionRecord(transactionDate: day, amountMinorUnits: Int64.max, title: "Old", transactionType: .expense)
+        var payload = BackupPayload(exportedAt: day)
+        payload.transactions = [transaction]
+        payload.receipts = [.init(id: UUID(), importedAt: day, extractedTotalMinorUnits: Int64.min, reviewStatus: "reviewed")]
+        payload.bills = [.init(id: UUID(), title: "Phone", expectedAmountMinorUnits: max + 1, currencyCode: "USD",
+                               recurrence: RecurrenceRule.monthly.rawValue, nextDueDate: day, isActive: true)]
+        payload.budgets = [.init(id: UUID(), amountMinorUnits: Int64.max, currencyCode: "USD", effectiveStartMonth: day, isActive: true)]
+        var statements = statementData(transactionId: transaction.id)
+        statements.statements[0].closingBalance = -(max + 1)
+        statements.lines[0].runningBalance = Int64.max
+        statements.matches[0].previousAmountMinorUnits = max + 1
+        payload.reconciliation = statements
+        let personId = UUID()
+        payload.splits = BackupSplitData(people: [.init(id: personId, name: "Sam", isActive: true, createdAt: day)],
+                                         shares: [.init(id: UUID(), transactionId: transaction.id, personId: personId,
+                                                        shareMinorUnits: max + 1, createdAt: day)])
+        expectError(.invalidContents) { try payload.validate() }
+
+        let (p, backup, _, _) = try makeStore()
+        let summary = try backup.restore(payload)
+        XCTAssertEqual(summary.amountsLimited, 8)
+        XCTAssertEqual(summary.transactionsAdded, 1)
+        XCTAssertEqual(try p.context.fetch(FetchDescriptor<MoneyTransaction>()).first?.amountMinorUnits, max)
+        XCTAssertEqual(try p.context.fetch(FetchDescriptor<Receipt>()).first?.extractedTotalMinorUnits, -max)
+        XCTAssertEqual(try p.context.fetch(FetchDescriptor<RecurringBill>()).first?.expectedAmountMinorUnits, max)
+        XCTAssertEqual(try p.context.fetch(FetchDescriptor<StatementTransaction>()).first?.runningBalance, max)
+        XCTAssertEqual(try p.context.fetch(FetchDescriptor<TransactionSplit>()).first?.shareMinorUnits, max)
     }
 
     /// One account, statement, line and match that pass validation.

@@ -111,18 +111,22 @@ struct BackupInvestmentData: Codable, Equatable, Sendable {
 
     var isEmpty: Bool { investments.isEmpty && snapshots.isEmpty }
 
+    /// Amounts stored before the cap existed are written at the cap, so the backup still restores.
     @MainActor
     static func make(from context: ModelContext) throws -> BackupInvestmentData {
         var d = BackupInvestmentData()
         d.investments = try context.fetch(FetchDescriptor<Investment>()).map {
             .init(id: $0.id, ticker: $0.ticker, name: $0.name, kind: $0.kindRaw, shareMicros: $0.shareMicros,
-                  purchasePriceMinorUnits: $0.purchasePriceMinorUnits, currentPriceMinorUnits: $0.currentPriceMinorUnits,
+                  purchasePriceMinorUnits: CurrencyMath.clampedAmount($0.purchasePriceMinorUnits),
+                  currentPriceMinorUnits: CurrencyMath.clampedAmount($0.currentPriceMinorUnits),
                   currencyCode: $0.currencyCode, priceUpdatedAt: $0.priceUpdatedAt, createdAt: $0.createdAt, notes: $0.notes)
         }.sorted { $0.createdAt < $1.createdAt }
         d.snapshots = try context.fetch(FetchDescriptor<MonthlySnapshot>()).map {
-            .init(id: $0.id, month: $0.month, currencyCode: $0.currencyCode, cashMinorUnits: $0.cashMinorUnits,
-                  bankMinorUnits: $0.bankMinorUnits, investmentsMinorUnits: $0.investmentsMinorUnits,
-                  creditCardDebtMinorUnits: $0.creditCardDebtMinorUnits, recordedAt: $0.recordedAt, notes: $0.notes)
+            .init(id: $0.id, month: $0.month, currencyCode: $0.currencyCode, cashMinorUnits: CurrencyMath.clampedAmount($0.cashMinorUnits),
+                  bankMinorUnits: CurrencyMath.clampedAmount($0.bankMinorUnits),
+                  investmentsMinorUnits: CurrencyMath.clampedAmount($0.investmentsMinorUnits),
+                  creditCardDebtMinorUnits: CurrencyMath.clampedAmount($0.creditCardDebtMinorUnits),
+                  recordedAt: $0.recordedAt, notes: $0.notes)
         }.sorted { $0.month < $1.month }
         return d
     }

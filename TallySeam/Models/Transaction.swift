@@ -142,7 +142,8 @@ final class MoneyTransaction {
     var source: TransactionSource { TransactionSource(rawValue: sourceRaw) ?? .manual }
 
     /// The amount is clamped to 0...CurrencyMath.maximumMinorUnits, so a row stored before the cap
-    /// existed can never overflow a total. The stored value itself is not changed.
+    /// existed can never overflow a total. Reading doesn't change the stored value, but a record that
+    /// is edited and applied back (`apply`) writes the clamped amount.
     var record: TransactionRecord {
         TransactionRecord(id: id, transactionDate: transactionDate, createdAt: createdAt, updatedAt: updatedAt,
                           amountMinorUnits: CurrencyMath.clampedAmount(amountMinorUnits), currencyCode: currencyCode, merchant: merchant,

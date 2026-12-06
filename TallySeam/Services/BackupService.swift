@@ -149,6 +149,74 @@ extension BackupPayload {
         return (p, n)
     }
 
+    /// A copy with every amount above `CurrencyMath.maximumMinorUnits` brought down to it (signed
+    /// balances and totals to ±the cap), and how many amounts were changed. Builds before the cap
+    /// stored and backed up larger amounts (an OCR misread, a pasted card number), so restore limits
+    /// them as export does instead of refusing the whole backup. Amounts that are never negative are
+    /// only capped from above: a negative one is still refused by `validate`.
+    func limitingAmounts() -> (payload: BackupPayload, limitedAmounts: Int) {
+        var p = self
+        var n = 0
+        let maxAmount = CurrencyMath.maximumMinorUnits
+        func capAmount(_ v: inout Int64) {
+            if v > maxAmount { v = maxAmount; n += 1 }
+        }
+        func capOptionalAmount(_ v: inout Int64?) {
+            if let x = v, x > maxAmount { v = maxAmount; n += 1 }
+        }
+        func limitSigned(_ v: inout Int64?) {
+            if let x = v, BackupPayload.limited(x) != x { v = BackupPayload.limited(x); n += 1 }
+        }
+        for i in p.transactions.indices { capAmount(&p.transactions[i].amountMinorUnits) }
+        for i in p.receipts.indices { limitSigned(&p.receipts[i].extractedTotalMinorUnits) }
+        for i in p.bills.indices { capOptionalAmount(&p.bills[i].expectedAmountMinorUnits) }
+        for i in p.budgets.indices { capAmount(&p.budgets[i].amountMinorUnits) }
+        if var r = p.reconciliation {
+            for i in r.statements.indices {
+                limitSigned(&r.statements[i].openingBalance)
+                limitSigned(&r.statements[i].closingBalance)
+                limitSigned(&r.statements[i].totalDeposits)
+                limitSigned(&r.statements[i].totalWithdrawals)
+                limitSigned(&r.statements[i].totalPaymentsAndCredits)
+                limitSigned(&r.statements[i].totalPurchases)
+                limitSigned(&r.statements[i].totalFees)
+                limitSigned(&r.statements[i].totalInterest)
+                limitSigned(&r.statements[i].minimumPayment)
+            }
+            for i in r.lines.indices {
+                capAmount(&r.lines[i].amountMinorUnits)
+                limitSigned(&r.lines[i].runningBalance)
+            }
+            for i in r.matches.indices {
+                let difference = r.matches[i].amountDifferenceMinorUnits
+                if BackupPayload.limited(difference) != difference {
+                    r.matches[i].amountDifferenceMinorUnits = BackupPayload.limited(difference); n += 1
+                }
+                capOptionalAmount(&r.matches[i].previousAmountMinorUnits)
+            }
+            p.reconciliation = r
+        }
+        if var inv = p.investments {
+            for i in inv.investments.indices {
+                capAmount(&inv.investments[i].purchasePriceMinorUnits)
+                capAmount(&inv.investments[i].currentPriceMinorUnits)
+            }
+            for i in inv.snapshots.indices {
+                capAmount(&inv.snapshots[i].cashMinorUnits)
+                capAmount(&inv.snapshots[i].bankMinorUnits)
+                capAmount(&inv.snapshots[i].investmentsMinorUnits)
+                capAmount(&inv.snapshots[i].creditCardDebtMinorUnits)
+            }
+            p.investments = inv
+        }
+        if var sp = p.splits {
+            for i in sp.shares.indices { capAmount(&sp.shares[i].shareMinorUnits) }
+            for i in sp.entries.indices { capAmount(&sp.entries[i].amountMinorUnits) }
+            p.splits = sp
+        }
+        return (p, n)
+    }
+
     /// `v` clamped to ±`CurrencyMath.maximumMinorUnits`.
     static func limited(_ v: Int64) -> Int64 {
         Swift.min(Swift.max(v, -CurrencyMath.maximumMinorUnits), CurrencyMath.maximumMinorUnits)
@@ -187,6 +255,8 @@ struct ImportSummary: Equatable, Sendable {
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
     var textFieldsShortened = 0
+    /// Amounts above the largest amount the app accepts, restored at that limit.
+    var amountsLimited = 0
 }
 
 /// Checks a receipt image from a backup before it is written. Reads only the image header through
@@ -346,10 +416,12 @@ final class BackupService {
     }
 
     private func performRestore(_ original: BackupPayload) throws -> ImportSummary {
-        let (payload, shortenedFields) = original.shorteningLongText()
+        let (shortened, shortenedFields) = original.shorteningLongText()
+        let (payload, limitedAmounts) = shortened.limitingAmounts()
         try payload.validate()
         var summary = ImportSummary()
         summary.textFieldsShortened = shortenedFields
+        summary.amountsLimited = limitedAmounts
         var writtenImages: [String] = []
         do {
             let categoryMap = try restoreCategories(payload.categories, summary: &summary)

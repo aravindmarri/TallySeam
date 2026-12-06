@@ -421,15 +421,11 @@ enum CSVTransactionImporter {
             let parts = countedText.split { !$0.isNumber }.compactMap { Int($0) }
             // Range-check before building the key: year * 100 would overflow on a huge number.
             guard parts.count == 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]),
-                  let target = CountedMonth.date(forKey: CountedMonth.key(year: parts[0], month: parts[1]), calendar: calendar) else {
+                  CountedMonth.date(forKey: CountedMonth.key(year: parts[0], month: parts[1]), calendar: calendar) != nil else {
                 return .failure("Can't read the month \"\(countedText.prefix(30))\"")
             }
-            // The same rule as the editor: at most one month from the transaction's own month.
-            let ownMonth = calendar.monthRange(containing: date).start
-            let offset = calendar.dateComponents([.month], from: ownMonth, to: calendar.monthRange(containing: target).start).month
-            guard let offset, CountedMonth.allowedOffsets.contains(offset) else {
-                return .failure("The month \"\(countedText.prefix(30))\" is more than one month from the date")
-            }
+            // Any valid month is kept, as before: the app's own CSV export can hold months further
+            // than the editor's one-month rule, and re-importing it must keep where they count.
             let k = CountedMonth.key(year: parts[0], month: parts[1])
             countedMonth = k == CountedMonth.key(for: date, calendar: calendar) ? nil : k
         }

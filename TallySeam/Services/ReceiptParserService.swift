@@ -87,6 +87,8 @@ struct ReceiptParserService: Sendable {
             let discount = result.discountMinorUnits ?? 0
             let discountAlreadyApplied = discountCandidates.allSatisfy { $0.lineIndex < sub.lineIndex }
             expected = discountAlreadyApplied ? [base, base - discount] : [base - discount, base]
+            // An inferred total is held to the same cap as a printed one.
+            expected = expected.filter(CurrencyMath.isWithinLimit)
         }
         result.total = selectTotal(candidates, expected: expected)
         return result

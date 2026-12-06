@@ -39,9 +39,10 @@ struct SecuritySection: View {
     }
 }
 
-/// An encrypted backup file handed to the system file exporter.
+/// An encrypted backup file handed to the system file exporter. The file is binary (not JSON),
+/// so it is saved as plain data; import still accepts older `.json` backups.
 struct BackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.data] }
     var data: Data
 
     init(data: Data) { self.data = data }
@@ -120,7 +121,7 @@ struct DataManagementView: View {
             }
         }
         .fileExporter(isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
-                      document: exportDocument, contentType: .json, defaultFilename: Self.defaultFilename()) { result in
+                      document: exportDocument, contentType: .data, defaultFilename: Self.defaultFilename()) { result in
             if case .failure(let error) = result { resultMessage = error.localizedDescription }
             else {
                 var message = "Backup saved. Keep the password safe: without it the backup can't be opened."
@@ -308,6 +309,9 @@ struct DataManagementView: View {
                     lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
                 }
                 if s.textFieldsShortened > 0 { lines.append("\(s.textFieldsShortened) very long text fields were shortened to fit.") }
+                if s.amountsLimited > 0 {
+                    lines.append("\(s.amountsLimited) amounts were larger than the app allows and were restored at the largest allowed amount.")
+                }
                 resultMessage = lines.joined(separator: "\n\n")
             } catch {
                 resultMessage = error.localizedDescription

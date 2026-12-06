@@ -194,7 +194,7 @@ final class PhaseDImportTests: XCTestCase {
 
     // MARK: M03: counted month from a CSV cell
 
-    func testCountedMonthCellIsRangeCheckedAndFollowsTheOneMonthRule() throws {
+    func testCountedMonthCellIsRangeCheckedAndKeepsAnyValidMonth() throws {
         var m = CSVColumnMapping(); m.date = 0; m.description = 1; m.amount = 2; m.countedMonth = 3
         let p = try plan("""
         Date,Description,Amount,Counts In Month
@@ -208,8 +208,11 @@ final class PhaseDImportTests: XCTestCase {
         XCTAssertEqual(p.rows[0].status, .invalid("Can't read the month \"99999999999999999-01\""))
         XCTAssertEqual(p.rows[1].status, .new)
         XCTAssertEqual(p.rows[1].record?.countedMonth, 202602)
-        XCTAssertEqual(p.rows[2].status, .invalid("The month \"2199-12\" is more than one month from the date"))
-        XCTAssertEqual(p.rows[3].status, .invalid("The month \"2025-11\" is more than one month from the date"))
+        // Months further than the editor allows still import, so the app's own export round-trips.
+        XCTAssertEqual(p.rows[2].status, .new)
+        XCTAssertEqual(p.rows[2].record?.countedMonth, 219912)
+        XCTAssertEqual(p.rows[3].status, .new)
+        XCTAssertEqual(p.rows[3].record?.countedMonth, 202511)
         XCTAssertEqual(p.rows[4].record?.countedMonth, 202512)
         XCTAssertEqual(p.rows[5].status, .invalid("Can't read the month \"2026-13\""))
     }
@@ -292,10 +295,14 @@ final class PhaseDImportTests: XCTestCase {
         XCTAssertFalse(key.contains("payee") || key.contains("posted"))
         XCTAssertEqual(store.mapping(for: s), m)
 
-        // A mapping saved under the old key is still found, and saving again moves it to the hashed key.
+        // A mapping saved under the old key is still found, and the first read moves every old key
+        // (this layout's and any other) to its hashed form.
         let legacy = try XCTUnwrap(CSVMappingStore.legacySignature(s))
-        defaults.set([legacy: try JSONEncoder().encode(m)], forKey: CSVMappingStore.key)
+        let otherLegacy = "date|other synthetic header|amount"
+        defaults.set([legacy: try JSONEncoder().encode(m), otherLegacy: try JSONEncoder().encode(m)], forKey: CSVMappingStore.key)
         XCTAssertEqual(store.mapping(for: s), m)
+        let afterRead = defaults.dictionary(forKey: CSVMappingStore.key) as? [String: Data] ?? [:]
+        XCTAssertEqual(Set(afterRead.keys), [try XCTUnwrap(CSVMappingStore.signature(s)), DocumentFingerprint.sha256(Data(otherLegacy.utf8))])
         store.save(m, for: s)
         let migrated = defaults.dictionary(forKey: CSVMappingStore.key) as? [String: Data] ?? [:]
         XCTAssertNil(migrated[legacy])
@@ -374,6 +381,26 @@ final class PhaseDImportTests: XCTestCase {
 
         XCTAssertNil(ImageNormalizer.normalize(Data("not an image".utf8)))
         XCTAssertNil(ImageNormalizer.thumbnail(Data("not an image".utf8), maxPixel: 132))
+
+        // The header probe itself: a real PNG is accepted, and the same bytes with only the claimed
+        // size changed are refused, so the refusal comes from the pixel limit and not a decode error.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let real = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300), format: format).pngData { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        }
+        XCTAssertNotNil(ImageNormalizer.imageSource(real))
+        func claiming(width: UInt32, height: UInt32) -> Data {
+            var bytes = [UInt8](real)
+            // IHDR follows the 8-byte signature: length (8..<12), type (12..<16), width, height, then its CRC at 29..<33.
+            bytes.replaceSubrange(16..<24, with: be(width) + be(height))
+            bytes.replaceSubrange(29..<33, with: be(crc32(Array(bytes[12..<29]))))
+            return Data(bytes)
+        }
+        XCTAssertNil(ImageNormalizer.imageSource(claiming(width: 40_000, height: 40_000)))
+        // PNG is decoded in full before scaling, so it has the lower limit (64 MP here is over it).
+        XCTAssertNil(ImageNormalizer.imageSource(claiming(width: 8_000, height: 8_000)))
+        XCTAssertNotNil(ImageNormalizer.imageSource(claiming(width: 4_000, height: 3_000)))
     }
 
     func testImagesAreDecodedAtTheRequestedSize() throws {

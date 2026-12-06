@@ -75,6 +75,16 @@ final class DeliveredReminderPlannerTests: XCTestCase {
         XCTAssertEqual(stale, [ids[0]])
     }
 
+    func testUnpaidBillKeepsItsReminderAfterMovingEast() {
+        let rent = bill(UUID(), due: date(2026, 12, 10))
+        let ids = detailedIds(rent)   // scheduled in UTC: the due instant is 09:00
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!   // the same instant is 18:00 on the same day
+        XCTAssertTrue(BillReminderPlanner.staleDelivered(ids, bills: [rent], settings: settings(), calendar: tokyo).isEmpty)
+        let paid = bill(rent.id, due: date(2027, 1, 10))
+        XCTAssertEqual(BillReminderPlanner.staleDelivered(ids, bills: [paid], settings: settings(), calendar: tokyo), [ids[0]])
+    }
+
     func testDeletedOrPausedBillLosesItsReminders() {
         let rent = bill(UUID(), due: date(2026, 12, 10))
         let gym = bill(UUID(), due: date(2026, 12, 12))

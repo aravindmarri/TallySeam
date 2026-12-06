@@ -163,8 +163,9 @@ enum BillReminderPlanner {
             guard settings.showDetails else { return true }
             let parts = rest.split(separator: ".", maxSplits: 1)
             guard parts.count == 2, let due = currentDue[String(parts[0])] else { return true }
-            // Keys are fixed-width digits, so text order is date order.
-            return String(parts[1]) < due
+            // Keys are fixed-width digits, so text order is date order. Only the date part is compared:
+            // after a time-zone change the same due instant can have a different hour or minute.
+            return String(parts[1].prefix(8)) < String(due.prefix(8))
         }
     }
 

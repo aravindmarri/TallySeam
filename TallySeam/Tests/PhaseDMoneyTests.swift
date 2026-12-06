@@ -73,14 +73,20 @@ final class PhaseDMoneyTests: XCTestCase {
 
     func testBreakdownsWithExtremeAmountsDoNotTrap() {
         let service = FinanceCalculationService(calendar: cal)
-        let food = UUID()
+        let food = UUID(), fuel = UUID()
         let range = cal.monthRange(containing: march)
+        // Food nets to zero (max, max saturates, then a max refund), so it is omitted; fuel saturates at Int64.max.
         let records = [tx(.expense, .max, category: food, merchant: "Shop"), tx(.expense, .max, category: food, merchant: "Shop"),
-                       tx(.expense, .max, refund: true, category: food, merchant: "Shop")]
+                       tx(.expense, .max, refund: true, category: food, merchant: "Shop"),
+                       tx(.expense, .max, category: fuel, merchant: "Gas"), tx(.expense, .max, category: fuel, merchant: "Gas")]
         let byCategory = service.expensesByCategory(records, in: range, currencyCode: "USD")
         XCTAssertTrue(byCategory.allSatisfy { $0.minorUnits > 0 })
+        XCTAssertEqual(byCategory.map(\.key), [fuel])
+        XCTAssertEqual(byCategory.first?.minorUnits, Int64.max)
         let merchants = service.topMerchants(records, in: range, currencyCode: "USD")
         XCTAssertTrue(merchants.allSatisfy { $0.minorUnits > 0 })
+        XCTAssertEqual(merchants.map(\.name), ["Gas"])
+        XCTAssertEqual(merchants.first?.minorUnits, Int64.max)
         let daily = service.dailyExpenses(records, in: range, currencyCode: "USD")
         XCTAssertEqual(daily.count, 31)
         daily.forEach { assertNotMin($0.minorUnits) }
@@ -277,6 +283,34 @@ final class PhaseDMoneyTests: XCTestCase {
         XCTAssertTrue(entries.allSatisfy { $0.personId == existing.id })
     }
 
+    func testRestoreKeepsDifferentPeopleWhoShareANameApart() throws {
+        let sam1 = UUID(), sam2 = UUID(), expense = UUID()
+        let backup = BackupSplitData(
+            people: [BackupSplitData.PersonItem(id: sam1, name: "Sam", isActive: true, createdAt: march),
+                     BackupSplitData.PersonItem(id: sam2, name: "sam", isActive: true, createdAt: march)],
+            shares: [BackupSplitData.ShareItem(id: UUID(), transactionId: expense, personId: sam1, shareMinorUnits: 1_000, createdAt: march),
+                     BackupSplitData.ShareItem(id: UUID(), transactionId: expense, personId: sam2, shareMinorUnits: 500, createdAt: march)],
+            entries: [BackupSplitData.EntryItem(id: UUID(), personId: sam2, kind: SplitLedgerKind.iOwe.rawValue, amountMinorUnits: 700,
+                                                currencyCode: "USD", date: march, note: nil, linkedTransactionId: nil, createdAt: march)])
+        try backup.validate()
+
+        // Onto an empty iPhone: both people come back as themselves.
+        let fresh = try PersistenceService(inMemory: true)
+        try backup.restore(into: fresh.context)
+        try fresh.context.save()
+        XCTAssertEqual(Set(try fresh.context.fetch(FetchDescriptor<SplitPerson>()).map(\.id)), [sam1, sam2])
+        let freshShares = try SplitRepository(context: fresh.context).shares(for: expense)
+        XCTAssertEqual(Set(freshShares.map(\.personId)), [sam1, sam2])
+        XCTAssertEqual(try fresh.context.fetch(FetchDescriptor<SplitLedgerEntry>()).map(\.personId), [sam2])
+
+        // Onto an iPhone with one "Sam": the name is ambiguous in the backup, so nobody is merged.
+        let p = try PersistenceService(inMemory: true)
+        let existing = try SplitRepository(context: p.context).addPerson(name: "Sam")
+        try backup.restore(into: p.context)
+        try p.context.save()
+        XCTAssertEqual(Set(try p.context.fetch(FetchDescriptor<SplitPerson>()).map(\.id)), [existing.id, sam1, sam2])
+    }
+
     // MARK: - Backup amount caps (splits and investments)
 
     func testSplitBackupRejectsOversizedAmounts() throws {
@@ -293,8 +327,10 @@ final class PhaseDMoneyTests: XCTestCase {
         XCTAssertThrowsError(try BackupSplitData(people: [person], shares: [], entries: [entry(.max)]).validate())
         let t = UUID()
         XCTAssertThrowsError(try BackupSplitData(people: [person], shares: [share(.max, on: t), share(.max, on: t)], entries: []).validate())
-        XCTAssertThrowsError(try BackupSplitData(people: [person], shares: [share(cap / 2 + 1, on: t), share(cap / 2 + 1, on: t)],
-                                                 entries: []).validate())
+        // Shares within the cap are accepted even when they add up to more, as an expense saved
+        // before the cap existed allows.
+        XCTAssertNoThrow(try BackupSplitData(people: [person], shares: [share(cap / 2 + 1, on: t), share(cap / 2 + 1, on: t)],
+                                             entries: []).validate())
     }
 
     func testInvestmentBackupRejectsOversizedAmounts() throws {

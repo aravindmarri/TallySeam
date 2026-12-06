@@ -131,6 +131,8 @@ enum BackupCrypto {
             guard let newline = rest.firstIndex(of: 0x0A),
                   let h = try? JSONDecoder().decode(Header.self, from: Data(rest[rest.startIndex..<newline])),
                   readableFormats.contains(h.format) else { throw BackupError.notABackup }
+            // A binary file is never older than version 2, so a lower version isn't a newer backup.
+            guard h.version >= version else { throw BackupError.notABackup }
             guard h.version == version else { throw BackupError.unsupportedVersion }
             header = h
             sealed = rest[rest.index(after: newline)...]
@@ -151,8 +153,8 @@ enum BackupCrypto {
 
         let normalized = normalizedPassword(password)
         if let opened = try openBox(box, password: normalized, header: header, aad: aad) { return opened }
-        // Backups made before passwords were normalised used the password exactly as typed.
-        if !normalized.utf8.elementsEqual(password.utf8), let opened = try openBox(box, password: password, header: header, aad: aad) {
+        // Backups made before passwords were normalised (version 1 only) used the password exactly as typed.
+        if header.version == legacyVersion, !normalized.utf8.elementsEqual(password.utf8), let opened = try openBox(box, password: password, header: header, aad: aad) {
             return opened
         }
         throw BackupError.wrongPasswordOrDamaged

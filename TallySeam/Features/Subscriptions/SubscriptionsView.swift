@@ -163,7 +163,8 @@ struct SubscriptionsView: View {
             let k = key(b.id)
             groups[k]?.bills.append(b)
             if let m = SubscriptionMath.monthlyAmount(expected: b.expectedAmountMinorUnits, rule: b.recurrenceRule, customDays: b.customIntervalDays) {
-                groups[k]?.monthly = (groups[k]?.monthly ?? 0).addingClamped(m)
+                let current = groups[k]?.monthly ?? 0
+                groups[k]?.monthly = current.addingClamped(m)
             } else {
                 groups[k]?.varies += 1
             }
@@ -173,7 +174,8 @@ struct SubscriptionsView: View {
             && t.categoryId.map(subscriptionCategoryIds.contains) == true
             && range.contains(t.record.reportingDate(in: app.finance.calendar)) {
             let k = key(t.id)
-            groups[k]?.spentThisMonth = (groups[k]?.spentThisMonth ?? 0).addingClamped(t.record.clampedSignedMinorUnits)
+            let spent = groups[k]?.spentThisMonth ?? 0
+            groups[k]?.spentThisMonth = spent.addingClamped(t.record.clampedSignedMinorUnits)
         }
         let order = Dictionary(uniqueKeysWithValues: types.map { ($0.id.uuidString, $0.displayOrder) })
         return groups.values
