@@ -34,6 +34,7 @@ readiness. The next version is 1.6.
 
 ### Changed
 
+- New app icon: the stitched T alone, centred on teal. The white band with the AM logo is gone.
 - Restoring a backup that contains amounts above the largest amount TallySeam accepts now asks
   first. The alert says how many amounts would be restored at the limit; Cancel imports nothing.
   The summary after a restore no longer suggests that skipped rows were restored, and it reports

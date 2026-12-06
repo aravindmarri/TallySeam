@@ -1,42 +1,29 @@
 #!/usr/bin/env python3
 """Draws the TallySeam app icon (1024x1024 PNG, opaque, full-bleed: iOS rounds the corners).
 
-Design: a white T with stitched seams along its bar and stem on teal, with a white band along the
-bottom carrying the AM logo in one black line (dot A dot M dot). Rendered at 4x and scaled down for smooth edges.
+Design: a white T with stitched seams along its bar and stem, centred on teal. Rendered at 4x and
+scaled down for smooth edges.
 
 Usage: python tools/make_app_icon.py
 Writes TallySeam/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png and branding/AppIcon-1024.png.
-Needs Pillow and a serif font (Georgia, Lora or Times).
+Needs Pillow.
 """
 import math
 import pathlib
-import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 S = 4  # supersampling factor
 SIZE = 1024 * S
-NAVY = (20, 33, 61)
 TEAL = (15, 118, 110)
 WHITE = (255, 255, 255)
-MINT = (94, 234, 212)
-BLACK = (0, 0, 0)
 
-FONT_CANDIDATES = [
-    "C:/Windows/Fonts/georgia.ttf",
-    "/System/Library/Fonts/Supplemental/Georgia.ttf",
-    "/Library/Fonts/Lora-Regular.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-    "C:/Windows/Fonts/times.ttf",
-]
-
-
-def font(px):
-    for path in FONT_CANDIDATES:
-        if pathlib.Path(path).exists():
-            return ImageFont.truetype(path, px)
-    sys.exit("No serif font found; add one to FONT_CANDIDATES.")
+# The T is 524 wide and 530 tall; these put its centre at the centre of the icon.
+LEFT, RIGHT = 250, 774
+TOP, BOTTOM = 247, 777
+BAR_HEIGHT = 130
+STEM_WIDTH = 130
 
 
 def p(v):
@@ -66,37 +53,14 @@ def draw():
     d = ImageDraw.Draw(img)
 
     # A white T (bar and stem) with stitched seams running along the middle of each.
-    d.rounded_rectangle([p(250), p(190), p(774), p(320)], radius=p(34), fill=WHITE)
-    d.rounded_rectangle([p(447), p(190), p(577), p(720)], radius=p(34), fill=WHITE)
-    dashed_line(d, (p(285), p(255)), (p(739), p(255)), p(18), p(46), p(34), TEAL)
-    dashed_line(d, (p(512), p(350)), (p(512), p(690)), p(18), p(46), p(34), TEAL)
-
-    # White band along the bottom with the AM logo in one black line: dot A dot M dot, evenly spaced.
-    # iOS rounds the band's outer corners along with the icon.
-    band_top = 880
-    d.rectangle([0, p(band_top), SIZE, SIZE], fill=WHITE)
-    cy = (band_top + 1024) / 2
-    f = font(p(64))
-    r = p(10)
-    # Equal visible gaps between neighbours (edge to edge), spanning the same width as before.
-    items = ["•", "A", "•", "M", "•"]
-    widths = []
-    for item in items:
-        if item == "•":
-            widths.append(2 * r)
-        else:
-            x0, _, x1, _ = d.textbbox((0, 0), item, font=f, anchor="lt")
-            widths.append(x1 - x0)
-    span = p(620)
-    gap = (span - sum(widths)) / (len(items) - 1)
-    x = p(512) - span / 2
-    for item, w in zip(items, widths):
-        cx = x + w / 2
-        if item == "•":
-            d.ellipse([cx - r, p(cy) - r, cx + r, p(cy) + r], fill=BLACK)
-        else:
-            d.text((cx, p(cy)), item, font=f, fill=BLACK, anchor="mm")
-        x += w + gap
+    bar_bottom = TOP + BAR_HEIGHT
+    stem_left = 512 - STEM_WIDTH / 2
+    stem_right = 512 + STEM_WIDTH / 2
+    d.rounded_rectangle([p(LEFT), p(TOP), p(RIGHT), p(bar_bottom)], radius=p(34), fill=WHITE)
+    d.rounded_rectangle([p(stem_left), p(TOP), p(stem_right), p(BOTTOM)], radius=p(34), fill=WHITE)
+    seam_y = TOP + BAR_HEIGHT / 2
+    dashed_line(d, (p(LEFT + 35), p(seam_y)), (p(RIGHT - 35), p(seam_y)), p(18), p(46), p(34), TEAL)
+    dashed_line(d, (p(512), p(bar_bottom + 30)), (p(512), p(BOTTOM - 30)), p(18), p(46), p(34), TEAL)
 
     return img.resize((1024, 1024), Image.LANCZOS)
 
