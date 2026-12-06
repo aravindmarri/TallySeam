@@ -77,6 +77,7 @@ If the bundle ID ever changes, iOS treats the app as a different one. You'd get 
 1. **Settings → Backup & Data → Export Encrypted Backup**, then choose a password of at least 8 characters.
 2. Save the file in **Files**, then copy it to your PC. A backup stored only on the iPhone is lost with the iPhone. If you save to iCloud Drive, the encrypted file leaves the device; that's your choice.
 3. **Import Backup** only *adds* items that aren't already there; it never overwrites or deletes. The password can't be recovered.
+4. Backups made with this version need this version or later to import. Older backups still import.
 
 Make a backup before every refresh or update, at least until on-device testing is complete.
 
@@ -88,7 +89,9 @@ Make a backup before every refresh or update, at least until on-device testing i
 - [ ] Bills: add, record payment, skip; budgets show progress
 - [ ] Settings → Backup & Data → Spreadsheet: export transactions as CSV and open it in Excel; import a bank statement CSV, check the preview, import, then import it again: nothing is added twice
 - [ ] Face ID / passcode lock (Settings → Security): locks after leaving the app; the app switcher shows the privacy screen
+- [ ] With a sheet open (for example, the transaction editor), open the app switcher: the privacy screen covers the sheet too
 - [ ] Export a backup, re-sign and reinstall with Sideloadly (step 4): data is still there
+- [ ] Import a backup made with an older build: it imports, and importing it again adds nothing
 - [ ] Larger text sizes, VoiceOver and dark mode look right
 
 ### A note on Sideloadly and your Apple Account
@@ -135,7 +138,8 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 
 ## Privacy
 
-- Everything stays on the device. The app has no iCloud sync, analytics, ads or accounts, and never connects to your bank.
+- Everything stays on the device and its backups. The app has no iCloud sync, analytics, ads or accounts, and never connects to your bank.
+- iCloud Backup and computer backups of your iPhone include TallySeam's data. If you back up to a computer, turn on **Encrypt Local Backup**.
 - Bill reminders are off by default. They are local notifications scheduled on the iPhone, and notification permission is asked only when you turn them on. Unless you choose otherwise, a reminder says only that a bill is due, with no name or amount.
 - Developer Diagnostics is off by default, stays on the device and is shared only by a manual export. It holds no personal or financial data: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - Never commit screenshots of real finances, real receipts, local databases, exports, signing keys or credentials. `.gitignore` blocks common cases, but always review `git status` before committing.
@@ -154,6 +158,7 @@ Please don't report security problems in public issues. Use GitHub's private vul
 - [Roadmap](docs/ROADMAP.md)
 - [Build status](docs/BUILD_STATUS.md)
 - [Developer diagnostics](docs/DIAGNOSTICS.md)
+- [Threat model](docs/THREAT_MODEL.md)
 - [Contributing](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Security policy](SECURITY.md)

@@ -101,6 +101,17 @@ StatementRepository ─▶ ImportedStatement / StatementTransaction / Reconcilia
 - **Payment method delete:** a payment method with history can only be deactivated, so past records keep it.
 - **Transaction delete:** deleting a transaction always asks for confirmation. Duplicating opens an unsaved draft.
 - **Store errors:** on a store-open failure the app shows an error. It never resets the store.
+- **Amount cap:** one amount is at most `CurrencyMath.maximumMinorUnits` (10^13 minor units) where it enters the app:
+  typing, CSV, statements, receipts and backups. Models clamp stored amounts into 0...cap when they become values, so rows
+  stored before the cap still work; the stored data is not rewritten and there is no schema change. Totals use
+  `addingClamped` and `clampedSum` (`Utilities/MoneyLimits.swift`), which stop at ±`Int64.max` instead of trapping.
+- **Restore:** `BackupService` shortens over-long text, brings amounts above the cap down to it, then validates the whole
+  payload, including every section, before anything is written. Receipt images must pass `BackupImageCheck` (JPEG, at most
+  25 MB and 4096 px a side) or are left out. Everything is added in one save; on failure the context is rolled back and
+  images written so far are deleted. Restore only adds. Backups from a newer file or payload version are refused.
+- **Delete All Data:** every delete and the default inserts happen in one save, rolled back on failure, so nothing is
+  deleted unless everything is. The app-lock setting is kept; other settings reset. Image files are removed after the save,
+  and any left over are removed at the next launch.
 
 ## Getting started guide
 
@@ -118,15 +129,19 @@ on and creates only missing types, so repeating it adds nothing. Settings → Ge
 the 60 soonest (iOS allows 64 pending). By default a reminder has no bill name or amount, and bills due the same day share one.
 `BillReminderService` replaces every pending notification whose id starts with `bill-reminder.` on each refresh, so a paid, edited,
 paused or deleted bill never leaves a stale reminder. `RootTabView` refreshes when any bill changes and when the app becomes active;
-the Settings section refreshes when a choice changes. Choices live in UserDefaults (off by default). Permission is requested only
-when the user turns reminders on. No schema change.
+the Settings section refreshes when a choice changes. Each refresh also removes delivered reminders that no longer apply
+(`BillReminderPlanner.staleDelivered`): all of TallySeam's when reminders are off, detailed ones when details are off or
+their bill is deleted, paused or paid, and the shared one when no active bill is left. Other apps' notifications are never
+touched. Choices live in UserDefaults (off by default). Permission is requested only when the user turns reminders on. No
+schema change.
 
 ## Diagnostics
 
 `Services/Diagnostics` is separate from financial data. `DiagnosticsService` (injected as `AppLogger`, shared instance by default) checks
 the user's choice and writes under one lock; `LocalLogStore` keeps JSON Lines files; `DiagnosticPrivacyFilter` allows only catalog
 events; `CrashDiagnosticsService` listens to MetricKit only while wanted; `DiagnosticExportService` validates and zips. It starts before
-the database and adds no SwiftData models. See [DIAGNOSTICS.md](DIAGNOSTICS.md).
+the database and adds no SwiftData models. At launch, `performLaunchMaintenance()` runs off the main thread, even when
+diagnostics are off: it applies the 7-day and 5 MB limits and deletes a leftover export. See [DIAGNOSTICS.md](DIAGNOSTICS.md).
 
 ## Future: split transactions
 
