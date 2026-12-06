@@ -20,12 +20,25 @@ Runs: iOS Build https://github.com/aravindmarri/TallySeam/actions/runs/476769862
 
 Pull request build #88 (PR #10 at `278d9a3`) also passed 417 of 417 tests and 33 CI tooling tests.
 
+### Phase E pull request #11: iOS Build #90, commit `12c2aac`
+
+| Check | Result |
+|---|---|
+| Simulator compile and tests | **Pass: 432 of 432** (311 XCTest and 121 Swift Testing tests), 0 failed, 0 skipped |
+| CI tooling tests | **Pass: 128 of 128** (`tools/tests`), plus `check_app_store.py` |
+| Unsigned IPA | **Pass:** 1.6 (90), arm64 device build, 2,247,872 bytes; privacy manifest, usage strings, `ITSAppUsesNonExemptEncryption` = NO and `UIRequiredDeviceCapabilities` arm64 checked in the device build; debug-only strings absent |
+| dSYM | **Pass:** UUID `6C0D3BCE-9639-35A4-BA2C-8F4731B9AD55` matches the app |
+| CodeQL (Swift and Actions), DCO, dependency review | **Pass** |
+| App Store screenshots (6.9" and 6.3") | **Pass:** 6 captioned and 6 plain images per size, correct pixel sizes, no alpha. A layout fix for two-line headlines followed |
+
+Run: https://github.com/aravindmarri/TallySeam/actions/runs/47687169575
+
 ### Phase E (App Store readiness): what is and isn't verified
 
 | Item | Status |
 |---|---|
-| Restore asks for confirmation before any amount above the limit is capped; Cancel imports nothing | Implemented with unit tests; result pending CI on the Phase E pull request |
-| Backup file format v1 (JSON envelope, written up to 1.5) and v2 (binary, written from Phase D) | Both open in the current app; new end-to-end v1 test pending CI. Builds 1.0 to 1.5 cannot open v2 files |
+| Restore asks for confirmation before any amount above the limit is capped; Cancel imports nothing | Implemented; unit tests pass in build #90. Not yet checked on a real iPhone |
+| Backup file format v1 (JSON envelope, written up to 1.5) and v2 (binary, written from Phase D) | Both open in the current app; the end-to-end v1 test passes in build #90. Builds 1.0 to 1.5 cannot open v2 files |
 | Updates keep data | v1.5 and main both use SwiftData schema 7.0.0 with identical stored shapes. New tests pin preference keys, paths and identifiers, reopen every model, and upgrade V5/V6 stores with seeding. Not yet checked on a real iPhone |
 | Privacy manifest and required-reason APIs | Matches the code (UserDefaults CA92.1, DiskSpace E174.1, FileTimestamp C617.1). CI now also checks the manifest and Info.plist keys in the device build |
 | Encryption export compliance | `ITSAppUsesNonExemptEncryption` = NO (Apple OS cryptography only). Record: [EXPORT_COMPLIANCE.md](EXPORT_COMPLIANCE.md) |
