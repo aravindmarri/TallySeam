@@ -17,7 +17,7 @@ struct InvestmentHolding: Hashable, Sendable, Identifiable {
 struct InvestmentValuation: Equatable, Sendable {
     var investedMinorUnits: Int64
     var currentValueMinorUnits: Int64
-    var gainMinorUnits: Int64 { currentValueMinorUnits - investedMinorUnits }
+    var gainMinorUnits: Int64 { currentValueMinorUnits.subtractingClamped(investedMinorUnits) }
     /// Gain as a fraction of the amount invested; nil when nothing was invested.
     var gainFraction: Decimal? {
         investedMinorUnits == 0 ? nil : Decimal(gainMinorUnits) / Decimal(investedMinorUnits)
@@ -30,12 +30,14 @@ enum InvestmentMath {
     static let maxShareFractionDigits = 6
 
     /// shares × price, exactly in Decimal, rounded half away from zero to minor units.
+    /// Stops at ±Int64.max instead of wrapping.
     static func value(shareMicros: Int64, priceMinorUnits: Int64) -> Int64 {
         let exact = Decimal(shareMicros) * Decimal(priceMinorUnits) / Decimal(microsPerShare)
         var e = exact, rounded = Decimal()
         NSDecimalRound(&rounded, &e, 0, .plain)
         let n = NSDecimalNumber(decimal: rounded)
         if n.compare(NSDecimalNumber(value: Int64.max)) == .orderedDescending { return .max }
+        if n.compare(NSDecimalNumber(value: -Int64.max)) == .orderedAscending { return -Int64.max }
         return n.int64Value
     }
 
@@ -45,11 +47,12 @@ enum InvestmentMath {
     }
 
     /// Sums holdings in `currencyCode`; holdings in other currencies are left out (no exchange rates offline).
+    /// Totals stop at ±Int64.max instead of wrapping.
     static func portfolio(_ holdings: [InvestmentHolding], currencyCode: String) -> InvestmentValuation {
         holdings.filter { $0.currencyCode == currencyCode }.reduce(.zero) { total, h in
             let v = valuation(h)
-            return InvestmentValuation(investedMinorUnits: total.investedMinorUnits &+ v.investedMinorUnits,
-                                       currentValueMinorUnits: total.currentValueMinorUnits &+ v.currentValueMinorUnits)
+            return InvestmentValuation(investedMinorUnits: total.investedMinorUnits.addingClamped(v.investedMinorUnits),
+                                       currentValueMinorUnits: total.currentValueMinorUnits.addingClamped(v.currentValueMinorUnits))
         }
     }
 
@@ -99,9 +102,10 @@ struct NetWorth: Equatable, Sendable {
     var investmentsMinorUnits: Int64
     var creditCardDebtMinorUnits: Int64
 
-    var assetsMinorUnits: Int64 { cashMinorUnits &+ bankMinorUnits &+ investmentsMinorUnits }
+    /// Sums stop at ±Int64.max instead of wrapping to the wrong sign.
+    var assetsMinorUnits: Int64 { cashMinorUnits.addingClamped(bankMinorUnits).addingClamped(investmentsMinorUnits) }
     var liabilitiesMinorUnits: Int64 { creditCardDebtMinorUnits }
-    var netWorthMinorUnits: Int64 { assetsMinorUnits &- liabilitiesMinorUnits }
+    var netWorthMinorUnits: Int64 { assetsMinorUnits.subtractingClamped(liabilitiesMinorUnits) }
 
     init(cashMinorUnits: Int64, bankMinorUnits: Int64, investmentsMinorUnits: Int64, creditCardDebtMinorUnits: Int64) {
         self.cashMinorUnits = cashMinorUnits; self.bankMinorUnits = bankMinorUnits

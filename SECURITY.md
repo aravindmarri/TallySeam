@@ -86,29 +86,43 @@ There is no bug bounty. Reports are very welcome, but there is no payment or rew
 
 ## Security model
 
-This is a short, high-level summary. TallySeam aims to
-keep your records private on your iPhone. It does not claim to be immune to every attack.
+This is a short, high-level summary. The full threat model is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). TallySeam aims
+to keep your records private on your iPhone. It does not claim to be immune to every attack.
 
 - **Local storage.** Data is kept in a local SwiftData store in the app's Application Support folder. CloudKit sync is
   turned off. The store folder uses iOS Data Protection with the "complete until first user authentication" class, so the
   files are encrypted at rest until the first unlock after the iPhone restarts. Receipt images use the stronger "complete"
   class, so they are encrypted whenever the iPhone is locked.
+- **Device backups.** iCloud Backup and computer backups include TallySeam's data. If you back up
+  to a computer, turn on Encrypt Local Backup.
 - **Optional app lock.** Settings > Security can require Face ID, Touch ID or the device passcode to open the app. It uses
-  Apple's LocalAuthentication framework. When the lock is on, the app locks each time it goes to the background. Turning the lock on or off needs authentication. The app lock controls access
-  to the app's screens. It does not add a separate layer of encryption, and it relies on the passcode, Face ID or Touch ID set up
-  in iOS.
-- **Encrypted backups.** Exported backups are encrypted with a password of at least 8 characters. The key is derived with
-  PBKDF2-HMAC-SHA256 (600,000 iterations by default) and a random salt. The data is sealed with AES-256-GCM, and the file
-  header is authenticated. A backup is only as strong as its password, and the password can't be recovered. Where you save a
-  backup file is your choice. Other exports, such as CSV files, are not encrypted.
+  Apple's LocalAuthentication framework. When the lock is on, the app locks each time it goes to the background. Turning the
+  lock on or off needs authentication, and Delete All Data keeps the setting. The app lock controls access to the app's
+  screens. It does not add a separate layer of encryption, and it relies on the passcode, Face ID or Touch ID set up in iOS.
+- **Privacy cover.** Whenever the app isn't active, for example in the app switcher, a cover hides the whole app, including
+  open sheets and alerts.
+- **Encrypted backups.** Exported backups are encrypted with a password of at least 8 characters. The password is
+  Unicode-normalised (NFC), then the key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations by default) and a random
+  salt. The data is sealed with AES-256-GCM, and the file header is authenticated. New backups use a binary version 2 file;
+  version 1 backups from earlier builds still open. A backup is only as strong as its password, and the password can't be
+  recovered. Where you save a backup file is your choice. Other exports, such as CSV files, are not encrypted.
+- **Restore checks.** A backup is checked in full before anything is added, and then added in one save, so a failed import
+  adds nothing. Backups from a newer version are refused. Over-long titles, names and notes are shortened, amounts above the app's limit are
+  restored at the limit, and receipt images that aren't normal-sized JPEGs are left out. Restore only adds; it never changes
+  or deletes what is already on the device.
+- **Input limits.** Imported files, amounts, text and the work spent parsing them are limited, to keep a crafted file from
+  crashing or stalling the app. See [Input limits](docs/THREAT_MODEL.md#input-limits).
 - **No network code.** The app has no networking code, no third-party packages, no accounts and no analytics. CI enforces
   this: `tools/check_sources.py` rejects networking APIs and web addresses in Swift sources (except a few links on the About
   screen, which open in Safari), and the IPA check fails if the app links the Network, CloudKit or WebKit frameworks or
   bundles third-party frameworks.
 - **On-device processing.** Receipt text recognition uses Apple Vision on the device. Optional Apple Intelligence features use
-  the on-device model only.
-- **Diagnostics.** Developer Diagnostics is off by default and stays on the device unless you export a report. See
-  [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+  the on-device model only. Statement text goes into the prompt as one cleaned, delimited line of at most 200 characters,
+  marked as data. Answers are checked before they are shown, and they are only suggestions: nothing is applied without a tap.
+- **Diagnostics.** Developer Diagnostics is off by default and stays on the device unless you export a report. Records older
+  than 7 days are deleted at every launch, even when diagnostics are off. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+- **Privacy manifest.** The app includes a privacy manifest (`PrivacyInfo.xcprivacy`) that declares no tracking and no
+  collected data.
 
 TallySeam is a recordkeeping app. It is not a bank, broker, financial institution or advisory service, and it does not
 connect to any of them.

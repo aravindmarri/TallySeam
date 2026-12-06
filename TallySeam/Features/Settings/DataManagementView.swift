@@ -39,9 +39,10 @@ struct SecuritySection: View {
     }
 }
 
-/// An encrypted backup file handed to the system file exporter.
+/// An encrypted backup file handed to the system file exporter. The file is binary (not JSON),
+/// so it is saved as plain data; import still accepts older `.json` backups.
 struct BackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.data] }
     var data: Data
 
     init(data: Data) { self.data = data }
@@ -63,6 +64,8 @@ struct DataManagementView: View {
     @Query private var transactions: [MoneyTransaction]
     @State private var passwordPurpose: PasswordPurpose?
     @State private var exportDocument: BackupDocument?
+    /// Receipts in the last export whose image file couldn't be found.
+    @State private var exportMissingImages = 0
     @State private var showImporter = false
     @State private var working = false
     @State private var resultMessage: String?
@@ -118,9 +121,15 @@ struct DataManagementView: View {
             }
         }
         .fileExporter(isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
-                      document: exportDocument, contentType: .json, defaultFilename: Self.defaultFilename()) { result in
+                      document: exportDocument, contentType: .data, defaultFilename: Self.defaultFilename()) { result in
             if case .failure(let error) = result { resultMessage = error.localizedDescription }
-            else { resultMessage = "Backup saved. Keep the password safe: without it the backup can't be opened." }
+            else {
+                var message = "Backup saved. Keep the password safe: without it the backup can't be opened."
+                if exportMissingImages > 0 {
+                    message += "\n\n\(exportMissingImages) receipt image(s) couldn't be found on this iPhone, so they aren't in the backup."
+                }
+                resultMessage = message
+            }
             exportDocument = nil
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .data]) { result in readImport(result) }
@@ -231,14 +240,17 @@ struct DataManagementView: View {
     private func export(password: String) {
         working = true
         do {
-            let plaintext = try BackupService.encode(try app.backup.makePayload())
+            let job = try app.backup.makeExportJob()
             Task {
+                // Receipt images are read, and the backup encoded and encrypted, off the main actor.
                 let result = await Task.detached(priority: .userInitiated) {
-                    Result { try BackupCrypto.encrypt(plaintext, password: password) }
+                    Result { try job.makeFile(password: password) }
                 }.value
                 working = false
                 switch result {
-                case .success(let data): exportDocument = BackupDocument(data: data)
+                case .success(let file):
+                    exportMissingImages = file.missingImages
+                    exportDocument = BackupDocument(data: file.data)
                 case .failure(let error): resultMessage = error.localizedDescription
                 }
             }
@@ -254,13 +266,18 @@ struct DataManagementView: View {
             resultMessage = error.localizedDescription
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= BackupCrypto.maximumFileBytes else { throw BackupError.tooLarge }
-                passwordPurpose = .importFile(try Data(contentsOf: url))
-            } catch {
-                resultMessage = error.localizedDescription
+            working = true
+            Task {
+                // Read off the main actor; access to the file ends once it has been read.
+                let read = await Task.detached(priority: .userInitiated) {
+                    Result { try BackupCrypto.readFile(at: url) }
+                }.value
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                working = false
+                switch read {
+                case .success(let data): passwordPurpose = .importFile(data)
+                case .failure(let error): resultMessage = error.localizedDescription
+                }
             }
         }
     }
@@ -278,6 +295,23 @@ struct DataManagementView: View {
                 if s.transactionsSkipped > 0 { lines.append("\(s.transactionsSkipped) transactions were already on this iPhone and were skipped.") }
                 if s.statementsAdded > 0 { lines.append("\(s.statementsAdded) saved statement(s) were restored with their matches.") }
                 if s.budgetsPaused > 0 { lines.append("\(s.budgetsPaused) budgets were added as paused because a matching budget already exists.") }
+                if s.investmentsAdded > 0 || s.snapshotsAdded > 0 {
+                    lines.append("Added \(s.investmentsAdded) investments and \(s.snapshotsAdded) monthly snapshots.")
+                }
+                if s.snapshotsSkipped > 0 {
+                    lines.append("\(s.snapshotsSkipped) monthly snapshots were skipped because this iPhone already has them or has one for the same month.")
+                }
+                if s.splitPeopleAdded > 0 || s.splitSharesAdded > 0 || s.settleUpEntriesAdded > 0 {
+                    lines.append("Added \(s.splitPeopleAdded) people, \(s.splitSharesAdded) split shares and \(s.settleUpEntriesAdded) settle-up entries.")
+                }
+                if s.subscriptionTypesAdded > 0 { lines.append("Added \(s.subscriptionTypesAdded) subscription types.") }
+                if s.receiptImagesSkipped > 0 {
+                    lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
+                }
+                if s.textFieldsShortened > 0 { lines.append("\(s.textFieldsShortened) very long text fields were shortened to fit.") }
+                if s.amountsLimited > 0 {
+                    lines.append("\(s.amountsLimited) amounts were larger than the app allows and were restored at the largest allowed amount.")
+                }
                 resultMessage = lines.joined(separator: "\n\n")
             } catch {
                 resultMessage = error.localizedDescription
@@ -347,7 +381,7 @@ struct DeleteAllDataView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("This permanently erases all your transactions, receipts and their images, bills, budgets, payment methods and custom categories, and resets settings. It can't be undone.")
+                    Text("This permanently erases all your transactions, receipts and their images, bills, budgets, payment methods and custom categories, and resets your other settings. The app lock stays as it is. It can't be undone.")
                     Text("Export a backup first if you might need this data again.").foregroundStyle(.secondary)
                 }
                 Section("Type DELETE to confirm") {

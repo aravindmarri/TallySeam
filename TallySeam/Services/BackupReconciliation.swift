@@ -44,14 +44,28 @@ struct BackupReconciliationData: Codable, Equatable, Sendable {
 
     var isEmpty: Bool { statements.isEmpty && aliases.isEmpty && accounts.isEmpty }
 
-    /// Rejects data the app could never have produced.
+    /// Rejects data the app could never have produced. Every amount and balance must be within
+    /// ±`CurrencyMath.maximumMinorUnits`; line amounts and a match's previous transaction amount
+    /// are never negative.
     func validate() throws {
         let statementIds = Set(statements.map(\.id)), lineIds = Set(lines.map(\.id))
+        let amounts = 0...CurrencyMath.maximumMinorUnits
+        func inLimit(_ v: Int64?) -> Bool { CurrencyMath.isWithinLimit(v ?? 0) }
+        let linesValid = lines.allSatisfy {
+            amounts.contains($0.amountMinorUnits) && inLimit($0.runningBalance) && statementIds.contains($0.statementId)
+                && $0.originalDescription.count <= 10_000
+        }
+        let matchesValid = matches.allSatisfy {
+            (0...100).contains($0.score) && lineIds.contains($0.statementTransactionId)
+                && inLimit($0.amountDifferenceMinorUnits) && amounts.contains($0.previousAmountMinorUnits ?? 0)
+        }
+        let statementsValid = statements.allSatisfy { s in
+            !s.fingerprint.isEmpty && s.originalFilename.count <= 1_000
+                && [s.openingBalance, s.closingBalance, s.totalDeposits, s.totalWithdrawals, s.totalPaymentsAndCredits,
+                    s.totalPurchases, s.totalFees, s.totalInterest, s.minimumPayment].allSatisfy(inLimit)
+        }
         guard Set(accounts.map(\.id)).count == accounts.count, statementIds.count == statements.count, lineIds.count == lines.count,
-              Set(matches.map(\.id)).count == matches.count,
-              lines.allSatisfy({ $0.amountMinorUnits >= 0 && statementIds.contains($0.statementId) && $0.originalDescription.count <= 10_000 }),
-              matches.allSatisfy({ (0...100).contains($0.score) && lineIds.contains($0.statementTransactionId) }),
-              statements.allSatisfy({ !$0.fingerprint.isEmpty && $0.originalFilename.count <= 1_000 })
+              Set(matches.map(\.id)).count == matches.count, linesValid, matchesValid, statementsValid
         else { throw BackupError.invalidContents }
     }
 }
@@ -63,6 +77,10 @@ struct ReconciliationRestoreSummary: Equatable, Sendable {
 }
 
 extension BackupReconciliationData {
+    /// `v` clamped to ±`CurrencyMath.maximumMinorUnits`.
+    private static func capped(_ v: Int64?) -> Int64? { v.map(BackupPayload.limited) }
+
+    /// Amounts stored before the cap existed are written at the cap, so the backup still restores.
     @MainActor
     static func make(from context: ModelContext) throws -> BackupReconciliationData {
         var d = BackupReconciliationData()
@@ -79,26 +97,30 @@ extension BackupReconciliationData {
         d.statements = try context.fetch(FetchDescriptor<ImportedStatement>()).map {
             .init(id: $0.id, sessionId: $0.sessionId, accountId: $0.accountId, originalFilename: $0.originalFilename, fingerprint: $0.fingerprint,
                   documentKind: $0.documentKindRaw, institutionName: $0.institutionName, lastFourDigits: $0.lastFourDigits,
-                  periodStart: $0.periodStart, periodEnd: $0.periodEnd, openingBalance: $0.openingBalance, closingBalance: $0.closingBalance,
-                  totalDeposits: $0.totalDeposits, totalWithdrawals: $0.totalWithdrawals, totalPaymentsAndCredits: $0.totalPaymentsAndCredits,
-                  totalPurchases: $0.totalPurchases, totalFees: $0.totalFees, totalInterest: $0.totalInterest, paymentDueDate: $0.paymentDueDate,
-                  minimumPayment: $0.minimumPayment, currencyCode: $0.currencyCode, importedAt: $0.importedAt, pageCount: $0.pageCount,
+                  periodStart: $0.periodStart, periodEnd: $0.periodEnd, openingBalance: capped($0.openingBalance),
+                  closingBalance: capped($0.closingBalance), totalDeposits: capped($0.totalDeposits),
+                  totalWithdrawals: capped($0.totalWithdrawals),
+                  totalPaymentsAndCredits: capped($0.totalPaymentsAndCredits),
+                  totalPurchases: capped($0.totalPurchases), totalFees: capped($0.totalFees),
+                  totalInterest: capped($0.totalInterest), paymentDueDate: $0.paymentDueDate,
+                  minimumPayment: capped($0.minimumPayment), currencyCode: $0.currencyCode, importedAt: $0.importedAt, pageCount: $0.pageCount,
                   unreadLineCount: $0.unreadLineCount, reconciliationStatus: $0.reconciliationStatusRaw)
         }
         d.lines = try context.fetch(FetchDescriptor<StatementTransaction>()).map {
             .init(id: $0.id, statementId: $0.statementId, transactionDate: $0.transactionDate, postingDate: $0.postingDate,
-                  originalDescription: $0.originalDescription, normalizedMerchant: $0.normalizedMerchant, amountMinorUnits: $0.amountMinorUnits,
+                  originalDescription: $0.originalDescription, normalizedMerchant: $0.normalizedMerchant,
+                  amountMinorUnits: CurrencyMath.clampedAmount($0.amountMinorUnits),
                   currencyCode: $0.currencyCode, direction: $0.directionRaw, kind: $0.kindRaw, referenceNumber: $0.referenceNumber,
                   sourcePage: $0.sourcePage, sourceLine: $0.sourceLine, confidence: $0.confidenceRaw, isPending: $0.isPending,
                   wasEditedByUser: $0.wasEditedByUser, status: $0.statusRaw, matchedTransactionId: $0.matchedTransactionId,
-                  runningBalance: $0.runningBalance)
+                  runningBalance: capped($0.runningBalance))
         }
         d.matches = try context.fetch(FetchDescriptor<ReconciliationMatch>()).map {
             .init(id: $0.id, statementTransactionId: $0.statementTransactionId, transactionId: $0.transactionId, score: $0.score,
                   strength: $0.strengthRaw, reasonsText: $0.reasonsText, dateDifferenceDays: $0.dateDifferenceDays,
-                  amountDifferenceMinorUnits: $0.amountDifferenceMinorUnits, merchantSimilarity: $0.merchantSimilarity,
+                  amountDifferenceMinorUnits: BackupPayload.limited($0.amountDifferenceMinorUnits), merchantSimilarity: $0.merchantSimilarity,
                   isAmbiguous: $0.isAmbiguous, isPrimary: $0.isPrimary, status: $0.statusRaw, confirmedAt: $0.confirmedAt,
-                  previousAmountMinorUnits: $0.previousAmountMinorUnits)
+                  previousAmountMinorUnits: $0.previousAmountMinorUnits.map(CurrencyMath.clampedAmount))
         }
         d.aliases = try context.fetch(FetchDescriptor<MerchantAlias>()).map {
             .init(id: $0.id, aliasKey: $0.aliasKey, merchantKey: $0.merchantKey, confirmations: $0.confirmations, createdAt: $0.createdAt)

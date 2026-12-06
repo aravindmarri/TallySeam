@@ -9,7 +9,8 @@ Nothing is uploaded: a report leaves the iPhone only when the user exports and s
 2. Choose a logging level. Optionally turn on performance monitoring and crash reports.
 3. Use the app, then review Logs, Crash Reports or Performance.
 4. **Export Diagnostic Report** shows a preview, asks for confirmation and creates `TallySeam-Diagnostics-YYYY-MM-DD.zip`.
-5. Turning it off stops collection at once. Existing reports can still be viewed, exported or cleared.
+5. Turning it off stops collection at once and applies the storage limits below, so records older than 7 days are
+   deleted. Newer reports can still be viewed, exported or cleared.
 
 If the database can't be opened, the error screen offers the same export when reports exist.
 
@@ -34,7 +35,9 @@ PDF password or a photo without text is not logged.
 ## Storage
 
 `Application Support/Diagnostics/`, apart from financial data. JSON Lines, 256 KB per file, 7 days, 5 MB in total (oldest
-deleted first). iOS file protection is on, and the folder is excluded from device backups and from TallySeam backups.
+deleted first). The limits are applied at every launch, even when diagnostics are off, and when diagnostics are turned off.
+A report left in the temporary folder from an earlier export is deleted at launch. iOS file protection is on, and the
+folder is excluded from device backups and from TallySeam backups.
 Preferences are in UserDefaults, so a database failure can still be diagnosed. Low disk space and damaged records are skipped.
 
 ## Limits

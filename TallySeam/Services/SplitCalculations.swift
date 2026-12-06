@@ -27,7 +27,19 @@ enum SplitMath {
 
     /// The user's own share: the amount minus everyone else's shares (never below zero).
     static func myShare(amount: Int64, others: [Int64]) -> Int64 {
-        max(0, amount - others.reduce(0, +))
+        max(0, amount.subtractingClamped(others.clampedSum()))
+    }
+
+    /// True when the shares add up to no more than `amount`. Stops at the first overflow instead
+    /// of trapping, so any typed or stored values are safe to check.
+    static func sharesFit(_ shares: [Int64], within amount: Int64) -> Bool {
+        var total: Int64 = 0
+        for share in shares {
+            let (sum, overflow) = total.addingReportingOverflow(share)
+            if overflow { return false }
+            total = sum
+        }
+        return total <= amount
     }
 
     /// Records as they count for the user personally:
@@ -37,10 +49,12 @@ enum SplitMath {
     /// Records that end at zero are dropped. Transfers and other records are unchanged.
     static func personalRecords(_ records: [TransactionRecord], splits: [SplitShare], ledger: [SplitLedgerValue]) -> [TransactionRecord] {
         var othersShare: [UUID: Int64] = [:]
-        for s in splits { othersShare[s.transactionId, default: 0] += s.shareMinorUnits }
+        for s in splits {
+            othersShare[s.transactionId, default: 0] = othersShare[s.transactionId, default: 0].addingClamped(s.shareMinorUnits)
+        }
         var repaid: [UUID: Int64] = [:]
         for e in ledger where e.kind == .theyPaidMe {
-            if let t = e.linkedTransactionId { repaid[t, default: 0] += e.amountMinorUnits }
+            if let t = e.linkedTransactionId { repaid[t, default: 0] = repaid[t, default: 0].addingClamped(e.amountMinorUnits) }
         }
         return records.compactMap { r in
             var r = r
@@ -48,7 +62,7 @@ enum SplitMath {
                 r.amountMinorUnits = myShare(amount: r.amountMinorUnits, others: [others])
             }
             if r.transactionType == .income, !r.isRefund, let back = repaid[r.id] {
-                r.amountMinorUnits = max(0, r.amountMinorUnits - back)
+                r.amountMinorUnits = max(0, r.amountMinorUnits.subtractingClamped(back))
             }
             return r.amountMinorUnits == 0 && (othersShare[r.id] != nil || repaid[r.id] != nil) ? nil : r
         }
@@ -62,12 +76,12 @@ enum SplitMath {
         var b: [UUID: Int64] = [:]
         for s in splits {
             guard let t = byId[s.transactionId], t.currencyCode == currencyCode, t.transactionType == .expense else { continue }
-            b[s.personId, default: 0] += s.shareMinorUnits
+            b[s.personId, default: 0] = b[s.personId, default: 0].addingClamped(s.shareMinorUnits)
         }
         for e in ledger where e.currencyCode == currencyCode {
             switch e.kind {
-            case .theyPaidMe, .iOwe: b[e.personId, default: 0] -= e.amountMinorUnits
-            case .iPaidThem: b[e.personId, default: 0] += e.amountMinorUnits
+            case .theyPaidMe, .iOwe: b[e.personId, default: 0] = b[e.personId, default: 0].subtractingClamped(e.amountMinorUnits)
+            case .iPaidThem: b[e.personId, default: 0] = b[e.personId, default: 0].addingClamped(e.amountMinorUnits)
             }
         }
         return b

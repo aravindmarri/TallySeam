@@ -150,7 +150,7 @@ struct PrivacyInfoView: View {
             Section {
                 Label("Works fully offline", systemImage: "airplane")
                 Label("No account, ads or analytics", systemImage: "person.crop.circle.badge.xmark")
-                Label("Data never leaves this iPhone", systemImage: "iphone")
+                Label("Data stays on this iPhone and its backups", systemImage: "iphone")
                 Label("No iCloud sync", systemImage: "icloud.slash")
                 Label("Receipts read on-device with Apple Vision", systemImage: "text.viewfinder")
                 Label("Bill reminders scheduled on this iPhone", systemImage: "bell.badge")
@@ -161,6 +161,8 @@ struct PrivacyInfoView: View {
             }
             Section {
                 Text("TallySeam stores your records in an encrypted-at-rest database protected by iOS Data Protection. It never connects to your bank and never stores full card numbers.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("Your iPhone backups include TallySeam's data, whether to iCloud Backup or to a computer. On a computer, turn on Encrypt Local Backup.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

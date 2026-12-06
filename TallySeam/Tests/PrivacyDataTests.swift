@@ -27,8 +27,10 @@ import XCTest
         // Same input encrypts differently each time (random salt and nonce).
         #expect(try BackupCrypto.encrypt(secret, password: "correct horse") != file)
 
-        // Tampering with the ciphertext or the authenticated header is detected.
-        var envelope = try JSONDecoder().decode(BackupCrypto.Envelope.self, from: file)
+        // Tampering with the ciphertext or the authenticated header of a version 1 (JSON) file is detected.
+        let legacy = try BackupCrypto.encrypt(secret, password: "correct horse", iterations: 100_000, legacyEnvelope: true)
+        #expect(try BackupCrypto.decrypt(legacy, password: "correct horse") == secret)
+        var envelope = try JSONDecoder().decode(BackupCrypto.Envelope.self, from: legacy)
         var flipped = envelope
         flipped.sealed[flipped.sealed.count - 20] ^= 0x01
         #expect(throws: BackupError.wrongPasswordOrDamaged) {

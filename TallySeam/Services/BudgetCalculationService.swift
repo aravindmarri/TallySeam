@@ -18,8 +18,9 @@ struct BudgetRecord: Hashable, Sendable, Identifiable {
 }
 
 extension Budget {
+    /// The limit is clamped to 0...CurrencyMath.maximumMinorUnits; the stored value is not changed.
     var record: BudgetRecord {
-        BudgetRecord(id: id, categoryId: categoryId, amountMinorUnits: amountMinorUnits, currencyCode: currencyCode,
+        BudgetRecord(id: id, categoryId: categoryId, amountMinorUnits: CurrencyMath.clampedAmount(amountMinorUnits), currencyCode: currencyCode,
                      effectiveStartMonth: effectiveStartMonth, isActive: isActive)
     }
 }
@@ -35,7 +36,7 @@ struct BudgetProgress: Identifiable, Hashable, Sendable {
     var id: UUID { budget.id }
 
     /// Negative when over budget.
-    var remainingMinorUnits: Int64 { budget.amountMinorUnits - spentMinorUnits }
+    var remainingMinorUnits: Int64 { budget.amountMinorUnits.subtractingClamped(spentMinorUnits) }
 
     /// Spent ÷ limit, never below 0. May exceed 1 when over budget.
     var fraction: Double {
@@ -43,10 +44,13 @@ struct BudgetProgress: Identifiable, Hashable, Sendable {
         return max(0, Double(spentMinorUnits) / Double(budget.amountMinorUnits))
     }
 
+    /// `fraction` as a whole percentage, capped at 100,000% so the conversion to Int can't trap.
+    var percentUsed: Int { Int((min(fraction, 1_000) * 100).rounded()) }
+
     var status: BudgetStatus {
         if spentMinorUnits > budget.amountMinorUnits { return .over }
-        // Integer comparison avoids floating-point edge cases: spent ≥ 80% of the limit.
-        if spentMinorUnits * 5 >= budget.amountMinorUnits * 4 { return .nearLimit }
+        // Exact Decimal comparison (no floating-point edge cases, no overflow): spent ≥ 80% of the limit.
+        if Decimal(spentMinorUnits) * 5 >= Decimal(budget.amountMinorUnits) * 4 { return .nearLimit }
         return .onTrack
     }
 }
@@ -87,7 +91,7 @@ extension FinanceCalculationService {
     func expensesByCategoryIncludingNegative(_ records: [TransactionRecord], in range: DateRange, currencyCode: String) -> [(UUID?, Int64)] {
         var totals: [UUID?: Int64] = [:]
         for r in records where r.transactionType == .expense && r.currencyCode == currencyCode && range.contains(r.reportingDate(in: calendar)) {
-            totals[r.categoryId, default: 0] += r.isRefund ? -r.amountMinorUnits : r.amountMinorUnits
+            totals[r.categoryId, default: 0] = totals[r.categoryId, default: 0].addingClamped(r.clampedSignedMinorUnits)
         }
         return totals.map { ($0.key, $0.value) }
     }

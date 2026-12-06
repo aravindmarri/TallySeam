@@ -103,6 +103,21 @@ enum MoneyText {
         }
     }
 
+    /// True when the line prints an amount too large to store (above `CurrencyMath.maximumMinorUnits`).
+    /// `tokens(in:)` leaves such an amount out, so callers check this first instead of reading the
+    /// remaining amounts as shifted columns.
+    static func containsOversizedAmount(in line: String, currencyCode: String = "USD") -> Bool {
+        let ns = NSRange(line.startIndex..., in: line)
+        // An amount over the cap has at least this many digits before the decimal point (14 - exponent).
+        let minimumDigits = String(CurrencyMath.maximumMinorUnits).count - CurrencyMath.exponent(for: currencyCode)
+        return regex.matches(in: line, range: ns).contains { m in
+            guard let r = Range(m.range, in: line) else { return false }
+            let text = String(line[r]).trimmingCharacters(in: .whitespaces)
+            let integerDigits = text.prefix { $0 != "." }.filter { $0.isASCII && $0.isNumber }.drop { $0 == "0" }
+            return integerDigits.count >= minimumDigits && CSVAmountParser.parse(text, currencyCode: currencyCode) == nil
+        }
+    }
+
     private static let fullDateRegexes: [NSRegularExpression] = [
         try! NSRegularExpression(pattern: #"\b\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})\b"#),
         try! NSRegularExpression(pattern: #"\b\d{4}-\d{2}-\d{2}\b"#),
@@ -183,11 +198,16 @@ enum StatementHeaderExtractor {
         (\.minimumPayment, ["minimum payment due", "minimum amount due", "minimum payment"]),
     ]
 
+    /// Possessive quantifiers (`*+`, `{2,}+`) never give back what they matched. What follows each one
+    /// can't match the same characters, so the matches are the same as with plain quantifiers, but a
+    /// long run of spaces can't make the engine retry every way of splitting it (catastrophic backtracking).
     private static let lastFourRegexes: [NSRegularExpression] = [
-        try! NSRegularExpression(pattern: #"(?:ending|ends)\s*(?:in)?\s*[:#]?\s*[xX*•.\-\s]*(\d{4})\b"#, options: [.caseInsensitive]),
-        try! NSRegularExpression(pattern: #"[xX*•]{2,}[\s\-]?(\d{4})\b"#),
-        try! NSRegularExpression(pattern: #"(?:account|acct|card)\s*(?:number|no\.?|#)?\s*[:#]?\s*((?:\d[\s\-]?){4,19})"#, options: [.caseInsensitive]),
+        try! NSRegularExpression(pattern: #"(?:ending|ends)\s*+(?:in)?\s*+[:#]?\s*+[xX*•.\-\s]*+(\d{4})\b"#, options: [.caseInsensitive]),
+        try! NSRegularExpression(pattern: #"[xX*•]{2,}+[\s\-]?(\d{4})\b"#),
+        try! NSRegularExpression(pattern: #"(?:account|acct|card)\s*+(?:number|no\.?|#)?\s*+[:#]?\s*+((?:\d[\s\-]?){4,19})"#, options: [.caseInsensitive]),
     ]
+    /// Longer lines are not header lines; skipping them bounds the regex work on crafted text.
+    static let maximumHeaderLineLength = 1_000
 
     static func extract(lines: [String], kind: FinancialDocumentKind, defaultCurrency: String, calendar: Calendar) -> StatementHeader {
         var h = StatementHeader(currencyCode: detectCurrency(lines, fallback: defaultCurrency))
@@ -241,10 +261,13 @@ enum StatementHeaderExtractor {
             outer: for (i, line) in lines.enumerated() {
                 let lower = line.lowercased()
                 guard StatementLineParser.leadingDates(line) == nil, names.contains(where: lower.contains) else { continue }
+                // A figure too large to store is left blank rather than replaced by another amount.
+                if MoneyText.containsOversizedAmount(in: line, currencyCode: h.currencyCode) { break outer }
                 if let t = MoneyText.tokens(in: line, currencyCode: h.currencyCode).last {
                     h[keyPath: key] = t.value; break outer
                 }
                 if i + 1 < lines.count, StatementLineParser.leadingDates(lines[i + 1]) == nil,
+                   !MoneyText.containsOversizedAmount(in: lines[i + 1], currencyCode: h.currencyCode),
                    let t = MoneyText.tokens(in: lines[i + 1], currencyCode: h.currencyCode).first {
                     h[keyPath: key] = t.value; break outer
                 }
@@ -255,7 +278,7 @@ enum StatementHeaderExtractor {
 
     /// Last four digits of a masked or full account/card number. A full number is cut to four digits.
     static func lastFour(in lines: [String]) -> String? {
-        for line in lines {
+        for line in lines where line.utf16.count <= maximumHeaderLineLength {
             let ns = NSRange(line.startIndex..., in: line)
             for re in lastFourRegexes {
                 guard let m = re.firstMatch(in: line, range: ns), m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: line) else { continue }
@@ -338,8 +361,9 @@ struct StatementParseResult: Equatable, Sendable {
     var lines: [ParsedStatementLine]
     var issues: [StatementParseIssue]
 
-    var totalIn: Int64 { lines.filter { $0.direction == .moneyIn }.reduce(0) { $0 + $1.amountMinorUnits } }
-    var totalOut: Int64 { lines.filter { $0.direction == .moneyOut }.reduce(0) { $0 + $1.amountMinorUnits } }
+    /// For display. Clamped instead of trapping; the balance checks use their own overflow-checked sums.
+    var totalIn: Int64 { lines.filter { $0.direction == .moneyIn }.map(\.amountMinorUnits).clampedSum() }
+    var totalOut: Int64 { lines.filter { $0.direction == .moneyOut }.map(\.amountMinorUnits).clampedSum() }
 }
 
 enum StatementLineParser {
@@ -350,6 +374,13 @@ enum StatementLineParser {
     private static let monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
     struct DateParts: Equatable { var month: Int; var day: Int; var year: Int? }
+
+    /// Descriptions read from a statement are cut to this length. Real ones are far shorter; the cap
+    /// bounds later text work and keeps saved text under the backup's per-field limit.
+    static let maximumDescriptionLength = 1_000
+    /// The backup format's limit for one text field. Text saved from a statement stays within it,
+    /// so an export can always be restored.
+    static let maximumSavedTextLength = 10_000
 
     /// One or two dates at the start of the line, and the text after them.
     static func leadingDates(_ raw: String) -> (first: DateParts, second: DateParts?, rest: String)? {
@@ -369,7 +400,8 @@ enum StatementLineParser {
             func group(_ i: Int) -> Int? { Range(m.range(at: i), in: str).flatMap { Int(str[$0]) } }
             guard let a = group(1), let b = group(2), (1...12).contains(a), (1...31).contains(b) else { return nil }
             var year = group(3)
-            if let y = year, y < 100 { year = 2000 + y }
+            // Only a two-digit year is expanded; "0001" stays year 1 and is rejected by resolve.
+            if let y = year, let yearRange = Range(m.range(at: 3), in: str), str[yearRange].count == 2 { year = 2000 + y }
             s = s.dropFirst(str.distance(from: str.startIndex, to: r.upperBound))
             return DateParts(month: a, day: b, year: year)
         }
@@ -392,7 +424,11 @@ enum StatementLineParser {
                   calendar.component(.day, from: d) == p.day else { return nil }
             return d
         }
-        if let y = p.year { return make(y) }
+        if let y = p.year {
+            // Same window as CSV dates; OCR noise like "01/05/9999" becomes an issue to correct.
+            guard (1900...2200).contains(y) else { return nil }
+            return make(y)
+        }
         let endYear = calendar.component(.year, from: periodEnd)
         guard let d = make(endYear) else { return make(endYear - 1) }   // Feb 29 in a non-leap end year
         if let limit = calendar.date(byAdding: .day, value: 31, to: periodEnd), d > limit { return make(endYear - 1) }
@@ -412,7 +448,8 @@ enum StatementLineParser {
     /// A short line with no date and no amount that names a section of the statement:
     /// `.some(direction)` for a heading, `.some(nil)` for a heading that mixes both, nil for any other line.
     static func sectionDirection(_ line: String) -> StatementDirection?? {
-        guard line.count <= 70, leadingDates(line) == nil, MoneyText.tokens(in: line).isEmpty else { return nil }
+        guard line.count <= 70, leadingDates(line) == nil, MoneyText.tokens(in: line).isEmpty,
+              !MoneyText.containsOversizedAmount(in: line) else { return nil }
         let n = MerchantName.normalize(line)
         guard !n.isEmpty, n.split(separator: " ").count <= 7 else { return nil }
         func starts(_ list: [String]) -> Bool { list.contains { n == $0 || n.hasPrefix($0 + " ") } }
@@ -511,13 +548,20 @@ enum StatementLineParser {
                     if summaryWords.contains(where: lowerRest.contains) { continue }
                     if isNonTransactionText(rest) { continue }
                     let tokens = MoneyText.tokens(in: rest, currencyCode: header.currencyCode)
+                    // An amount too large to store is left out of `tokens`; reading the rest would
+                    // shift the columns (a balance taken as the amount), so the line is kept as an issue.
+                    if MoneyText.containsOversizedAmount(in: rest, currencyCode: header.currencyCode) {
+                        issues.append(StatementParseIssue(page: page.index + 1, line: lineNumber, text: line, reason: "The amount is too large"))
+                        continue
+                    }
                     guard let first = resolve(d1, periodEnd: periodEnd, calendar: calendar) else {
                         issues.append(StatementParseIssue(page: page.index + 1, line: lineNumber, text: line, reason: "The date isn't a real calendar date"))
                         continue
                     }
                     let second = d2.flatMap { resolve($0, periodEnd: periodEnd, calendar: calendar) }
                     if tokens.isEmpty {
-                        pendingNoAmount = ((d1, d2), line, lineNumber, rest.trimmingCharacters(in: .whitespaces), 0)
+                        pendingNoAmount = ((d1, d2), line, lineNumber,
+                                           String(rest.trimmingCharacters(in: .whitespaces).prefix(maximumDescriptionLength)), 0)
                         continue
                     }
                     // Bank lines often end with the running balance; card lines end with the amount.
@@ -528,9 +572,9 @@ enum StatementLineParser {
                     } else {
                         amountToken = tokens[tokens.count - 1]
                     }
-                    let description = String(rest[rest.startIndex..<tokens[0].range.lowerBound])
+                    let description = String(String(rest[rest.startIndex..<tokens[0].range.lowerBound])
                         .trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "-–—"))
-                        .trimmingCharacters(in: .whitespaces)
+                        .trimmingCharacters(in: .whitespaces).prefix(maximumDescriptionLength))
                     guard amountToken.value != 0 else {
                         issues.append(StatementParseIssue(page: page.index + 1, line: lineNumber, text: line, reason: "The amount is zero"))
                         continue
@@ -547,12 +591,22 @@ enum StatementLineParser {
                     continue
                 }
                 let tokens = MoneyText.tokens(in: line, currencyCode: header.currencyCode)
+                if MoneyText.containsOversizedAmount(in: line, currencyCode: header.currencyCode) {
+                    // Never attached to the line above; a dated line waiting for its amount becomes an issue.
+                    if let p = pendingNoAmount {
+                        issues.append(StatementParseIssue(page: page.index + 1, line: p.line, text: p.text, reason: "The amount is too large"))
+                        pendingNoAmount = nil
+                    }
+                    flush()
+                    continue
+                }
                 let heading = isTableHeading(line)
                 if let p = pendingNoAmount, let last = tokens.last, line.count <= 80, !heading {
                     // The amount was printed below the description (wrapped description or OCR output).
                     let t = !isCard && tokens.count >= 2 ? tokens[tokens.count - 2] : last
                     let balance: Int64? = !isCard && tokens.count >= 2 ? last.value : nil
-                    let desc = p.description + " " + (tokens.first.map { String(line[line.startIndex..<$0.range.lowerBound]) } ?? "")
+                    let desc = String((p.description + " " + (tokens.first.map { String(line[line.startIndex..<$0.range.lowerBound]) } ?? ""))
+                        .prefix(maximumDescriptionLength))
                     guard let first = resolve(p.parts.0, periodEnd: periodEnd, calendar: calendar) else { continue }
                     let (direction, confidence, note) = resolveDirection(for: t, section: section, isCard: isCard)
                     pendingNoAmount = nil
@@ -575,7 +629,7 @@ enum StatementLineParser {
                 if var c = current, tokens.isEmpty, continuation < 3, line.count <= 80, !heading,
                    !summaryWords.contains(where: line.lowercased().contains) {
                     // A description that wrapped onto the next line.
-                    c.description += " " + line
+                    c.description = String((c.description + " " + line).prefix(maximumDescriptionLength))
                     c.kind = classify(description: c.description, direction: c.direction, isCard: isCard)
                     current = c
                     continuation += 1
@@ -592,31 +646,44 @@ enum StatementLineParser {
     /// Bank statements with separate deposit and withdrawal columns print no sign, and the text
     /// loses the columns. The running balance settles it: between two printed balances, the lines
     /// must add up to the change. When exactly one choice of in/out does, it is used.
+    /// In/out combinations tried per document. A real statement needs far fewer; the budget stops a
+    /// crafted file with many long groups from running for hours. Groups past it keep the direction
+    /// and confidence they were read with, as groups of more than 16 lines always do.
+    static let runningBalanceBudget = 1 << 20
+
     static func applyRunningBalances(_ lines: inout [ParsedStatementLine], openingBalance: Int64?) {
         guard var previous = openingBalance else { return }
+        var budget = runningBalanceBudget
         var groupStart = 0
         for i in lines.indices {
             guard let balance = lines[i].runningBalance else { continue }
             let group = Array(groupStart...i)
             groupStart = i + 1
-            let delta = balance - previous
+            let (delta, deltaOverflow) = balance.subtractingReportingOverflow(previous)
             previous = balance
-            guard group.count <= 16 else { continue }
+            guard !deltaOverflow, group.count <= 16, budget >= 1 << group.count, !Task.isCancelled else { continue }
+            budget -= 1 << group.count
+            let amounts = group.map { lines[$0].amountMinorUnits }
             var solutions: [Int] = []
             for mask in 0..<(1 << group.count) {
                 var sum: Int64 = 0
-                for (bit, index) in group.enumerated() {
-                    sum += (mask >> bit) & 1 == 1 ? lines[index].amountMinorUnits : -lines[index].amountMinorUnits
+                var overflow = false
+                for (bit, amount) in amounts.enumerated() {
+                    let (next, o) = (mask >> bit) & 1 == 1 ? sum.addingReportingOverflow(amount) : sum.subtractingReportingOverflow(amount)
+                    if o { overflow = true; break }
+                    sum = next
                 }
-                if sum == delta { solutions.append(mask) }
+                // A sum that overflows can't equal the change in balance.
+                if !overflow && sum == delta { solutions.append(mask) }
             }
             guard !solutions.isEmpty else { continue }
             // Several choices add up (e.g. $300 in and $300 out on one day): pick the one the
             // descriptions agree with best, and only if it is the single best.
+            let hints = group.map { directionHint(lines[$0].description) }
             func score(_ mask: Int) -> Int {
-                group.enumerated().reduce(0) { total, item in
+                hints.enumerated().reduce(0) { total, item in
                     let isIn = (mask >> item.offset) & 1 == 1
-                    switch directionHint(lines[item.element].description) {
+                    switch item.element {
                     case .moneyIn?: return total + (isIn ? 1 : -1)
                     case .moneyOut?: return total + (isIn ? -1 : 1)
                     case nil: return total

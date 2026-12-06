@@ -117,7 +117,17 @@ final class DiagnosticsService: AppLogger, @unchecked Sendable {
             generation += 1
             metrics = nil
             settings.isEnabled = on
+            // Reports stay viewable after turning off; only records past the 7-day limit are deleted.
+            if !on { store.enforceLimits() }
         }
+    }
+
+    /// Applies the 7-day and 5 MB limits and removes a report left from an earlier export, so retention
+    /// doesn't depend on opening Developer Diagnostics. Creates no folder. Call at launch only: later in
+    /// a session an export may still be open in the share sheet.
+    func performLaunchMaintenance() {
+        store.enforceLimits()
+        DiagnosticExportService.removeTemporaryFiles()
     }
 
     func setPerformance(_ on: Bool) {

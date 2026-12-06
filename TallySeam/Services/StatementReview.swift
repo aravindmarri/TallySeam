@@ -131,7 +131,7 @@ extension StatementRepository {
             let c = service.candidate(line: line.input, transaction: t.record, account: reconciliationAccount(account))
                 ?? MatchCandidate(transactionId: transactionId, score: 0, strength: .weak, reasons: ["Chosen by you"],
                                   dateDifferenceDays: service.calendarDays(from: t.transactionDate, to: line.transactionDate),
-                                  amountDifferenceMinorUnits: line.amountMinorUnits - t.amountMinorUnits, merchantSimilarity: 0)
+                                  amountDifferenceMinorUnits: line.amountMinorUnits.subtractingClamped(t.amountMinorUnits), merchantSimilarity: 0)
             match = ReconciliationMatch(statementTransactionId: line.id, candidate: c, isAmbiguous: false, isPrimary: true)
             context.insert(match)
         }
@@ -247,11 +247,15 @@ extension StatementRepository {
                let cat = try context.fetch(FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == c })).first, cat.kind != kind {
                 throw StatementReviewError.categoryKindMismatch
             }
-            let title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Text is kept within the backup's per-field limit, so an export can always be restored.
+            let limit = StatementLineParser.maximumSavedTextLength
+            let title = String(d.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
+            let merchant = d.merchant.map { String($0.prefix(limit)) }
             let record = TransactionRecord(
                 transactionDate: line.transactionDate, createdAt: now, updatedAt: now, amountMinorUnits: line.amountMinorUnits,
-                currencyCode: line.currencyCode, merchant: d.merchant?.isEmpty == false ? d.merchant : nil,
-                title: title.isEmpty ? line.originalDescription : title, notes: d.notes, transactionType: d.type,
+                currencyCode: line.currencyCode, merchant: merchant?.isEmpty == false ? merchant : nil,
+                title: title.isEmpty ? String(line.originalDescription.prefix(CSVTransactionImporter.maximumTitleLength)) : title,
+                notes: d.notes.map { String($0.prefix(limit)) }, transactionType: d.type,
                 categoryId: d.type.categoryKind == nil ? nil : d.categoryId, paymentMethodId: d.paymentMethodId,
                 source: .statementImport, isVerified: true, isRefund: (d.type == .income || d.type == .expense) && d.isRefund,
                 transferDestinationPaymentMethodId: d.type == .transfer ? d.transferDestinationPaymentMethodId : nil)
@@ -300,7 +304,10 @@ extension StatementRepository {
         switch line.status {
         case .matched:
             if let m = matches.first(where: { $0.status == .confirmed }) {
-                if let old = m.previousAmountMinorUnits, let t = try? moneyTransaction(id: m.transactionId) { t.amountMinorUnits = old }
+                // Only an amount the app could have stored is written back; data restored before the cap existed
+                // may hold anything, and then the amount is left as it is.
+                if let old = m.previousAmountMinorUnits, (0...CurrencyMath.maximumMinorUnits).contains(old),
+                   let t = try? moneyTransaction(id: m.transactionId) { t.amountMinorUnits = old }
                 m.previousAmountMinorUnits = nil
                 m.status = .suggested
                 m.confirmedAt = nil

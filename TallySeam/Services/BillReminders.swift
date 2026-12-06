@@ -146,6 +146,29 @@ enum BillReminderPlanner {
                                title: bill.title, body: "\(when) · \(amount)")
     }
 
+    /// Delivered reminders to take off the Lock Screen and Notification Center. With reminders off, all of
+    /// TallySeam's go. A detailed one goes when details are off, its bill is deleted or paused, or the bill
+    /// has moved past that due date (paid). A shared private one goes when no active bill is left.
+    /// Other apps' notifications are never touched.
+    static func staleDelivered(_ delivered: [String], bills: [BillReminderInput], settings: BillReminderSettings,
+                               calendar: Calendar) -> [String] {
+        let active = bills.filter(\.isActive)
+        let currentDue = Dictionary(active.map { ($0.id.uuidString, dayKey($0.nextDueDate, calendar: calendar)) },
+                                    uniquingKeysWith: { first, _ in first })
+        return delivered.filter { id in
+            guard id.hasPrefix(idPrefix) else { return false }
+            guard settings.isEnabled else { return true }
+            let rest = id.dropFirst(idPrefix.count)
+            if rest.hasPrefix("day.") { return active.isEmpty }
+            guard settings.showDetails else { return true }
+            let parts = rest.split(separator: ".", maxSplits: 1)
+            guard parts.count == 2, let due = currentDue[String(parts[0])] else { return true }
+            // Keys are fixed-width digits, so text order is date order. Only the date part is compared:
+            // after a time-zone change the same due instant can have a different hour or minute.
+            return String(parts[1].prefix(8)) < String(due.prefix(8))
+        }
+    }
+
     private static func dayKey(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         return String(format: "%04d%02d%02d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
@@ -162,6 +185,8 @@ protocol NotificationScheduling: Sendable {
     func requestAuthorization() async -> Bool
     func pendingIdentifiers() async -> [String]
     func removePending(_ identifiers: [String]) async
+    func deliveredIdentifiers() async -> [String]
+    func removeDelivered(_ identifiers: [String]) async
     func add(_ reminder: PlannedReminder, calendar: Calendar) async throws
 }
 
@@ -184,6 +209,14 @@ struct SystemNotificationScheduler: NotificationScheduling {
 
     func removePending(_ identifiers: [String]) async {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func deliveredIdentifiers() async -> [String] {
+        await UNUserNotificationCenter.current().deliveredNotifications().map(\.request.identifier)
+    }
+
+    func removeDelivered(_ identifiers: [String]) async {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func add(_ reminder: PlannedReminder, calendar: Calendar) async throws {
@@ -220,19 +253,25 @@ final class BillReminderService {
     func refresh(now: Date = .now) -> Task<Void, Never> {
         let settings = BillReminderSettings.load(defaults)
         let bills = (try? context.fetch(FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.isActive }))) ?? []
-        let plan = BillReminderPlanner.plan(bills.map(BillReminderInput.init), settings: settings, now: now, calendar: calendar)
+        let inputs = bills.map(BillReminderInput.init)
+        let plan = BillReminderPlanner.plan(inputs, settings: settings, now: now, calendar: calendar)
         let previous = current
         previous?.cancel()
         let scheduler = scheduler, calendar = calendar
         let task = Task {
             await previous?.value
-            await Self.apply(plan, scheduler: scheduler, calendar: calendar)
+            await Self.apply(plan, scheduler: scheduler, calendar: calendar, bills: inputs, settings: settings)
         }
         current = task
         return task
     }
 
-    nonisolated static func apply(_ plan: [PlannedReminder], scheduler: any NotificationScheduling, calendar: Calendar) async {
+    nonisolated static func apply(_ plan: [PlannedReminder], scheduler: any NotificationScheduling, calendar: Calendar,
+                                  bills: [BillReminderInput], settings: BillReminderSettings) async {
+        // Delivered reminders that no longer apply leave the Lock Screen too, not only pending ones.
+        let delivered = await scheduler.deliveredIdentifiers()
+        let stale = BillReminderPlanner.staleDelivered(delivered, bills: bills, settings: settings, calendar: calendar)
+        if !stale.isEmpty { await scheduler.removeDelivered(stale) }
         let old = await scheduler.pendingIdentifiers().filter { $0.hasPrefix(BillReminderPlanner.idPrefix) }
         if !old.isEmpty { await scheduler.removePending(old) }
         guard !plan.isEmpty, !Task.isCancelled, await scheduler.authorization() == .allowed else { return }

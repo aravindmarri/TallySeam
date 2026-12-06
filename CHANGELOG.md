@@ -11,7 +11,7 @@ of the app, or contributors, would notice are listed.
 
 ## [Unreleased]
 
-Open-source project files and repository security. No change to the app.
+Open-source project files, repository security, and security hardening of the app.
 
 ### Added
 
@@ -31,6 +31,30 @@ Open-source project files and repository security. No change to the app.
 - Dependabot configuration that keeps the GitHub Actions used by CI up to date.
 - This changelog.
 
+### Changed
+
+- Settings > Privacy now says your data stays on the iPhone and its backups, and notes that
+  iCloud Backup and computer backups include TallySeam's data. Turn on Encrypt Local Backup for
+  computer backups.
+- Delete All Data keeps the app lock setting. Other settings still reset. It is all-or-nothing: if
+  saving fails, nothing is deleted.
+- Backups include subscription types even when nothing is linked to them, so a custom or renamed
+  type is restored.
+- The import summary also reports investments, monthly snapshots, split people, shares,
+  settle-up entries and subscription types. The export message notes receipt images that could
+  not be found.
+- Backup files are saved as plain data instead of JSON. Import accepts both.
+- CSV duplicate check: a transaction you entered by hand or from a receipt also matches a bank row
+  up to 3 days apart. A refund never matches a purchase. Pending rows that are already in the app
+  are flagged as duplicates. Flagged rows can still be imported.
+- The CSV import preview is built in the background, with a "Checking rows…" row. Import is
+  turned off until it is ready.
+- Reading a backup file to import, loading receipt images for export, decoding a new receipt image
+  and drawing receipt thumbnails now happen off the main thread.
+- For contributors: amount helpers that never trap (`Utilities/MoneyLimits.swift`), a threat model
+  ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)), and new fuzz and regression tests that use a
+  seeded generator and synthetic data only.
+
 ### Security
 
 - CI hardening: every GitHub Action is pinned to a full commit SHA, workflows run with read-only
@@ -45,6 +69,51 @@ Open-source project files and repository security. No change to the app.
   text in scripts, and secrets in pull request workflows.
 - CodeQL analysis of the Swift code and the workflows, and OpenSSF Scorecard.
 - Rulesets for `main` and release tags, kept in `.github/rulesets`, and a maintainer guide.
+- A privacy cover now hides the whole app, including open sheets, full-screen covers and alerts,
+  whenever TallySeam is not active, for example in the app switcher.
+- New backup file format (version 2): a binary file with an authenticated header. Files are
+  smaller, because the encrypted data is no longer stored as base64 text. Backups made with
+  earlier builds still import. Backups made with this version can't be imported by earlier builds.
+- The backup password is Unicode-normalised (NFC) before the key is derived, so the same password
+  typed or pasted in a different form opens the backup. Older backups still open with the
+  password as typed.
+- Export no longer saves a backup larger than 300 MB, the most an import accepts. It explains how
+  to make the backup smaller instead.
+- Restore checks the whole backup before anything is added, and adds everything in one save. A
+  backup made by a newer version is refused with a message to update the app. Data the app could
+  never have produced, such as a negative amount or a duplicate id, refuses the whole backup.
+  Nothing is imported if a check fails.
+- Restore shortens titles, names, notes and descriptions longer than 10,000 characters, restores amounts above the app's
+  limit at the limit, and leaves out receipt images that are not JPEGs, are over 25 MB or are over
+  4096 pixels on a side. The receipt is kept without its image. The import summary says what was
+  shortened, limited or left out.
+- Amounts are limited to 10^13 minor units (100 billion in a two-decimal currency) when typed,
+  imported or read from a statement or receipt. Totals stop at the largest value instead of
+  crashing the app.
+- Import limits: one pick reads at most 20 files. A PDF with more than 5,000,000 characters of
+  text is refused. A CSV file with a row of more than 200 columns, or a value over 100,000
+  characters, is refused. Receipt images over 50 MB, or claiming over 120 megapixels (50 megapixels for formats
+  other than JPEG, HEIC and HEIF), are refused. The work spent checking running balances is
+  limited. A Cancel button stops an import that is still reading.
+- Statement lines with an amount too large to store, or a date with a year outside 1900 to 2200,
+  are shown as issues. Statement descriptions are cut to 1,000 characters, and text saved from a
+  statement to 10,000 characters per field.
+- Apple Intelligence suggestions: the statement text goes into the prompt as one cleaned,
+  delimited line of at most 200 characters, and the model is told it is data. Answers with web or
+  email addresses, phone numbers, currency symbols or hidden formatting characters are not shown.
+  Numbers and dates in an explanation must appear in the statement line.
+- Delivered bill reminders are removed from the Lock Screen and Notification Center when they no
+  longer apply. All are removed when reminders are turned off. One that shows a bill name and
+  amount is removed when details are turned off, or when its bill is deleted, paused or paid.
+- Diagnostic records older than 7 days, and a report left over from an earlier export, are deleted
+  at every launch, even when diagnostics are off. Turning diagnostics off also deletes records
+  older than 7 days.
+- Privacy manifest (`PrivacyInfo.xcprivacy`): no tracking and no collected data. It lists the
+  required-reason APIs the app uses (UserDefaults, disk space and file timestamps).
+- The remembered CSV column mapping is stored under a hash of the header names, not the header
+  text. The Currency column in CSV export is protected against spreadsheet formulas, like the
+  other text columns.
+- Diagnostic event text can be copied only with the Copy Event button.
 
 ## [1.5] - 2026-12-01
 

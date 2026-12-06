@@ -25,7 +25,13 @@ final class ReceiptScannerViewModel {
         isProcessing = true
         defer { isProcessing = false }
 
-        guard let image = ImageNormalizer.normalize(imageData) else {
+        guard imageData.count <= DocumentLimits.maximumFileBytes else {
+            errorMessage = "This image is larger than \(DocumentLimits.maximumFileBytes / 1_048_576) MB."
+            return
+        }
+        // Decoding and re-encoding run off the main actor, so a large photo doesn't freeze the UI.
+        let normalized = await Task.detached(priority: .userInitiated) { ImageNormalizer.normalize(imageData) }.value
+        guard let image = normalized else {
             errorMessage = "This file couldn't be read as an image."
             return
         }

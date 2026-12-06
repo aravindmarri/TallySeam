@@ -10,6 +10,8 @@ struct TallySeamApp: App {
         // Diagnostics start first and don't need the database. They do nothing unless the user enabled them.
         let diagnostics = DiagnosticsService.shared
         CrashDiagnosticsService.shared.refresh()
+        // Deletes expired diagnostic records even when diagnostics are off. Off the main thread.
+        Task.detached(priority: .utility) { DiagnosticsService.shared.performLaunchMaintenance() }
         let token = diagnostics.begin(.startup)
         let result = Result { try AppContainer.live() }
         switch result {

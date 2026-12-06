@@ -66,7 +66,7 @@ struct ReconciliationOverviewView: View {
     private func accountSpendingSection(_ records: [TransactionRecord]) -> some View {
         let totals = app.finance.expensesByPaymentMethod(records, in: range, currencyCode: currency)
         let names = Dictionary(methods.map { ($0.id, ($0.name, $0.type)) }, uniquingKeysWith: { a, _ in a })
-        let cardTotal = totals.filter { $0.key.flatMap { names[$0]?.1 } == .creditCard }.reduce(Int64(0)) { $0 + $1.minorUnits }
+        let cardTotal = totals.filter { $0.key.flatMap { names[$0]?.1 } == .creditCard }.map(\.minorUnits).clampedSum()
         return Section {
             if totals.isEmpty { Text("No spending this month.").foregroundStyle(.secondary) }
             ForEach(totals) { g in
@@ -87,15 +87,15 @@ struct ReconciliationOverviewView: View {
                                         uniquingKeysWith: { a, _ in a })
         let monthLines = lines.filter { bankStatements[$0.statementId] != nil && !$0.isPending && $0.currencyCode == currency
             && range.contains($0.transactionDate) }
-        let moneyIn = monthLines.filter { $0.direction == .moneyIn }.reduce(Int64(0)) { $0 + $1.amountMinorUnits }
-        let moneyOut = monthLines.filter { $0.direction == .moneyOut }.reduce(Int64(0)) { $0 + $1.amountMinorUnits }
+        let moneyIn = monthLines.filter { $0.direction == .moneyIn }.map(\.amountMinorUnits).clampedSum()
+        let moneyOut = monthLines.filter { $0.direction == .moneyOut }.map(\.amountMinorUnits).clampedSum()
         return Section {
             if monthLines.isEmpty {
                 Text("No bank statement covers this month.").foregroundStyle(.secondary)
             } else {
                 LabeledContent("Money in", value: CurrencyMath.format(moneyIn, currencyCode: currency))
                 LabeledContent("Money out", value: CurrencyMath.format(moneyOut, currencyCode: currency))
-                LabeledContent("Net movement", value: CurrencyMath.format(moneyIn - moneyOut, currencyCode: currency))
+                LabeledContent("Net movement", value: CurrencyMath.format(moneyIn.subtractingClamped(moneyOut), currencyCode: currency))
             }
         } header: {
             Text("Bank cash flow (from statements)")
@@ -170,7 +170,7 @@ struct StatementBalanceSection: View {
                         Spacer()
                         switch c.result {
                         case .balanced: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Adds up")
-                        case .difference(let d): Text("Off by \(CurrencyMath.format(abs(d), currencyCode: currencyCode))").font(.caption).foregroundStyle(.orange)
+                        case .difference(let d): Text("Off by \(CurrencyMath.format(d.magnitudeClamped, currencyCode: currencyCode))").font(.caption).foregroundStyle(.orange)
                         case .notAvailable: Text("Can't check").font(.caption).foregroundStyle(.secondary)
                         }
                     }

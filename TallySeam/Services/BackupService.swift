@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import SwiftData
 
 /// Everything a backup contains. Settings and the app lock are device preferences and are not included.
@@ -28,7 +29,15 @@ struct BackupPayload: Codable, Equatable, Sendable {
         var effectiveStartMonth: Date; var isActive: Bool
     }
 
-    var schemaVersion = 1
+    /// The payload version this build writes and the newest it restores. Raise it whenever a
+    /// section is added that an older build would silently drop.
+    static let currentSchemaVersion = 1
+    /// The longest free-text field a restore keeps; longer text is shortened to this length.
+    static let maximumTextLength = 10_000
+    /// The longest statement file name a restore keeps.
+    static let maximumFilenameLength = 1_000
+
+    var schemaVersion = BackupPayload.currentSchemaVersion
     var exportedAt: Date
     var categories: [CategoryItem] = []
     var paymentMethods: [PaymentMethodItem] = []
@@ -46,18 +55,177 @@ struct BackupPayload: Codable, Equatable, Sendable {
     var subscriptions: BackupSubscriptionData?
 
     /// Rejects data the app could never have produced. Nothing is imported if this fails.
+    /// A backup from a newer payload version throws `unsupportedVersion`.
     func validate() throws {
-        let maxText = 10_000
+        guard schemaVersion >= 1 else { throw BackupError.invalidContents }
+        guard schemaVersion <= BackupPayload.currentSchemaVersion else { throw BackupError.unsupportedVersion }
+        let maxText = BackupPayload.maximumTextLength
+        let maxAmount = CurrencyMath.maximumMinorUnits
         func ok(_ s: String?) -> Bool { (s?.count ?? 0) <= maxText }
-        guard schemaVersion == 1,
-              transactions.allSatisfy({ $0.amountMinorUnits >= 0 && !$0.currencyCode.isEmpty && ok($0.title) && ok($0.notes) && ok($0.merchant) }),
-              bills.allSatisfy({ ($0.expectedAmountMinorUnits ?? 1) > 0 && RecurrenceRule(rawValue: $0.recurrence) != nil && ok($0.title) }),
-              budgets.allSatisfy({ $0.amountMinorUnits > 0 }),
+        func unique(_ ids: [UUID]) -> Bool { Set(ids).count == ids.count }
+        let transactionsValid = transactions.allSatisfy {
+            (0...maxAmount).contains($0.amountMinorUnits) && !$0.currencyCode.isEmpty && ok($0.title) && ok($0.notes) && ok($0.merchant)
+        }
+        let billsValid = bills.allSatisfy {
+            (1...maxAmount).contains($0.expectedAmountMinorUnits ?? 1) && RecurrenceRule(rawValue: $0.recurrence) != nil && ok($0.title)
+        }
+        let budgetsValid = budgets.allSatisfy { (1...maxAmount).contains($0.amountMinorUnits) }
+        let receiptsValid = receipts.allSatisfy { CurrencyMath.isWithinLimit($0.extractedTotalMinorUnits ?? 0) }
+        let idsUnique = unique(transactions.map(\.id)) && unique(receipts.map(\.id)) && unique(categories.map(\.id))
+            && unique(paymentMethods.map(\.id)) && unique(bills.map(\.id)) && unique(budgets.map(\.id))
+        guard transactionsValid, billsValid, budgetsValid, receiptsValid, idsUnique,
               categories.allSatisfy({ !$0.name.isEmpty && ok($0.name) }),
-              paymentMethods.allSatisfy({ !$0.name.isEmpty && ok($0.name) }),
-              Set(transactions.map(\.id)).count == transactions.count,
-              Set(receipts.map(\.id)).count == receipts.count
+              paymentMethods.allSatisfy({ !$0.name.isEmpty && ok($0.name) })
         else { throw BackupError.invalidContents }
+        // Checked here too, so a bad section is refused before any receipt image is written.
+        try reconciliation?.validate()
+        try investments?.validate()
+        try splits?.validate()
+        try subscriptions?.validate()
+    }
+}
+
+extension BackupPayload {
+    /// A copy with over-long free text shortened to `maximumTextLength` (statement file names to
+    /// `maximumFilenameLength`), and how many fields were shortened. Statement import and manual
+    /// entry don't limit these fields, so restore shortens them instead of refusing the whole backup.
+    func shorteningLongText() -> (payload: BackupPayload, shortenedFields: Int) {
+        var p = self
+        var n = 0
+        for (i, t) in p.transactions.enumerated() {
+            if let v = Self.shortened(t.title) { p.transactions[i].title = v; n += 1 }
+            if let v = Self.shortened(t.notes) { p.transactions[i].notes = v; n += 1 }
+            if let v = Self.shortened(t.merchant) { p.transactions[i].merchant = v; n += 1 }
+        }
+        for (i, r) in p.receipts.enumerated() {
+            if let v = Self.shortened(r.extractedMerchant) { p.receipts[i].extractedMerchant = v; n += 1 }
+        }
+        for (i, b) in p.bills.enumerated() {
+            if let v = Self.shortened(b.title) { p.bills[i].title = v; n += 1 }
+            if let v = Self.shortened(b.notes) { p.bills[i].notes = v; n += 1 }
+        }
+        for (i, c) in p.categories.enumerated() {
+            if let v = Self.shortened(c.name) { p.categories[i].name = v; n += 1 }
+        }
+        for (i, m) in p.paymentMethods.enumerated() {
+            if let v = Self.shortened(m.name) { p.paymentMethods[i].name = v; n += 1 }
+            if let v = Self.shortened(m.accountNickname) { p.paymentMethods[i].accountNickname = v; n += 1 }
+        }
+        if var r = p.reconciliation {
+            for (i, a) in r.accounts.enumerated() {
+                if let v = Self.shortened(a.institutionName) { r.accounts[i].institutionName = v; n += 1 }
+                if let v = Self.shortened(a.nickname) { r.accounts[i].nickname = v; n += 1 }
+            }
+            for (i, s) in r.statements.enumerated() {
+                if let v = Self.shortened(s.originalFilename, limit: BackupPayload.maximumFilenameLength) {
+                    r.statements[i].originalFilename = v; n += 1
+                }
+            }
+            for (i, l) in r.lines.enumerated() {
+                if let v = Self.shortened(l.originalDescription) { r.lines[i].originalDescription = v; n += 1 }
+                if let v = Self.shortened(l.normalizedMerchant) { r.lines[i].normalizedMerchant = v; n += 1 }
+            }
+            for (i, m) in r.matches.enumerated() {
+                if let v = Self.shortened(m.reasonsText) { r.matches[i].reasonsText = v; n += 1 }
+            }
+            p.reconciliation = r
+        }
+        if var inv = p.investments {
+            for (i, item) in inv.investments.enumerated() {
+                if let v = Self.shortened(item.name) { inv.investments[i].name = v; n += 1 }
+                if let v = Self.shortened(item.notes) { inv.investments[i].notes = v; n += 1 }
+            }
+            for (i, s) in inv.snapshots.enumerated() {
+                if let v = Self.shortened(s.notes) { inv.snapshots[i].notes = v; n += 1 }
+            }
+            p.investments = inv
+        }
+        if var sp = p.splits {
+            for (i, e) in sp.entries.enumerated() {
+                if let v = Self.shortened(e.note) { sp.entries[i].note = v; n += 1 }
+            }
+            p.splits = sp
+        }
+        return (p, n)
+    }
+
+    /// A copy with every amount above `CurrencyMath.maximumMinorUnits` brought down to it (signed
+    /// balances and totals to ±the cap), and how many amounts were changed. Builds before the cap
+    /// stored and backed up larger amounts (an OCR misread, a pasted card number), so restore limits
+    /// them as export does instead of refusing the whole backup. Amounts that are never negative are
+    /// only capped from above: a negative one is still refused by `validate`.
+    func limitingAmounts() -> (payload: BackupPayload, limitedAmounts: Int) {
+        var p = self
+        var n = 0
+        let maxAmount = CurrencyMath.maximumMinorUnits
+        func capAmount(_ v: inout Int64) {
+            if v > maxAmount { v = maxAmount; n += 1 }
+        }
+        func capOptionalAmount(_ v: inout Int64?) {
+            if let x = v, x > maxAmount { v = maxAmount; n += 1 }
+        }
+        func limitSigned(_ v: inout Int64?) {
+            if let x = v, BackupPayload.limited(x) != x { v = BackupPayload.limited(x); n += 1 }
+        }
+        for i in p.transactions.indices { capAmount(&p.transactions[i].amountMinorUnits) }
+        for i in p.receipts.indices { limitSigned(&p.receipts[i].extractedTotalMinorUnits) }
+        for i in p.bills.indices { capOptionalAmount(&p.bills[i].expectedAmountMinorUnits) }
+        for i in p.budgets.indices { capAmount(&p.budgets[i].amountMinorUnits) }
+        if var r = p.reconciliation {
+            for i in r.statements.indices {
+                limitSigned(&r.statements[i].openingBalance)
+                limitSigned(&r.statements[i].closingBalance)
+                limitSigned(&r.statements[i].totalDeposits)
+                limitSigned(&r.statements[i].totalWithdrawals)
+                limitSigned(&r.statements[i].totalPaymentsAndCredits)
+                limitSigned(&r.statements[i].totalPurchases)
+                limitSigned(&r.statements[i].totalFees)
+                limitSigned(&r.statements[i].totalInterest)
+                limitSigned(&r.statements[i].minimumPayment)
+            }
+            for i in r.lines.indices {
+                capAmount(&r.lines[i].amountMinorUnits)
+                limitSigned(&r.lines[i].runningBalance)
+            }
+            for i in r.matches.indices {
+                let difference = r.matches[i].amountDifferenceMinorUnits
+                if BackupPayload.limited(difference) != difference {
+                    r.matches[i].amountDifferenceMinorUnits = BackupPayload.limited(difference); n += 1
+                }
+                capOptionalAmount(&r.matches[i].previousAmountMinorUnits)
+            }
+            p.reconciliation = r
+        }
+        if var inv = p.investments {
+            for i in inv.investments.indices {
+                capAmount(&inv.investments[i].purchasePriceMinorUnits)
+                capAmount(&inv.investments[i].currentPriceMinorUnits)
+            }
+            for i in inv.snapshots.indices {
+                capAmount(&inv.snapshots[i].cashMinorUnits)
+                capAmount(&inv.snapshots[i].bankMinorUnits)
+                capAmount(&inv.snapshots[i].investmentsMinorUnits)
+                capAmount(&inv.snapshots[i].creditCardDebtMinorUnits)
+            }
+            p.investments = inv
+        }
+        if var sp = p.splits {
+            for i in sp.shares.indices { capAmount(&sp.shares[i].shareMinorUnits) }
+            for i in sp.entries.indices { capAmount(&sp.entries[i].amountMinorUnits) }
+            p.splits = sp
+        }
+        return (p, n)
+    }
+
+    /// `v` clamped to ±`CurrencyMath.maximumMinorUnits`.
+    static func limited(_ v: Int64) -> Int64 {
+        Swift.min(Swift.max(v, -CurrencyMath.maximumMinorUnits), CurrencyMath.maximumMinorUnits)
+    }
+
+    /// `s` cut to `limit` characters, or nil when it already fits.
+    private static func shortened(_ s: String?, limit: Int = BackupPayload.maximumTextLength) -> String? {
+        guard let s, s.utf8.count > limit, s.count > limit else { return nil }
+        return String(s.prefix(limit))
     }
 }
 
@@ -75,6 +243,82 @@ struct ImportSummary: Equatable, Sendable {
     var statementsAdded = 0
     /// Statements already on the device (same id or same file).
     var statementsSkipped = 0
+    var investmentsAdded = 0
+    var snapshotsAdded = 0
+    /// Snapshots already on the device, or for a month and currency that already has one.
+    var snapshotsSkipped = 0
+    var splitPeopleAdded = 0
+    var splitSharesAdded = 0
+    var settleUpEntriesAdded = 0
+    var subscriptionTypesAdded = 0
+    /// Receipts restored without their image because it wasn't a JPEG or was too large.
+    var receiptImagesSkipped = 0
+    /// Text fields shortened to the longest length a restore keeps.
+    var textFieldsShortened = 0
+    /// Amounts above the largest amount the app accepts, restored at that limit.
+    var amountsLimited = 0
+}
+
+/// Checks a receipt image from a backup before it is written. Reads only the image header through
+/// ImageIO and never decodes pixels, so an oversized image can't exhaust memory here.
+enum BackupImageCheck {
+    /// Receipt images the app stores are JPEGs of at most 2400 px, well under these limits.
+    static let maximumBytes = 25 * 1024 * 1024
+    static let maximumPixels = 4_096
+
+    /// True for JPEG data within the limits. Data that starts like a JPEG but whose header ImageIO
+    /// can't read is kept: nothing can be decoded from it either.
+    static func isRestorable(_ data: Data) -> Bool {
+        guard !data.isEmpty, data.count <= maximumBytes, data.starts(with: [0xFF, 0xD8]) else { return false }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return true }
+        let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        return width <= maximumPixels && height <= maximumPixels
+    }
+}
+
+/// A backup being exported. Built on the main actor from the store, without receipt images;
+/// `makeFile` then reads the images, encodes and encrypts, and can run off the main actor.
+struct BackupExportJob: Sendable {
+    /// Receipts carry no image data yet.
+    var payload: BackupPayload
+    /// The stored image path of each receipt.
+    var imagePaths: [UUID: String]
+    var storage: ReceiptStorageService
+
+    /// The payload with every receipt image that could be read. File I/O only.
+    func payloadWithImages() -> BackupPayload {
+        var p = payload
+        for i in p.receipts.indices {
+            p.receipts[i].imageData = imagePaths[p.receipts[i].id].flatMap { storage.loadData(relativePath: $0) }
+        }
+        return p
+    }
+
+    /// Reads the receipt images, then encodes and encrypts the backup.
+    func makeFile(password: String) throws -> BackupFile {
+        let plaintext: Data
+        let missing: Int
+        do {
+            let full = payloadWithImages()
+            missing = full.receipts.filter { $0.imageData == nil }.count
+            plaintext = try BackupService.encode(full)
+        }
+        return BackupFile(data: try BackupCrypto.encrypt(plaintext, password: password), missingImages: missing)
+    }
+}
+
+/// An encrypted backup ready to save.
+struct BackupFile: Sendable {
+    var data: Data
+    /// Receipts whose image file couldn't be read, so the backup has no image for them.
+    var missingImages: Int
+}
+
+/// Reads only the payload version, to tell a newer backup from a damaged one.
+private struct BackupVersionProbe: Decodable {
+    var schemaVersion: Int
 }
 
 /// Builds and restores backups, deletes all data, and cleans up unattached receipts.
@@ -97,11 +341,17 @@ final class BackupService {
 
     // MARK: Export
 
+    /// The complete payload, receipt images included.
     func makePayload(now: Date = .now) throws -> BackupPayload {
-        try logger.measure(.backupCreate) { try buildPayload(now: now) }
+        try makeExportJob(now: now).payloadWithImages()
     }
 
-    private func buildPayload(now: Date) throws -> BackupPayload {
+    /// Reads the store on the main actor. The receipt images are read later by `BackupExportJob`.
+    func makeExportJob(now: Date = .now) throws -> BackupExportJob {
+        try logger.measure(.backupCreate) { try buildJob(now: now) }
+    }
+
+    private func buildJob(now: Date) throws -> BackupExportJob {
         var p = BackupPayload(exportedAt: now)
         p.categories = try context.fetch(FetchDescriptor<SpendingCategory>(sortBy: [SortDescriptor(\.displayOrder)])).map {
             .init(id: $0.id, name: $0.name, symbol: $0.symbol, colorIdentifier: $0.colorIdentifier, kind: $0.kind,
@@ -112,19 +362,21 @@ final class BackupService {
                   isActive: $0.isActive, createdAt: $0.createdAt, underlyingPaymentMethodId: $0.underlyingPaymentMethodId)
         }
         p.transactions = try context.fetch(FetchDescriptor<MoneyTransaction>()).map(\.record).sorted { $0.transactionDate < $1.transactionDate }
-        p.receipts = try context.fetch(FetchDescriptor<Receipt>()).map {
+        // Amounts stored before the cap existed are written at the cap, so the backup still restores.
+        let receipts = try context.fetch(FetchDescriptor<Receipt>())
+        p.receipts = receipts.map {
             .init(id: $0.id, importedAt: $0.importedAt, extractedText: $0.extractedText, extractedMerchant: $0.extractedMerchant,
-                  extractedDate: $0.extractedDate, extractedTotalMinorUnits: $0.extractedTotalMinorUnits, currencyCode: $0.currencyCode,
-                  reviewStatus: $0.reviewStatusRaw, imageFingerprint: $0.imageFingerprint,
-                  imageData: storage.loadData(relativePath: $0.imageRelativePath))
+                  extractedDate: $0.extractedDate, extractedTotalMinorUnits: $0.extractedTotalMinorUnits.map(BackupPayload.limited),
+                  currencyCode: $0.currencyCode, reviewStatus: $0.reviewStatusRaw, imageFingerprint: $0.imageFingerprint, imageData: nil)
         }
+        let imagePaths = Dictionary(receipts.map { ($0.id, $0.imageRelativePath) }, uniquingKeysWith: { first, _ in first })
         p.bills = try context.fetch(FetchDescriptor<RecurringBill>()).map {
-            .init(id: $0.id, title: $0.title, expectedAmountMinorUnits: $0.expectedAmountMinorUnits, currencyCode: $0.currencyCode,
-                  categoryId: $0.categoryId, paymentMethodId: $0.paymentMethodId, recurrence: $0.recurrenceRaw,
+            .init(id: $0.id, title: $0.title, expectedAmountMinorUnits: $0.expectedAmountMinorUnits.map(BackupPayload.limited),
+                  currencyCode: $0.currencyCode, categoryId: $0.categoryId, paymentMethodId: $0.paymentMethodId, recurrence: $0.recurrenceRaw,
                   customIntervalDays: $0.customIntervalDays, nextDueDate: $0.nextDueDate, isActive: $0.isActive, notes: $0.notes)
         }
         p.budgets = try context.fetch(FetchDescriptor<Budget>()).map {
-            .init(id: $0.id, categoryId: $0.categoryId, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode,
+            .init(id: $0.id, categoryId: $0.categoryId, amountMinorUnits: BackupPayload.limited($0.amountMinorUnits), currencyCode: $0.currencyCode,
                   effectiveStartMonth: $0.effectiveStartMonth, isActive: $0.isActive)
         }
         let reconciliation = try BackupReconciliationData.make(from: context)
@@ -134,8 +386,9 @@ final class BackupService {
         let splits = try BackupSplitData.make(from: context)
         p.splits = splits.isEmpty ? nil : splits
         let subscriptions = try BackupSubscriptionData.make(from: context)
-        p.subscriptions = subscriptions.links.isEmpty ? nil : subscriptions
-        return p
+        // Types alone count too: a custom or renamed type with nothing linked yet is kept.
+        p.subscriptions = subscriptions.isEmpty ? nil : subscriptions
+        return BackupExportJob(payload: p, imagePaths: imagePaths, storage: storage)
     }
 
     nonisolated static func encode(_ payload: BackupPayload) throws -> Data {
@@ -145,7 +398,14 @@ final class BackupService {
     }
 
     nonisolated static func decode(_ data: Data) throws -> BackupPayload {
-        do { return try JSONDecoder().decode(BackupPayload.self, from: data) } catch { throw BackupError.invalidContents }
+        do { return try JSONDecoder().decode(BackupPayload.self, from: data) } catch {
+            // A newer app may have changed the payload so it no longer decodes here: say so.
+            if let probe = try? JSONDecoder().decode(BackupVersionProbe.self, from: data),
+               probe.schemaVersion > BackupPayload.currentSchemaVersion {
+                throw BackupError.unsupportedVersion
+            }
+            throw BackupError.invalidContents
+        }
     }
 
     // MARK: Import
@@ -155,9 +415,13 @@ final class BackupService {
         try logger.measure(.backupRestore) { try performRestore(payload) }
     }
 
-    private func performRestore(_ payload: BackupPayload) throws -> ImportSummary {
+    private func performRestore(_ original: BackupPayload) throws -> ImportSummary {
+        let (shortened, shortenedFields) = original.shorteningLongText()
+        let (payload, limitedAmounts) = shortened.limitingAmounts()
         try payload.validate()
         var summary = ImportSummary()
+        summary.textFieldsShortened = shortenedFields
+        summary.amountsLimited = limitedAmounts
         var writtenImages: [String] = []
         do {
             let categoryMap = try restoreCategories(payload.categories, summary: &summary)
@@ -175,8 +439,13 @@ final class BackupService {
             for r in payload.receipts where !existingReceipts.contains(r.id) {
                 let path = ReceiptStorageService.relativePath(for: r.id)
                 if let data = r.imageData {
-                    try storage.save(jpegData: data, id: r.id)
-                    writtenImages.append(path)
+                    // Anything but a normal-sized JPEG is left out; the receipt shows no image.
+                    if BackupImageCheck.isRestorable(data) {
+                        try storage.save(jpegData: data, id: r.id)
+                        writtenImages.append(path)
+                    } else {
+                        summary.receiptImagesSkipped += 1
+                    }
                 }
                 let receipt = Receipt(id: r.id, imageRelativePath: path, importedAt: r.importedAt, imageFingerprint: r.imageFingerprint)
                 receipt.extractedText = r.extractedText; receipt.extractedMerchant = r.extractedMerchant
@@ -223,17 +492,26 @@ final class BackupService {
                 summary.statementsAdded = r.statementsAdded
                 summary.statementsSkipped = r.statementsSkipped
             }
+            // These sections were validated with the payload. Counts come from the context's pending inserts.
             if let investments = payload.investments {
-                try investments.validate()
+                let investmentsBefore = pendingInserts(of: Investment.self), snapshotsBefore = pendingInserts(of: MonthlySnapshot.self)
                 try investments.restore(into: context)
+                summary.investmentsAdded = pendingInserts(of: Investment.self) - investmentsBefore
+                summary.snapshotsAdded = pendingInserts(of: MonthlySnapshot.self) - snapshotsBefore
+                summary.snapshotsSkipped = Swift.max(0, investments.snapshots.count - summary.snapshotsAdded)
             }
             if let splits = payload.splits {
-                try splits.validate()
+                let peopleBefore = pendingInserts(of: SplitPerson.self), sharesBefore = pendingInserts(of: TransactionSplit.self)
+                let entriesBefore = pendingInserts(of: SplitLedgerEntry.self)
                 try splits.restore(into: context)
+                summary.splitPeopleAdded = pendingInserts(of: SplitPerson.self) - peopleBefore
+                summary.splitSharesAdded = pendingInserts(of: TransactionSplit.self) - sharesBefore
+                summary.settleUpEntriesAdded = pendingInserts(of: SplitLedgerEntry.self) - entriesBefore
             }
             if let subscriptions = payload.subscriptions {
-                try subscriptions.validate()
+                let typesBefore = pendingInserts(of: SubscriptionType.self)
                 try subscriptions.restore(into: context)
+                summary.subscriptionTypesAdded = pendingInserts(of: SubscriptionType.self) - typesBefore
             }
             try context.save()
         } catch {
@@ -242,6 +520,11 @@ final class BackupService {
             throw error
         }
         return summary
+    }
+
+    /// How many models of one type are inserted and not saved yet.
+    private func pendingInserts<T: PersistentModel>(of type: T.Type) -> Int {
+        context.insertedModelsArray.reduce(0) { $1 is T ? $0 + 1 : $0 }
     }
 
     /// Returns a map from backup category id to the id to use on this device.
@@ -269,34 +552,43 @@ final class BackupService {
 
     /// Permanently deletes every transaction, receipt (records and image files), bill, budget, payment method
     /// and custom category, then restores the default categories. The user must confirm first.
-    /// Settings are reset to defaults.
+    /// Settings are reset to defaults, except the app lock, which stays as it was: turning it off
+    /// needs authentication. Everything is removed in one save; if it fails, nothing is deleted.
     func deleteAllData() throws {
-        try context.fetch(FetchDescriptor<MoneyTransaction>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Receipt>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<RecurringBill>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Budget>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<PaymentMethod>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<SpendingCategory>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<AppSettings>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ReconciliationMatch>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<StatementTransaction>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ImportedStatement>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ImportSession>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<FinancialAccount>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<MerchantAlias>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Investment>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<MonthlySnapshot>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<SplitLedgerEntry>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<TransactionSplit>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<SplitPerson>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<SubscriptionLink>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<SubscriptionType>()).forEach { context.delete($0) }
-        try context.save()
-        try storage.removeOrphans(referenced: [])
-        DefaultCategories.makeAll().forEach { context.insert($0) }
-        DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
-        context.insert(AppSettings())
-        try context.save()
+        do {
+            let keepLock = try context.fetch(FetchDescriptor<AppSettings>()).contains { $0.requireBiometricUnlock }
+            try context.fetch(FetchDescriptor<MoneyTransaction>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<Receipt>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<RecurringBill>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<Budget>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<PaymentMethod>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SpendingCategory>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<AppSettings>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<ReconciliationMatch>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<StatementTransaction>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<ImportedStatement>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<ImportSession>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<FinancialAccount>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<MerchantAlias>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<Investment>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<MonthlySnapshot>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SplitLedgerEntry>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<TransactionSplit>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SplitPerson>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SubscriptionLink>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SubscriptionType>()).forEach { context.delete($0) }
+            DefaultCategories.makeAll().forEach { context.insert($0) }
+            DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
+            let settings = AppSettings()
+            settings.requireBiometricUnlock = keepLock
+            context.insert(settings)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        // Image files go after the records are gone. Any left over are removed at the next launch.
+        _ = try? storage.removeOrphans(referenced: [])
     }
 
     // MARK: Unattached receipts

@@ -166,20 +166,22 @@ struct CSVImportSource: Equatable, Sendable {
     var lineNumbers: [Int]
     var hasHeaderRow: Bool
 
+    /// Data rows are kept as they are (short rows aren't padded): every reader bounds-checks the
+    /// column, and a missing cell reads as empty. Only the header is padded to the widest row.
     init(table: CSVTable, hasHeaderRow: Bool) {
         let width = table.rows.map(\.count).max() ?? 0
-        let padded = table.rows.map { $0 + Array(repeating: "", count: width - $0.count) }
-        self.hasHeaderRow = hasHeaderRow && padded.count > 0
+        self.hasHeaderRow = hasHeaderRow && !table.rows.isEmpty
         if self.hasHeaderRow {
-            columns = padded[0].enumerated().map { i, name in
+            let header = table.rows[0] + Array(repeating: "", count: width - table.rows[0].count)
+            columns = header.enumerated().map { i, name in
                 let t = name.trimmingCharacters(in: .whitespaces)
                 return t.isEmpty ? "Column \(i + 1)" : t
             }
-            rows = Array(padded.dropFirst())
+            rows = Array(table.rows.dropFirst())
             lineNumbers = Array(table.lineNumbers.dropFirst())
         } else {
             columns = (0..<width).map { "Column \($0 + 1)" }
-            rows = padded
+            rows = table.rows
             lineNumbers = table.lineNumbers
         }
     }
@@ -194,7 +196,7 @@ struct CSVImportSource: Equatable, Sendable {
 
     func samples(column: Int?, limit: Int = 200) -> [String] {
         guard let column else { return [] }
-        return rows.prefix(limit).map { column < $0.count ? $0[column] : "" }
+        return rows.prefix(limit).map { column >= 0 && column < $0.count ? $0[column] : "" }
     }
 
     /// Guesses columns from header names, then the date order from the date column's values.
@@ -260,7 +262,8 @@ struct CSVImportSource: Equatable, Sendable {
 struct CSVImportRow: Identifiable, Equatable, Sendable {
     enum Status: Equatable, Sendable {
         case new
-        /// Matches a transaction already in the app (same day, type, amount and a compatible description).
+        /// Matches a transaction already in the app (same type, amount and a compatible description, on the
+        /// same day, or within a few days of one entered by hand or from a receipt).
         case duplicate(existingId: UUID)
         case invalid(String)
     }
@@ -314,23 +317,36 @@ enum CSVTransactionImporter {
                      categories: [CategoryOption], existing: [TransactionRecord],
                      suggester: any CategorySuggesting, calendar: Calendar, now: Date = .now) -> CSVImportPlan {
         var pool = DuplicatePool(existing: existing, calendar: calendar)
+        // The built-in suggester only reads past records with the same merchant, so each row gets
+        // just that group instead of a scan of the whole history. Other suggesters get everything.
+        let historyByMerchant: [String: [TransactionRecord]]? = suggester is HeuristicCategorySuggestionService
+            ? Dictionary(grouping: existing, by: { MerchantName.normalize($0.merchant ?? $0.title) }) : nil
         var rows: [CSVImportRow] = []
+        var pendingRows: [Int] = []
         rows.reserveCapacity(source.rows.count)
         for (index, cells) in source.rows.enumerated() {
             let line = source.lineNumbers[index]
             func cell(_ i: Int?) -> String {
-                guard let i, i < cells.count else { return "" }
+                guard let i, i >= 0, i < cells.count else { return "" }
                 return cells[i].trimmingCharacters(in: .whitespacesAndNewlines)
             }
             switch makeRecord(cell: cell, mapping: mapping, options: options, categories: categories,
-                              history: existing, suggester: suggester, calendar: calendar, now: now) {
+                              history: existing, historyByMerchant: historyByMerchant, suggester: suggester, calendar: calendar, now: now) {
             case .failure(let reason):
                 rows.append(CSVImportRow(line: line, status: .invalid(reason), record: nil, categorySuggested: false))
             case .success(let made):
                 let pending = cell(mapping.status).lowercased().contains("pending")
+                if pending { pendingRows.append(rows.count) }
                 let status: CSVImportRow.Status = pending ? .new : (pool.take(matching: made.record).map { .duplicate(existingId: $0) } ?? .new)
                 rows.append(CSVImportRow(line: line, status: status, record: made.record, categorySuggested: made.suggested, isPending: pending))
             }
+        }
+        // Pending rows are matched after the posted ones, so a posted row gets the first claim on the
+        // transaction it repeats. A pending row that repeats one already in the app is flagged too
+        // (importing the same file twice with pending rows included would otherwise double them).
+        for i in pendingRows {
+            guard let record = rows[i].record, let id = pool.take(matching: record) else { continue }
+            rows[i].status = .duplicate(existingId: id)
         }
         return CSVImportPlan(rows: rows)
     }
@@ -340,6 +356,7 @@ enum CSVTransactionImporter {
 
     private static func makeRecord(cell: (Int?) -> String, mapping: CSVColumnMapping, options: CSVImportOptions,
                                    categories: [CategoryOption], history: [TransactionRecord],
+                                   historyByMerchant: [String: [TransactionRecord]]?,
                                    suggester: any CategorySuggesting, calendar: Calendar, now: Date) -> Outcome {
         let dateText = cell(mapping.date)
         guard !dateText.isEmpty else { return .failure("No date") }
@@ -389,8 +406,10 @@ enum CSVTransactionImporter {
             if !name.isEmpty {
                 categoryId = categories.first { $0.kind == kind && $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
             }
-            if categoryId == nil, let s = suggester.suggest(merchant: merchantText.isEmpty ? title : merchantText, receiptText: nil,
-                                                            kind: kind, categories: categories, history: history) {
+            let suggestFrom = merchantText.isEmpty ? title : merchantText
+            let rowHistory = historyByMerchant.map { $0[MerchantName.normalize(suggestFrom)] ?? [] } ?? history
+            if categoryId == nil, let s = suggester.suggest(merchant: suggestFrom, receiptText: nil,
+                                                            kind: kind, categories: categories, history: rowHistory) {
                 categoryId = s.categoryId
                 suggested = true
             }
@@ -400,10 +419,14 @@ enum CSVTransactionImporter {
         let countedText = cell(mapping.countedMonth)
         if type.categoryKind != nil, !countedText.isEmpty {
             let parts = countedText.split { !$0.isNumber }.compactMap { Int($0) }
-            let k = parts.count == 2 ? CountedMonth.key(year: parts[0], month: parts[1]) : 0
-            guard parts.count == 2, CountedMonth.date(forKey: k, calendar: calendar) != nil else {
+            // Range-check before building the key: year * 100 would overflow on a huge number.
+            guard parts.count == 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]),
+                  CountedMonth.date(forKey: CountedMonth.key(year: parts[0], month: parts[1]), calendar: calendar) != nil else {
                 return .failure("Can't read the month \"\(countedText.prefix(30))\"")
             }
+            // Any valid month is kept, as before: the app's own CSV export can hold months further
+            // than the editor's one-month rule, and re-importing it must keep where they count.
+            let k = CountedMonth.key(year: parts[0], month: parts[1])
             countedMonth = k == CountedMonth.key(for: date, calendar: calendar) ? nil : k
         }
 
@@ -418,10 +441,19 @@ enum CSVTransactionImporter {
 
     /// Existing transactions that a CSV row can match. Each existing transaction matches at most
     /// one row, so two identical coffees on the same day in the file stay two transactions when
-    /// only one of them is already in the app.
+    /// only one of them is already in the app. A refund never matches a purchase.
+    ///
+    /// Bank and statement imports match on the same day. A transaction entered by hand or from a
+    /// receipt also matches a row up to `windowDays` later or earlier, because the bank often posts
+    /// it a day or two after the purchase. Matched rows are only flagged; the user can still import them.
     private struct DuplicatePool {
-        struct Key: Hashable { var day: Date; var type: TransactionType; var amount: Int64; var currency: String }
-        var entries: [Key: [(id: UUID, names: [String])]] = [:]
+        static let windowDays = 3
+        /// Day offsets to look at, nearest first; on a tie, the existing entry dated before the row.
+        static let offsets = [0] + (1...windowDays).flatMap { [-$0, $0] }
+
+        struct Key: Hashable { var day: Date; var type: TransactionType; var amount: Int64; var currency: String; var isRefund: Bool }
+        struct Entry { var id: UUID; var names: [String]; var allowsWindow: Bool }
+        var entries: [Key: [Entry]] = [:]
         let calendar: Calendar
 
         init(existing: [TransactionRecord], calendar: Calendar) {
@@ -429,27 +461,34 @@ enum CSVTransactionImporter {
             for r in existing.sorted(by: { $0.createdAt < $1.createdAt }) {
                 // Either the merchant or the title can match.
                 let names = [r.merchant, r.title].compactMap { $0 }.map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
-                entries[Self.key(r, calendar), default: []].append((r.id, names))
+                let entry = Entry(id: r.id, names: names, allowsWindow: r.source == .manual || r.source == .receiptOCR)
+                entries[Self.key(r, day: calendar.startOfDay(for: r.transactionDate)), default: []].append(entry)
             }
         }
 
-        static func key(_ r: TransactionRecord, _ calendar: Calendar) -> Key {
-            Key(day: calendar.startOfDay(for: r.transactionDate), type: r.transactionType, amount: r.amountMinorUnits, currency: r.currencyCode)
+        static func key(_ r: TransactionRecord, day: Date) -> Key {
+            Key(day: day, type: r.transactionType, amount: r.amountMinorUnits, currency: r.currencyCode, isRefund: r.isRefund)
         }
 
         mutating func take(matching r: TransactionRecord) -> UUID? {
-            let k = Self.key(r, calendar)
-            guard var list = entries[k], !list.isEmpty else { return nil }
+            let day = calendar.startOfDay(for: r.transactionDate)
             let names = [r.title, r.merchant].compactMap { $0 }.map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
-            let index = list.firstIndex { entry in
-                let existingNames = entry.names
-                if names.isEmpty || existingNames.isEmpty { return true }
-                return names.contains { n in existingNames.contains { e in e == n || e.contains(n) || n.contains(e) } }
+            for offset in Self.offsets {
+                guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { continue }
+                let k = Self.key(r, day: calendar.startOfDay(for: other))
+                guard var list = entries[k], !list.isEmpty else { continue }
+                let index = list.firstIndex { entry in
+                    guard offset == 0 || entry.allowsWindow else { return false }
+                    let existingNames = entry.names
+                    if names.isEmpty || existingNames.isEmpty { return true }
+                    return names.contains { n in existingNames.contains { e in e == n || e.contains(n) || n.contains(e) } }
+                }
+                guard let i = index else { continue }
+                let id = list.remove(at: i).id
+                entries[k] = list
+                return id
             }
-            guard let i = index else { return nil }
-            let id = list.remove(at: i).id
-            entries[k] = list
-            return id
+            return nil
         }
     }
 }
@@ -463,6 +502,8 @@ enum CSVTransactionExporter {
     /// One row per transaction, oldest first. "Amount" is always positive and "Type" gives the
     /// direction; "Signed Amount" is negative for money out, for spreadsheet sums.
     /// Amounts use "." as the decimal separator and no grouping, so they re-import exactly.
+    /// Text cells, the currency included, that a spreadsheet would run as a formula get an apostrophe;
+    /// the amount columns stay plain numbers.
     static func csv(records: [TransactionRecord], categoryNames: [UUID: String], paymentMethodNames: [UUID: String],
                     calendar: Calendar) -> String {
         let sorted = records.sorted { ($0.transactionDate, $0.createdAt, $0.id.uuidString) < ($1.transactionDate, $1.createdAt, $1.id.uuidString) }
@@ -482,7 +523,7 @@ enum CSVTransactionExporter {
                 CSVWriter.textCell(r.title), CSVWriter.textCell(r.merchant ?? ""),
                 CSVWriter.textCell(r.categoryId.flatMap { categoryNames[$0] } ?? ""),
                 CSVWriter.textCell(r.paymentMethodId.flatMap { paymentMethodNames[$0] } ?? ""),
-                amount, signed, r.currencyCode, CSVWriter.textCell(r.notes ?? ""), r.source.displayName,
+                amount, signed, CSVWriter.textCell(r.currencyCode), CSVWriter.textCell(r.notes ?? ""), r.source.displayName,
                 countedMonthText(r, calendar: calendar),
             ])
         }

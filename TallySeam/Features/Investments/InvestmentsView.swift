@@ -103,7 +103,7 @@ struct InvestmentsView: View {
 enum GainText {
     static func text(_ v: InvestmentValuation, currencyCode: String) -> String {
         let sign = v.gainMinorUnits > 0 ? "+" : (v.gainMinorUnits < 0 ? "−" : "")
-        let amount = CurrencyMath.format(abs(v.gainMinorUnits), currencyCode: currencyCode)
+        let amount = CurrencyMath.format(v.gainMinorUnits.magnitudeClamped, currencyCode: currencyCode)
         guard let f = v.gainFraction else { return sign + amount }
         let pct = (abs(f) as Decimal).formatted(.percent.precision(.fractionLength(1)))
         return "\(sign)\(amount) (\(sign)\(pct))"
@@ -473,9 +473,9 @@ struct NetWorthCard: View {
                 .foregroundStyle(n.netWorthMinorUnits < 0 ? Theme.expense : .primary)
                 .minimumScaleFactor(0.6).lineLimit(1)
             VStack(spacing: 6) {
-                row("Cash and bank", n.cashMinorUnits &+ n.bankMinorUnits, color: .primary)
+                row("Cash and bank", n.cashMinorUnits.addingClamped(n.bankMinorUnits), color: .primary)
                 row("Investments", n.investmentsMinorUnits, color: Theme.brand)
-                row("Credit card debt", -n.creditCardDebtMinorUnits, color: Theme.expense)
+                row("Credit card debt", Int64(0).subtractingClamped(n.creditCardDebtMinorUnits), color: Theme.expense)
             }
             .font(.subheadline)
             if let l = latest {

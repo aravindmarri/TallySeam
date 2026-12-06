@@ -231,7 +231,8 @@ struct LogEventView: View {
 
     var body: some View {
         List {
-            Section { Text(json).font(.footnote.monospaced()).textSelection(.enabled) }
+            // Copied only through the explicit button below.
+            Section { Text(json).font(.footnote.monospaced()) }
             Button { UIPasteboard.general.string = json } label: { Label("Copy Event", systemImage: "doc.on.doc") }
         }
         .brandScreen()

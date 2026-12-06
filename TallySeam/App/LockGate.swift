@@ -3,6 +3,7 @@ import SwiftData
 
 /// Shows the app only when unlocked, and covers it with a privacy screen whenever the app isn't active
 /// (app switcher, Control Center, incoming calls), so balances never appear in the app snapshot.
+/// `PrivacyShield` covers sheets and full-screen covers too; the cover below is kept as a fallback.
 struct LockGate<Content: View>: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.scenePhase) private var scenePhase
@@ -28,6 +29,7 @@ struct LockGate<Content: View>: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            PrivacyShield.shared.update(for: phase)
             if phase == .background {
                 app.lock.lockIfEnabled(lockEnabled)
                 promptOnActive = app.lock.isLocked

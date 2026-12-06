@@ -19,14 +19,16 @@ enum CurrencyMath {
     }
 
     /// Converts a decimal amount to minor units, rounding half away from zero.
-    /// Returns nil if the value does not fit in Int64.
+    /// Returns nil if the magnitude is above `maximumMinorUnits`, so every typed, imported or
+    /// parsed amount stays far from the Int64 limits.
     static func minorUnits(from value: Decimal, currencyCode: String) -> Int64? {
+        guard !value.isNaN else { return nil }
         var scaled = value * pow(Decimal(10), exponent(for: currencyCode))
         var rounded = Decimal()
         NSDecimalRound(&rounded, &scaled, 0, .plain)
         let n = NSDecimalNumber(decimal: rounded)
-        guard n.compare(NSDecimalNumber(value: Int64.max)) != .orderedDescending,
-              n.compare(NSDecimalNumber(value: Int64.min)) != .orderedAscending else { return nil }
+        guard n.compare(NSDecimalNumber(value: maximumMinorUnits)) != .orderedDescending,
+              n.compare(NSDecimalNumber(value: -maximumMinorUnits)) != .orderedAscending else { return nil }
         return n.int64Value
     }
 

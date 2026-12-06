@@ -117,7 +117,8 @@ final class StatementRepository {
             context.insert(session)
 
             let h = preview.header
-            let statement = ImportedStatement(sessionId: session.id, accountId: account.id, originalFilename: filename,
+            // Text is kept within the limits a backup restore accepts (1,000 for the file name).
+            let statement = ImportedStatement(sessionId: session.id, accountId: account.id, originalFilename: String(filename.prefix(1_000)),
                                               fingerprint: fingerprint, documentKind: preview.kind, currencyCode: h.currencyCode, importedAt: now)
             statement.institutionName = h.institution; statement.lastFourDigits = h.lastFour
             statement.periodStart = h.periodStart; statement.periodEnd = h.periodEnd
@@ -130,7 +131,11 @@ final class StatementRepository {
             statement.reconciliationStatus = .inProgress
             context.insert(statement)
 
-            let lines = preview.parse.lines.map { StatementTransaction(statementId: statement.id, line: $0, currencyCode: h.currencyCode) }
+            let lines = preview.parse.lines.map { (parsed: ParsedStatementLine) -> StatementTransaction in
+                var line = parsed
+                line.description = String(parsed.description.prefix(StatementLineParser.maximumSavedTextLength))
+                return StatementTransaction(statementId: statement.id, line: line, currencyCode: h.currencyCode)
+            }
             lines.forEach { context.insert($0) }
             try suggest(for: lines, account: account, statementId: statement.id, config: config, calendar: calendar)
             try context.save()

@@ -335,7 +335,7 @@ struct OptionalMoneyRow: View {
 
     private var display: String {
         guard let v = value else { return "" }
-        return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(abs(v), currencyCode: currencyCode)
+        return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(v.magnitudeClamped, currencyCode: currencyCode)
     }
 
     private func commit() {

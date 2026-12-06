@@ -102,6 +102,7 @@ enum DocumentReadError: Error, Equatable, LocalizedError {
     case tooLarge
     case tooManyPages(Int)
     case noText
+    case tooMuchText
 
     var errorDescription: String? {
         switch self {
@@ -112,6 +113,7 @@ enum DocumentReadError: Error, Equatable, LocalizedError {
         case .tooLarge: "The file is larger than \(DocumentLimits.maximumFileBytes / 1_048_576) MB."
         case .tooManyPages(let n): "The PDF has \(n) pages; the limit is \(DocumentLimits.maximumPages). Split it into smaller files."
         case .noText: "No text was found in the document."
+        case .tooMuchText: "The PDF contains far more text than a statement. Split it into smaller files."
         }
     }
 }
@@ -121,6 +123,11 @@ enum DocumentLimits {
     static let maximumPages = 300
     /// A page with fewer characters than this is treated as scanned and read with OCR.
     static let minimumEmbeddedCharacters = 20
+    /// Text extracted from one PDF (UTF-16 units). A long statement has well under a million; a
+    /// compressed PDF can expand to far more, which would then feed the line parser.
+    static let maximumTextCharacters = 5_000_000
+    /// Largest page image rendered for OCR, in pixels.
+    static let maximumRenderPixels: CGFloat = 40_000_000
 }
 
 /// Reads a document into text. Implementations exist for PDF and plain text; CSV and images keep
@@ -160,11 +167,15 @@ struct PDFStatementReader: DocumentReading {
         guard count <= DocumentLimits.maximumPages else { throw DocumentReadError.tooManyPages(count) }
 
         var pages: [DocumentPage] = []
+        var characters = 0
         for i in 0..<count {
             try Task.checkCancellation()
             progress?(i + 1, count)
             guard let page = document.page(at: i) else { continue }
-            let embedded = Self.lines(from: page.string ?? "")
+            let pageText = page.string ?? ""
+            characters += pageText.utf16.count
+            guard characters <= DocumentLimits.maximumTextCharacters else { throw DocumentReadError.tooMuchText }
+            let embedded = Self.lines(from: pageText)
             if embedded.joined().count >= DocumentLimits.minimumEmbeddedCharacters {
                 pages.append(DocumentPage(index: i, lines: embedded, source: .embeddedText))
                 continue
@@ -184,11 +195,20 @@ struct PDFStatementReader: DocumentReading {
             .filter { !$0.isEmpty }
     }
 
+    /// Pixel size for rendering `bounds` at `scale`, or nil when it isn't a finite size between 1 pixel
+    /// and the render limit. Checked in floating point first, because the page box comes from the
+    /// file and converting a huge or infinite value to Int would trap.
+    static func renderSize(for bounds: CGRect, scale: CGFloat) -> (width: Int, height: Int)? {
+        let w = (bounds.width * scale).rounded(.down), h = (bounds.height * scale).rounded(.down)
+        guard w.isFinite, h.isFinite, w >= 1, h >= 1, w * h <= DocumentLimits.maximumRenderPixels else { return nil }
+        return (Int(w), Int(h))
+    }
+
     private func render(_ page: PDFPage) -> CGImage? {
         let bounds = page.bounds(for: .mediaBox)
-        let width = Int(bounds.width * renderScale), height = Int(bounds.height * renderScale)
-        guard width > 0, height > 0, width * height <= 40_000_000,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        guard let size = Self.renderSize(for: bounds, scale: renderScale) else { return nil }
+        let width = size.width, height = size.height
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
         else { return nil }
         context.setFillColor(gray: 1, alpha: 1)

@@ -75,17 +75,20 @@ struct ReceiptParserService: Sendable {
         let discountCandidates = candidates.filter { $0.kind == .discount }
         let tips = candidates.filter { $0.kind == .tip }.map(\.minorUnits)
         result.subtotalMinorUnits = subtotalCandidate?.minorUnits
-        result.taxMinorUnits = taxes.isEmpty ? nil : taxes.reduce(0, +)
-        result.discountMinorUnits = discountCandidates.isEmpty ? nil : discountCandidates.map(\.minorUnits).reduce(0, +)
+        // Clamped sums: amounts are capped when read, but many lines could still add up past Int64.
+        result.taxMinorUnits = taxes.isEmpty ? nil : taxes.clampedSum()
+        result.discountMinorUnits = discountCandidates.isEmpty ? nil : discountCandidates.map(\.minorUnits).clampedSum()
 
         // Receipts print the subtotal either before or after discounts. Accept both when checking a
         // printed total; when inferring a total, discounts listed above the subtotal are already in it.
         var expected: [Int64] = []
         if let sub = subtotalCandidate {
-            let base = sub.minorUnits + (result.taxMinorUnits ?? 0) + tips.reduce(0, +)
+            let base = sub.minorUnits.addingClamped(result.taxMinorUnits ?? 0).addingClamped(tips.clampedSum())
             let discount = result.discountMinorUnits ?? 0
             let discountAlreadyApplied = discountCandidates.allSatisfy { $0.lineIndex < sub.lineIndex }
             expected = discountAlreadyApplied ? [base, base - discount] : [base - discount, base]
+            // An inferred total is held to the same cap as a printed one.
+            expected = expected.filter(CurrencyMath.isWithinLimit)
         }
         result.total = selectTotal(candidates, expected: expected)
         return result
