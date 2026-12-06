@@ -30,7 +30,10 @@ final class TransactionSplit {
         self.shareMinorUnits = shareMinorUnits; self.createdAt = createdAt
     }
 
-    var value: SplitShare { SplitShare(transactionId: transactionId, personId: personId, shareMinorUnits: shareMinorUnits) }
+    /// The share is clamped to 0...CurrencyMath.maximumMinorUnits so totals can't overflow.
+    var value: SplitShare {
+        SplitShare(transactionId: transactionId, personId: personId, shareMinorUnits: CurrencyMath.clampedAmount(shareMinorUnits))
+    }
 }
 
 enum SplitLedgerKind: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -75,8 +78,10 @@ final class SplitLedgerEntry {
 
     var kind: SplitLedgerKind { SplitLedgerKind(rawValue: kindRaw) ?? .theyPaidMe }
 
+    /// The amount is clamped to 0...CurrencyMath.maximumMinorUnits so balances can't overflow.
     var value: SplitLedgerValue {
-        SplitLedgerValue(id: id, personId: personId, kind: kind, amountMinorUnits: amountMinorUnits, currencyCode: currencyCode,
+        SplitLedgerValue(id: id, personId: personId, kind: kind, amountMinorUnits: CurrencyMath.clampedAmount(amountMinorUnits),
+                         currencyCode: currencyCode,
                          linkedTransactionId: linkedTransactionId)
     }
 }

@@ -10,11 +10,35 @@ final class ImportCenterModel {
     var documents: [ImportedDocument] = []
     var readingMessage: String?
     var errorMessage: String?
+    /// The running file import, so it can be cancelled.
+    private var importTask: Task<Void, Never>?
+    /// Identifies the latest import, so an older one that finishes late doesn't clear its task.
+    private var importGeneration = 0
+
+    /// Files read from one pick; more are left for another pick.
+    static let maximumFilesPerImport = 20
 
     var isReading: Bool { readingMessage != nil }
+    var isImporting: Bool { importTask != nil }
+
+    func startImport(_ urls: [URL], service: StatementImportService, currency: String) {
+        importTask?.cancel()
+        importGeneration += 1
+        let generation = importGeneration
+        importTask = Task {
+            await self.importFiles(urls, service: service, currency: currency)
+            if self.importGeneration == generation { self.importTask = nil }
+        }
+    }
+
+    /// Stops after the file being read; files already read stay in the list.
+    func cancelImport() { importTask?.cancel() }
 
     func importFiles(_ urls: [URL], service: StatementImportService, currency: String) async {
+        let skipped = max(0, urls.count - Self.maximumFilesPerImport)
+        let urls = Array(urls.prefix(Self.maximumFilesPerImport))
         for (i, url) in urls.enumerated() {
+            if Task.isCancelled { break }
             let name = url.lastPathComponent
             readingMessage = urls.count > 1 ? "Reading \(i + 1) of \(urls.count): \(name)" : "Reading \(name)…"
             guard let data = Self.readFile(url) else {
@@ -24,25 +48,34 @@ final class ImportCenterModel {
             }
             let doc = await service.read(filename: name, data: data, defaultCurrency: currency) { page, total in
                 Task { @MainActor [weak self] in
-                    self?.readingMessage = "Reading \(name): page \(page) of \(total)"
+                    // A late update must not bring back the message once reading has finished.
+                    guard let self, self.readingMessage != nil else { return }
+                    self.readingMessage = "Reading \(name): page \(page) of \(total)"
                 }
             }
             documents.insert(doc, at: 0)
         }
         readingMessage = nil
+        if skipped > 0 {
+            errorMessage = "Only the first \(Self.maximumFilesPerImport) files were read. Choose the other \(skipped) separately."
+        }
     }
 
     /// Tries a password on a protected PDF. The password is used for this read only.
     func unlock(_ id: UUID, password: String, service: StatementImportService, currency: String) async -> Bool {
         guard let index = documents.firstIndex(where: { $0.id == id }), case .needsPassword(let data) = documents[index].content else { return false }
-        readingMessage = "Opening \(documents[index].filename)…"
+        let filename = documents[index].filename
+        readingMessage = "Opening \(filename)…"
         defer { readingMessage = nil }
-        let doc = await service.read(filename: documents[index].filename, data: data, password: password, defaultCurrency: currency)
+        let doc = await service.read(filename: filename, data: data, password: password, defaultCurrency: currency)
         if case .failed(let message) = doc.content, message == DocumentReadError.wrongPassword.localizedDescription {
             errorMessage = message
             return false
         }
-        documents[index] = doc
+        // The list may have changed while the file was read (a file removed or another import
+        // added), so the document is found again by id rather than by its old position.
+        guard let current = documents.firstIndex(where: { $0.id == id }) else { return false }
+        documents[current] = doc
         return true
     }
 
@@ -82,13 +115,20 @@ struct ImportCenterSection: View {
             Button { showPicker = true } label: { Label("Choose Files", systemImage: "folder") }
                 .disabled(model.isReading)
             if let message = model.readingMessage {
-                HStack(spacing: 10) { ProgressView(); Text(message).font(.footnote).foregroundStyle(.secondary) }
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                    if model.isImporting {
+                        Spacer()
+                        Button("Cancel") { model.cancelImport() }.buttonStyle(.borderless)
+                    }
+                }
             }
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: DocumentFormat.importableTypes, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
-                Task { await model.importFiles(urls, service: StatementImportService(recognizer: app.textRecognizer), currency: currency) }
+                model.startImport(urls, service: StatementImportService(recognizer: app.textRecognizer), currency: currency)
             case .failure(let error):
                 model.errorMessage = error.localizedDescription
             }
@@ -144,6 +184,7 @@ struct ImportCenterSection: View {
             Button { passwordFor = d } label: {
                 fileLabel(d, detail: "Password protected · Tap to enter the password", symbol: "lock.doc", tint: .orange)
             }
+            .disabled(model.isReading)
         case .failed(let reason):
             fileLabel(d, detail: reason, symbol: "exclamationmark.triangle", tint: .orange)
         }

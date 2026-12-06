@@ -141,9 +141,11 @@ final class MoneyTransaction {
     }
     var source: TransactionSource { TransactionSource(rawValue: sourceRaw) ?? .manual }
 
+    /// The amount is clamped to 0...CurrencyMath.maximumMinorUnits, so a row stored before the cap
+    /// existed can never overflow a total. The stored value itself is not changed.
     var record: TransactionRecord {
         TransactionRecord(id: id, transactionDate: transactionDate, createdAt: createdAt, updatedAt: updatedAt,
-                          amountMinorUnits: amountMinorUnits, currencyCode: currencyCode, merchant: merchant,
+                          amountMinorUnits: CurrencyMath.clampedAmount(amountMinorUnits), currencyCode: currencyCode, merchant: merchant,
                           title: title, notes: notes, transactionType: transactionType, categoryId: categoryId,
                           paymentMethodId: paymentMethodId, receiptId: receiptId, recurringBillId: recurringBillId,
                           source: source, isVerified: isVerified, transferGroupId: transferGroupId, isRefund: isRefund,

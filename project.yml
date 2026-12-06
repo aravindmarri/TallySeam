@@ -18,6 +18,10 @@ targets:
       - path: TallySeam
         excludes:
           - "Tests/**"
+          - "Resources/PrivacyInfo.xcprivacy"
+      # The privacy manifest is listed once, as a resource of the app only.
+      - path: TallySeam/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam

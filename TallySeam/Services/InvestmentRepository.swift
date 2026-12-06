@@ -128,10 +128,13 @@ struct BackupInvestmentData: Codable, Equatable, Sendable {
     }
 
     func validate() throws {
+        let amounts = 0...CurrencyMath.maximumMinorUnits
         guard investments.allSatisfy({ !$0.ticker.isEmpty && $0.ticker.count <= 20 && $0.name.count <= 10_000 && $0.shareMicros > 0
-                                        && $0.purchasePriceMinorUnits >= 0 && $0.currentPriceMinorUnits >= 0 && !$0.currencyCode.isEmpty }),
+                                        && amounts.contains($0.purchasePriceMinorUnits) && amounts.contains($0.currentPriceMinorUnits)
+                                        && !$0.currencyCode.isEmpty }),
               snapshots.allSatisfy({ (190001...999912).contains($0.month) && (1...12).contains($0.month % 100) && !$0.currencyCode.isEmpty
-                                      && [$0.cashMinorUnits, $0.bankMinorUnits, $0.investmentsMinorUnits, $0.creditCardDebtMinorUnits].allSatisfy { $0 >= 0 } }),
+                                      && [$0.cashMinorUnits, $0.bankMinorUnits, $0.investmentsMinorUnits, $0.creditCardDebtMinorUnits]
+                                          .allSatisfy { amounts.contains($0) } }),
               Set(investments.map(\.id)).count == investments.count,
               Set(snapshots.map(\.id)).count == snapshots.count
         else { throw BackupError.invalidContents }

@@ -9,7 +9,7 @@ struct PeriodSummary: Equatable, Sendable {
     var excludedOtherCurrencyCount = 0
 
     /// Recognized income minus expenses. This is cash flow, NOT a bank balance or net worth.
-    var netCashFlowMinorUnits: Int64 { incomeMinorUnits - expenseMinorUnits }
+    var netCashFlowMinorUnits: Int64 { incomeMinorUnits.subtractingClamped(expenseMinorUnits) }
 
     /// Expenses ÷ income, or nil when there is no income.
     var expenseToIncomeRatio: Decimal? {
@@ -41,7 +41,7 @@ struct MonthlyFlow: Identifiable, Hashable, Sendable {
     var monthStart: Date
     var incomeMinorUnits: Int64
     var expenseMinorUnits: Int64
-    var netMinorUnits: Int64 { incomeMinorUnits - expenseMinorUnits }
+    var netMinorUnits: Int64 { incomeMinorUnits.subtractingClamped(expenseMinorUnits) }
     var id: Date { monthStart }
 }
 
@@ -52,11 +52,18 @@ struct PeriodComparison: Equatable, Sendable {
     /// Relative change in expenses vs. the previous period (0.1 = +10%); nil when the previous period had none.
     var expenseChange: Decimal? {
         guard previous.expenseMinorUnits > 0 else { return nil }
-        return Decimal(current.expenseMinorUnits - previous.expenseMinorUnits) / Decimal(previous.expenseMinorUnits)
+        return (Decimal(current.expenseMinorUnits) - Decimal(previous.expenseMinorUnits)) / Decimal(previous.expenseMinorUnits)
     }
     var incomeChange: Decimal? {
         guard previous.incomeMinorUnits > 0 else { return nil }
-        return Decimal(current.incomeMinorUnits - previous.incomeMinorUnits) / Decimal(previous.incomeMinorUnits)
+        return (Decimal(current.incomeMinorUnits) - Decimal(previous.incomeMinorUnits)) / Decimal(previous.incomeMinorUnits)
+    }
+}
+
+extension TransactionRecord {
+    /// The amount with refunds negated. Never traps, even for an out-of-range amount.
+    var clampedSignedMinorUnits: Int64 {
+        isRefund ? Int64(0).subtractingClamped(amountMinorUnits) : amountMinorUnits
     }
 }
 
@@ -77,10 +84,10 @@ struct FinanceCalculationService: Sendable {
         for r in records where range.contains(r.reportingDate(in: calendar)) {
             guard r.currencyCode == currencyCode else { s.excludedOtherCurrencyCount += 1; continue }
             s.transactionCount += 1
-            let signed = r.isRefund ? -r.amountMinorUnits : r.amountMinorUnits
+            let signed = r.clampedSignedMinorUnits
             switch r.transactionType {
-            case .income: s.incomeMinorUnits += signed
-            case .expense: s.expenseMinorUnits += signed
+            case .income: s.incomeMinorUnits = s.incomeMinorUnits.addingClamped(signed)
+            case .expense: s.expenseMinorUnits = s.expenseMinorUnits.addingClamped(signed)
             case .transfer, .adjustment: break
             }
         }
@@ -92,7 +99,7 @@ struct FinanceCalculationService: Sendable {
     /// Signed expense contribution, or nil if the record isn't an in-range expense in this currency.
     private func expenseContribution(_ r: TransactionRecord, range: DateRange, currencyCode: String) -> Int64? {
         guard r.transactionType == .expense, r.currencyCode == currencyCode, range.contains(r.reportingDate(in: calendar)) else { return nil }
-        return r.isRefund ? -r.amountMinorUnits : r.amountMinorUnits
+        return r.clampedSignedMinorUnits
     }
 
     private func groupedExpenses(_ records: [TransactionRecord], range: DateRange, currencyCode: String,
@@ -100,7 +107,8 @@ struct FinanceCalculationService: Sendable {
         var totals: [UUID?: Int64] = [:]
         for r in records {
             guard let v = expenseContribution(r, range: range, currencyCode: currencyCode) else { continue }
-            totals[key(r), default: 0] += v
+            let k = key(r)
+            totals[k, default: 0] = totals[k, default: 0].addingClamped(v)
         }
         return totals.filter { $0.value > 0 }
             .map { GroupTotal(key: $0.key, minorUnits: $0.value) }
@@ -127,7 +135,7 @@ struct FinanceCalculationService: Sendable {
             guard !raw.isEmpty else { continue }
             let key = raw.lowercased()
             var entry = totals[key] ?? MerchantTotal(name: raw, minorUnits: 0, count: 0)
-            entry.minorUnits += v
+            entry.minorUnits = entry.minorUnits.addingClamped(v)
             entry.count += 1
             totals[key] = entry
         }
@@ -141,7 +149,8 @@ struct FinanceCalculationService: Sendable {
         var byDay: [Date: Int64] = [:]
         for r in records {
             guard let v = expenseContribution(r, range: range, currencyCode: currencyCode) else { continue }
-            byDay[calendar.startOfDay(for: r.reportingDate(in: calendar)), default: 0] += v
+            let d = calendar.startOfDay(for: r.reportingDate(in: calendar))
+            byDay[d, default: 0] = byDay[d, default: 0].addingClamped(v)
         }
         var result: [DailyTotal] = []
         var day = calendar.startOfDay(for: range.start)

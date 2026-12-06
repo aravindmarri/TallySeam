@@ -78,7 +78,7 @@ struct SubscriptionsView: View {
         let subscriptionCategoryIds = Set(categories.filter { SubscriptionMath.isSubscriptionCategory(name: $0.name, symbol: $0.symbol, kind: $0.kind) }.map(\.id))
         let typeOf = Dictionary(links.map { ($0.targetId, $0.typeId) }, uniquingKeysWith: { a, _ in a })
         let groups = makeGroups(subscriptionCategoryIds: subscriptionCategoryIds, typeOf: typeOf)
-        let totalMonthly = groups.map(\.monthly).reduce(0, +)
+        let totalMonthly = groups.map(\.monthly).clampedSum()
 
         List {
             Section {
@@ -86,7 +86,7 @@ struct SubscriptionsView: View {
                     Text("Recurring subscriptions").font(.subheadline).opacity(0.85)
                     Text("\(CurrencyMath.format(totalMonthly, currencyCode: currency)) / month")
                         .font(.title.weight(.bold).monospacedDigit())
-                    Text("\(CurrencyMath.format(totalMonthly * 12, currencyCode: currency)) / year").font(.subheadline.monospacedDigit()).opacity(0.85)
+                    Text("\(CurrencyMath.format(SubscriptionMath.yearly(totalMonthly), currencyCode: currency)) / year").font(.subheadline.monospacedDigit()).opacity(0.85)
                 }
                 .hero()
                 .listRowInsets(EdgeInsets())
@@ -116,7 +116,7 @@ struct SubscriptionsView: View {
                         Label(g.name, systemImage: g.symbol)
                         Spacer()
                         if g.monthly > 0 {
-                            Text("\(CurrencyMath.format(g.monthly, currencyCode: currency))/mo · \(CurrencyMath.format(g.monthly * 12, currencyCode: currency))/yr")
+                            Text("\(CurrencyMath.format(g.monthly, currencyCode: currency))/mo · \(CurrencyMath.format(SubscriptionMath.yearly(g.monthly), currencyCode: currency))/yr")
                                 .monospacedDigit()
                         }
                     }
@@ -163,7 +163,7 @@ struct SubscriptionsView: View {
             let k = key(b.id)
             groups[k]?.bills.append(b)
             if let m = SubscriptionMath.monthlyAmount(expected: b.expectedAmountMinorUnits, rule: b.recurrenceRule, customDays: b.customIntervalDays) {
-                groups[k]?.monthly += m
+                groups[k]?.monthly = (groups[k]?.monthly ?? 0).addingClamped(m)
             } else {
                 groups[k]?.varies += 1
             }
@@ -173,7 +173,7 @@ struct SubscriptionsView: View {
             && t.categoryId.map(subscriptionCategoryIds.contains) == true
             && range.contains(t.record.reportingDate(in: app.finance.calendar)) {
             let k = key(t.id)
-            groups[k]?.spentThisMonth += t.isRefund ? -t.amountMinorUnits : t.amountMinorUnits
+            groups[k]?.spentThisMonth = (groups[k]?.spentThisMonth ?? 0).addingClamped(t.record.clampedSignedMinorUnits)
         }
         let order = Dictionary(uniqueKeysWithValues: types.map { ($0.id.uuidString, $0.displayOrder) })
         return groups.values

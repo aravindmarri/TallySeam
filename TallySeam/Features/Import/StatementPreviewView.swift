@@ -335,7 +335,7 @@ struct OptionalMoneyRow: View {
 
     private var display: String {
         guard let v = value else { return "" }
-        return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(abs(v), currencyCode: currencyCode)
+        return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(v.magnitudeClamped, currencyCode: currencyCode)
     }
 
     private func commit() {
@@ -355,7 +355,7 @@ struct ExtractedTextView: View {
                     ForEach(Array(page.lines.enumerated()), id: \.offset) { n, line in
                         HStack(alignment: .top) {
                             Text("\(n + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 28, alignment: .trailing)
-                            Text(line).font(.caption.monospaced()).textSelection(.enabled)
+                            Text(line).font(.caption.monospaced())
                         }
                     }
                 }

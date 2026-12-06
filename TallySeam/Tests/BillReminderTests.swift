@@ -125,10 +125,12 @@ private actor FakeNotificationScheduler: NotificationScheduling {
     var status: ReminderAuthorization
     var ids: Set<String>
     var added: [String: PlannedReminder] = [:]
+    var delivered: Set<String>
 
-    init(status: ReminderAuthorization, pending: Set<String> = []) {
+    init(status: ReminderAuthorization, pending: Set<String> = [], delivered: Set<String> = []) {
         self.status = status
         self.ids = pending
+        self.delivered = delivered
     }
 
     func authorization() -> ReminderAuthorization { status }
@@ -137,8 +139,11 @@ private actor FakeNotificationScheduler: NotificationScheduling {
     func removePending(_ identifiers: [String]) {
         for id in identifiers { ids.remove(id); added[id] = nil }
     }
+    func deliveredIdentifiers() -> [String] { Array(delivered) }
+    func removeDelivered(_ identifiers: [String]) { delivered.subtract(identifiers) }
     func add(_ reminder: PlannedReminder, calendar: Calendar) { added[reminder.id] = reminder }
     func pending() -> Set<String> { ids.union(added.keys) }
+    func shown() -> Set<String> { delivered }
     func reminders() -> [PlannedReminder] { Array(added.values) }
 }
 
@@ -236,5 +241,19 @@ final class BillReminderServiceTests: XCTestCase {
         let reminders = await fake.reminders()
         XCTAssertEqual(reminders.count, 6, "three dates for each of two bills")
         XCTAssertEqual(Set(reminders.map(\.title)), ["Rent", "Gym"])
+    }
+
+    func testTurningOffDetailsRemovesDeliveredDetailedReminders() async throws {
+        defaults.set(true, forKey: BillReminderSettings.enabledKey)
+        defaults.set(false, forKey: BillReminderSettings.showDetailsKey)
+        let rent = RecurringBill(title: "Rent", expectedAmountMinorUnits: 120_000, recurrenceRule: .monthly, nextDueDate: soon(10))
+        let p = try store(bills: [rent])
+        let detailed = BillReminderPlanner.idPrefix + rent.id.uuidString + ".202612090900"
+        let shared = BillReminderPlanner.idPrefix + "day.202612090900"
+        let fake = FakeNotificationScheduler(status: .allowed, delivered: [detailed, shared, "someone-else"])
+        let service = BillReminderService(context: p.context, scheduler: fake, defaults: defaults)
+        await service.refresh(now: now).value
+        let shown = await fake.shown()
+        XCTAssertEqual(shown, [shared, "someone-else"])
     }
 }

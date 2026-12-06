@@ -63,11 +63,15 @@ struct StatementImportService: Sendable {
             let token = logger.begin(.documentRead)
             do {
                 let text = try await reader.read(data, password: password, progress: progress)
+                try Task.checkCancellation()
                 logger.end(token)
                 return doc(.statement(Self.preview(text: text, format: format, defaultCurrency: defaultCurrency, calendar: calendar, now: now)))
             } catch DocumentReadError.passwordRequired {
                 logger.end(token)
                 return doc(.needsPassword(data))
+            } catch is CancellationError {
+                logger.end(token)
+                return doc(.failed("Import cancelled."))
             } catch {
                 logger.end(token, error: error)
                 return doc(.failed(error.localizedDescription))
@@ -109,28 +113,38 @@ struct StatementImportService: Sendable {
 
 /// Remembers the column setup the user confirmed for a CSV layout (identified by its header names),
 /// so the next statement from the same bank maps itself. Only column positions and options are
-/// stored, never file contents.
+/// stored, never file contents: the key is a SHA-256 of the header names, so even a data row
+/// mistaken for a header isn't kept in readable form.
 struct CSVMappingStore {
     var defaults: UserDefaults = .standard
     static let key = "csvColumnMappings.v1"
 
     static func signature(_ source: CSVImportSource) -> String? {
+        legacySignature(source).map { DocumentFingerprint.sha256(Data($0.utf8)) }
+    }
+
+    /// The key earlier versions used: the normalized header names themselves. Still read, so a
+    /// remembered mapping keeps working; saving replaces it with the hashed key.
+    static func legacySignature(_ source: CSVImportSource) -> String? {
         guard source.hasHeaderRow else { return nil }
         return source.columns.map { MerchantName.normalize($0) }.joined(separator: "|")
     }
 
     func mapping(for source: CSVImportSource) -> CSVColumnMapping? {
         guard let sig = Self.signature(source), let all = defaults.dictionary(forKey: Self.key) as? [String: Data],
-              let data = all[sig], let m = try? JSONDecoder().decode(CSVColumnMapping.self, from: data) else { return nil }
-        // Ignore a saved mapping that points past the file's columns.
+              let data = all[sig] ?? Self.legacySignature(source).flatMap({ all[$0] }),
+              let m = try? JSONDecoder().decode(CSVColumnMapping.self, from: data) else { return nil }
+        // Ignore a saved mapping that points outside the file's columns.
         let used = [m.date, m.description, m.amount, m.debit, m.credit, m.merchant, m.category, m.notes, m.type, m.refund,
                     m.countedMonth, m.balance, m.status].compactMap { $0 }
-        return used.allSatisfy { $0 < source.columns.count } ? m : nil
+        return used.allSatisfy { $0 >= 0 && $0 < source.columns.count } ? m : nil
     }
 
     func save(_ mapping: CSVColumnMapping, for source: CSVImportSource) {
-        guard let sig = Self.signature(source), let data = try? JSONEncoder().encode(mapping) else { return }
+        guard source.columns.count <= CSVParser.maximumColumns, let sig = Self.signature(source),
+              let data = try? JSONEncoder().encode(mapping) else { return }
         var all = defaults.dictionary(forKey: Self.key) as? [String: Data] ?? [:]
+        if let legacy = Self.legacySignature(source) { all[legacy] = nil }
         all[sig] = data
         // Keep the store small.
         if all.count > 50, let drop = all.keys.sorted().first(where: { $0 != sig }) { all[drop] = nil }

@@ -194,7 +194,6 @@ struct ReceiptReviewView: View {
                 DisclosureGroup("Recognized Text") {
                     Text(text)
                         .font(.footnote.monospaced())
-                        .textSelection(.enabled)
                 }
             }
         }

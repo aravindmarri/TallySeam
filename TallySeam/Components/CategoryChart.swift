@@ -19,11 +19,11 @@ struct CategoryChart: View {
     private var displayed: [ChartSlice] {
         guard slices.count > maxSlices else { return slices }
         let head = Array(slices.prefix(maxSlices - 1))
-        let rest = slices.dropFirst(maxSlices - 1).reduce(Int64(0)) { $0 + $1.minorUnits }
+        let rest = slices.dropFirst(maxSlices - 1).map(\.minorUnits).clampedSum()
         return head + [ChartSlice(id: "rest", label: "Everything else", colorIdentifier: "gray", minorUnits: rest)]
     }
 
-    private var total: Int64 { slices.reduce(0) { $0 + $1.minorUnits } }
+    private var total: Int64 { slices.map(\.minorUnits).clampedSum() }
 
     var body: some View {
         let items = displayed

@@ -159,7 +159,14 @@ struct ReceiptThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
         .task(id: relativePath) {
-            image = app.receipts.storage.loadData(relativePath: relativePath).flatMap(UIImage.init(data:))
+            // Read and decode off the main actor, at thumbnail size (3x the point size) instead of the full image.
+            let storage = app.receipts.storage
+            let path = relativePath
+            let maxPixel = Int(size * 3)
+            let decoded = await Task.detached(priority: .utility) {
+                storage.loadData(relativePath: path).flatMap { ImageNormalizer.thumbnail($0, maxPixel: maxPixel) }.map(DecodedImage.init)
+            }.value
+            image = decoded.map { UIImage(cgImage: $0.cgImage) }
         }
     }
 }

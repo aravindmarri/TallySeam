@@ -6,6 +6,8 @@ enum CSVError: Error, Equatable, LocalizedError {
     case tooManyRows
     case unreadableEncoding
     case unterminatedQuote(line: Int)
+    case tooManyColumns(line: Int)
+    case fieldTooLong(line: Int)
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +16,8 @@ enum CSVError: Error, Equatable, LocalizedError {
         case .tooManyRows: "The file has more than \(CSVParser.maximumRows) rows. Split it into smaller files."
         case .unreadableEncoding: "The file isn't readable text. Export it from your bank as CSV (UTF-8)."
         case .unterminatedQuote(let line): "Row \(line) has a quote that is never closed, so the file can't be read reliably."
+        case .tooManyColumns(let line): "Row \(line) has more than \(CSVParser.maximumColumns) columns. This doesn't look like a transaction export."
+        case .fieldTooLong(let line): "Row \(line) has a value longer than \(CSVParser.maximumFieldLength) characters. This doesn't look like a transaction export."
         }
     }
 }
@@ -30,6 +34,10 @@ struct CSVTable: Equatable, Sendable {
 enum CSVParser {
     static let maximumFileBytes = 10 * 1_048_576
     static let maximumRows = 50_000
+    /// Bank exports have a few dozen columns at most. The limits keep one crafted row from creating
+    /// millions of fields or one huge value.
+    static let maximumColumns = 200
+    static let maximumFieldLength = 100_000
     static let delimiters: [Character] = [",", ";", "\t"]
 
     static func decode(_ data: Data) throws -> String {
@@ -50,6 +58,7 @@ enum CSVParser {
         var lineNumbers: [Int] = []
         var row: [String] = []
         var field = ""
+        var fieldLength = 0
         var inQuotes = false
         var line = 1
         var rowStartLine = 1
@@ -57,9 +66,16 @@ enum CSVParser {
         var chars = text.makeIterator()
         var pending: Character? = nil
 
+        func appendToField(_ c: Character) throws {
+            guard fieldLength < maximumFieldLength else { throw CSVError.fieldTooLong(line: rowStartLine) }
+            field.append(c)
+            fieldLength += 1
+        }
+
         func endRow() throws {
             row.append(field)
             field = ""
+            fieldLength = 0
             if !(row.count == 1 && row[0].trimmingCharacters(in: .whitespaces).isEmpty) {
                 guard rows.count < maximumRows else { throw CSVError.tooManyRows }
                 rows.append(row)
@@ -73,11 +89,11 @@ enum CSVParser {
             if inQuotes {
                 if c == "\"" {
                     let next = chars.next()
-                    if next == "\"" { field.append("\"") } else { inQuotes = false; pending = next }
+                    if next == "\"" { try appendToField("\"") } else { inQuotes = false; pending = next }
                 } else {
                     // Swift treats "\r\n" as one Character.
                     if c == "\n" || c == "\r\n" || c == "\r" { line += 1 }
-                    field.append(c)
+                    try appendToField(c)
                 }
                 continue
             }
@@ -86,14 +102,17 @@ enum CSVParser {
                 inQuotes = true
                 quoteStartLine = line
             case delimiter:
+                // This field plus at least one more must fit, so a row has at most maximumColumns fields.
+                guard row.count + 1 < maximumColumns else { throw CSVError.tooManyColumns(line: rowStartLine) }
                 row.append(field)
                 field = ""
+                fieldLength = 0
             case "\n", "\r\n", "\r":
                 try endRow()
                 line += 1
                 rowStartLine = line
             default:
-                field.append(c)
+                try appendToField(c)
             }
         }
         if inQuotes { throw CSVError.unterminatedQuote(line: quoteStartLine) }

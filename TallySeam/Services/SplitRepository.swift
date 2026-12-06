@@ -47,7 +47,7 @@ final class SplitRepository {
     func setSplit(transaction: TransactionRecord, shares: [UUID: Int64]) throws {
         guard transaction.transactionType == .expense, !transaction.isRefund else { throw SplitError.notAnExpense }
         let positive = shares.filter { $0.value > 0 }
-        guard positive.values.allSatisfy({ $0 > 0 }), positive.values.reduce(0, +) <= transaction.amountMinorUnits else {
+        guard positive.values.allSatisfy({ $0 > 0 }), SplitMath.sharesFit(Array(positive.values), within: transaction.amountMinorUnits) else {
             throw SplitError.sharesTooLarge
         }
         try self.shares(for: transaction.id).forEach { context.delete($0) }
@@ -124,9 +124,16 @@ struct BackupSplitData: Codable, Equatable, Sendable {
 
     func validate() throws {
         let personIds = Set(people.map(\.id))
+        let amounts = 1...CurrencyMath.maximumMinorUnits
+        // Other people's shares of one expense can't add up to more than an expense can be.
+        var shareTotals: [UUID: Int64] = [:]
+        for s in shares {
+            shareTotals[s.transactionId, default: 0] = shareTotals[s.transactionId, default: 0].addingClamped(s.shareMinorUnits)
+        }
         guard people.allSatisfy({ !$0.name.isEmpty && $0.name.count <= 60 }),
-              shares.allSatisfy({ $0.shareMinorUnits > 0 && personIds.contains($0.personId) }),
-              entries.allSatisfy({ $0.amountMinorUnits > 0 && !$0.currencyCode.isEmpty && personIds.contains($0.personId)
+              shares.allSatisfy({ amounts.contains($0.shareMinorUnits) && personIds.contains($0.personId) }),
+              shareTotals.values.allSatisfy({ $0 <= CurrencyMath.maximumMinorUnits }),
+              entries.allSatisfy({ amounts.contains($0.amountMinorUnits) && !$0.currencyCode.isEmpty && personIds.contains($0.personId)
                                     && SplitLedgerKind(rawValue: $0.kind) != nil && ($0.note?.count ?? 0) <= 10_000 }),
               personIds.count == people.count,
               Set(shares.map(\.id)).count == shares.count,
@@ -134,20 +141,41 @@ struct BackupSplitData: Codable, Equatable, Sendable {
         else { throw BackupError.invalidContents }
     }
 
+    /// A person with the same name as one already here is merged into them, as `addPerson` does.
+    /// An expense's split is restored as a whole, and only when this iPhone has no split for it, so
+    /// shares replaced by a later edit don't come back next to the current ones.
     @MainActor
     func restore(into context: ModelContext) throws {
-        let havePeople = Set(try context.fetch(FetchDescriptor<SplitPerson>()).map(\.id))
-        for p in people where !havePeople.contains(p.id) {
-            context.insert(SplitPerson(id: p.id, name: p.name, isActive: p.isActive, createdAt: p.createdAt))
+        var known = try context.fetch(FetchDescriptor<SplitPerson>()).map { (id: $0.id, name: $0.name) }
+        var personMap: [UUID: UUID] = [:]
+        for p in people {
+            if let same = known.first(where: { $0.id == p.id })
+                ?? known.first(where: { $0.name.caseInsensitiveCompare(p.name) == .orderedSame }) {
+                personMap[p.id] = same.id
+            } else {
+                context.insert(SplitPerson(id: p.id, name: p.name, isActive: p.isActive, createdAt: p.createdAt))
+                known.append((id: p.id, name: p.name))
+                personMap[p.id] = p.id
+            }
         }
-        let haveShares = Set(try context.fetch(FetchDescriptor<TransactionSplit>()).map(\.id))
-        for s in shares where !haveShares.contains(s.id) {
-            context.insert(TransactionSplit(id: s.id, transactionId: s.transactionId, personId: s.personId,
+        let deviceShares = try context.fetch(FetchDescriptor<TransactionSplit>())
+        let haveShares = Set(deviceShares.map(\.id))
+        let splitOnDevice = Set(deviceShares.map(\.transactionId))
+        for s in shares where !haveShares.contains(s.id) && !splitOnDevice.contains(s.transactionId) {
+            context.insert(TransactionSplit(id: s.id, transactionId: s.transactionId, personId: personMap[s.personId] ?? s.personId,
                                             shareMinorUnits: s.shareMinorUnits, createdAt: s.createdAt))
         }
-        let haveEntries = Set(try context.fetch(FetchDescriptor<SplitLedgerEntry>()).map(\.id))
+        let deviceEntries = try context.fetch(FetchDescriptor<SplitLedgerEntry>())
+        let haveEntries = Set(deviceEntries.map(\.id))
+        // One payment per linked transaction, as `record` requires.
+        var usedLinks = Set(deviceEntries.compactMap(\.linkedTransactionId))
         for e in entries where !haveEntries.contains(e.id) {
-            context.insert(SplitLedgerEntry(id: e.id, personId: e.personId, kind: SplitLedgerKind(rawValue: e.kind) ?? .theyPaidMe,
+            if let link = e.linkedTransactionId {
+                guard !usedLinks.contains(link) else { continue }
+                usedLinks.insert(link)
+            }
+            context.insert(SplitLedgerEntry(id: e.id, personId: personMap[e.personId] ?? e.personId,
+                                            kind: SplitLedgerKind(rawValue: e.kind) ?? .theyPaidMe,
                                             amountMinorUnits: e.amountMinorUnits, currencyCode: e.currencyCode, date: e.date,
                                             note: e.note, linkedTransactionId: e.linkedTransactionId, createdAt: e.createdAt))
         }

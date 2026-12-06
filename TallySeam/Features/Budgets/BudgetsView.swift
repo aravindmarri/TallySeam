@@ -109,7 +109,7 @@ struct BudgetProgressRow: View {
     private var remainingText: String {
         let r = progress.remainingMinorUnits
         return r >= 0 ? "\(CurrencyMath.format(r, currencyCode: code)) left"
-                      : "\(CurrencyMath.format(-r, currencyCode: code)) over"
+                      : "\(CurrencyMath.format(r.magnitudeClamped, currencyCode: code)) over"
     }
 
     var body: some View {
@@ -126,7 +126,7 @@ struct BudgetProgressRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) budget")
-        .accessibilityValue("\(Int((progress.fraction * 100).rounded())) percent used, \(remainingText)")
+        .accessibilityValue("\(progress.percentUsed) percent used, \(remainingText)")
     }
 }
 

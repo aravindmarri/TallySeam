@@ -45,6 +45,9 @@ struct CSVImportView: View {
     @State private var confirmImport = false
     @State private var errorMessage: String?
     @State private var prepared = false
+    /// The plan is made off the main actor; a newer change cancels the one in progress.
+    @State private var planTask: Task<Void, Never>?
+    @State private var isPlanning = false
 
     private static let previewLimit = 300
 
@@ -75,7 +78,7 @@ struct CSVImportView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || importCount == 0)
+                    Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || importCount == 0 || isPlanning)
                 }
             }
             .confirmationDialog("Add \(importCount) transactions?", isPresented: $confirmImport, titleVisibility: .visible) {
@@ -184,6 +187,9 @@ struct CSVImportView: View {
 
     private var summarySection: some View {
         Section {
+            if isPlanning {
+                HStack(spacing: 10) { ProgressView(); Text("Checking rows…").foregroundStyle(.secondary) }
+            }
             LabeledContent("New", value: "\(plan.newCount)")
             LabeledContent("Already in the app", value: "\(plan.duplicateCount)")
             LabeledContent("Can't be read", value: "\(plan.invalidCount)")
@@ -197,7 +203,7 @@ struct CSVImportView: View {
         } header: {
             Text("Summary")
         } footer: {
-            Text("A row counts as already in the app when a transaction on the same day has the same type, amount and a matching description. Rows that can't be read are skipped.")
+            Text("A row counts as already in the app when a transaction with the same type, amount and a matching description is on the same day, or within 3 days for one you entered by hand or from a receipt. Rows that can't be read are skipped.")
         }
     }
 
@@ -261,10 +267,21 @@ struct CSVImportView: View {
             return
         }
         let existing = (try? app.transactions.allRecords()) ?? []
-        plan = CSVTransactionImporter.plan(
-            source: source, mapping: mapping, options: options,
-            categories: categories.map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) },
-            existing: existing, suggester: app.categorySuggester, calendar: .current)
+        let planSource = source, planMapping = mapping, planOptions = options
+        let categoryOptions = categories.map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) }
+        let suggester = app.categorySuggester
+        planTask?.cancel()
+        isPlanning = true
+        planTask = Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                CSVTransactionImporter.plan(source: planSource, mapping: planMapping, options: planOptions, categories: categoryOptions,
+                                            existing: existing, suggester: suggester, calendar: .current)
+            }.value
+            // A newer change started another plan; that one will be shown instead.
+            guard !Task.isCancelled else { return }
+            plan = result
+            isPlanning = false
+        }
     }
 
     private func save() {

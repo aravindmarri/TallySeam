@@ -11,7 +11,7 @@ private extension Int64 {
 enum BalanceText {
     static func text(_ name: String, _ balance: Int64, _ code: String) -> String {
         if balance > 0 { return "\(name) owes you \(balance.money(code))" }
-        if balance < 0 { return "You owe \(name) \((-balance).money(code))" }
+        if balance < 0 { return "You owe \(name) \(balance.magnitudeClamped.money(code))" }
         return "\(name) · settled"
     }
     static func color(_ balance: Int64) -> Color { balance > 0 ? Theme.income : (balance < 0 ? Theme.expense : .secondary) }
@@ -35,8 +35,8 @@ struct OwedToMeCard: View {
             return (p, b)
         }
         if !open.isEmpty {
-            let owedToMe = open.map(\.1).filter { $0 > 0 }.reduce(0, +)
-            let iOwe = -open.map(\.1).filter { $0 < 0 }.reduce(0, +)
+            let owedToMe = open.map(\.1).filter { $0 > 0 }.clampedSum()
+            let iOwe = open.map(\.1).filter { $0 < 0 }.clampedSum().magnitudeClamped
             NavigationLink { SplitsView() } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -119,7 +119,7 @@ struct SplitsView: View {
     }
 
     private func balanceLabel(_ b: Int64) -> String {
-        b > 0 ? "owes you \(b.money(currency))" : (b < 0 ? "you owe \((-b).money(currency))" : "settled")
+        b > 0 ? "owes you \(b.money(currency))" : (b < 0 ? "you owe \(b.magnitudeClamped.money(currency))" : "settled")
     }
 
     private func addPerson() {
@@ -375,7 +375,7 @@ struct SplitEditorView: View {
             guard let v = CurrencyMath.parse(customText[p.id] ?? "", currencyCode: code) else { return nil }
             out[p.id] = v
         }
-        return out.values.reduce(0, +) <= transaction.amountMinorUnits ? out : nil
+        return SplitMath.sharesFit(Array(out.values), within: transaction.amountMinorUnits) ? out : nil
     }
 
     var body: some View {

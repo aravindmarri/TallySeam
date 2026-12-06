@@ -267,7 +267,7 @@ struct StatementReconciliationService: Sendable {
         }
 
         // Amount: exact is best; small differences (tips, adjustments) need review.
-        let diff = line.amountMinorUnits - t.amountMinorUnits
+        let diff = line.amountMinorUnits.subtractingClamped(t.amountMinorUnits)
         let ratio = Double(abs(diff)) / Double(max(line.amountMinorUnits, t.amountMinorUnits, 1))
         guard ratio <= config.maximumAmountDifference else { return nil }
         let amountScore: Double
