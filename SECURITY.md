@@ -120,7 +120,7 @@ connect to any of them.
   repository's supply-chain practices. Results appear under the Security tab.
 - **Protected branches and tags:** changes reach `main` only through pull requests with passing checks, and release tags
   cannot be moved or deleted. The rules are kept in [`.github/rulesets/`](.github/rulesets) and described in
-  [GOVERNANCE.md](GOVERNANCE.md#repository-protection). **Status:** the rulesets and the related repository settings are switched on after the pull request that adds the workflows is merged, because the required checks must exist first. Until then the maintainer follows these rules by hand.
+  [GOVERNANCE.md](GOVERNANCE.md#repository-protection).
 - **CI isolation:** workflows use actions pinned to full commit SHAs and read-only permissions by default. Pull requests,
   including those from forks, run with the `pull_request` trigger and no secrets. `tools/check_workflows.py` checks these
   rules, and the maintainer reviews every change to workflows and tools, because a pull request runs its own copy of them.

@@ -91,8 +91,6 @@ enabled): the repository uses its own CodeQL workflow, and turning on Default se
 - Open a test pull request that changes only a comment. All required checks should run, and the merge button should offer
   only **Squash and merge**.
 - Look at **Security > Code scanning** after the first runs on `main`: CodeQL and Scorecard results should appear.
-- Then remove the "Status" notes from [GOVERNANCE.md](../GOVERNANCE.md#repository-protection) and
-  [SECURITY.md](../SECURITY.md#repository-and-build-security) in a pull request, because the rules are now on.
 
 ### 6. Later: signing credentials for TestFlight and the App Store
 
