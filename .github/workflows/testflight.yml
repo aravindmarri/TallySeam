@@ -1,0 +1,332 @@
+name: TestFlight upload (manual approval)
+
+# Builds a signed release of TallySeam and uploads it to App Store Connect, where it becomes
+# available for TestFlight. Setup and the release steps are in docs/RELEASE_SIGNING.md.
+#
+# - It runs only for a v* release tag, or by hand on such a tag. Never for pull requests.
+# - The verify job uses no secrets. It checks the tagged commit is on main and runs every test.
+# - The sign-and-upload job uses the protected 'app-store' environment: it waits for the
+#   maintainer's approval before any signing secret can be read.
+# - Secrets reach scripts only through the env: of the step that needs them.
+# - The signed IPA, the archive and the signing files are never uploaded as artifacts.
+# - Uploading only makes the build available in App Store Connect. Submitting it for review and
+#   releasing it stay manual steps there (with Manual release).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  # Never cancel a signing or upload run half way.
+  cancel-in-progress: false
+
+env:
+  SCHEME: TallySeam
+  PROJECT: TallySeam.xcodeproj
+  # Must match PRODUCT_BUNDLE_IDENTIFIER in project.yml and the App ID of the provisioning profile.
+  EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
+  # The Xcode every job builds with (tools/ci_select_xcode.sh); the same as ios-build.yml.
+  XCODE_VERSION: "26.6"
+  # Release build numbers are 10000 + this workflow's run number, so they always increase and
+  # never collide with the build numbers of iOS Build runs.
+  BUILD_NUMBER_OFFSET: "10000"
+
+jobs:
+  verify:
+    name: Verify the tagged commit (no secrets)
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the run is for a v* tag on main that matches the app version
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          case "$REF" in
+            refs/tags/v*) ;;
+            *) echo "::error::Run this workflow on a v* release tag, not '$REF'. See docs/RELEASE_SIGNING.md."; exit 1 ;;
+          esac
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          COMMIT=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$COMMIT" origin/main \
+            || { echo "::error::The tagged commit $COMMIT is not on main. Tag a commit that is already merged."; exit 1; }
+          TAG_VERSION="${REF#refs/tags/v}"
+          COUNT=$(grep -cE '^[[:space:]]*MARKETING_VERSION:' project.yml || true)
+          [ "$COUNT" = 1 ] || { echo "::error::Expected one MARKETING_VERSION in project.yml, found $COUNT"; exit 1; }
+          APP_VERSION=$(grep -E '^[[:space:]]*MARKETING_VERSION:' project.yml | sed -E 's/^[^:]*:[[:space:]]*"?([^"[:space:]]*)"?.*$/\1/')
+          [ "$TAG_VERSION" = "$APP_VERSION" ] \
+            || { echo "::error::Tag v$TAG_VERSION does not match MARKETING_VERSION $APP_VERSION in project.yml"; exit 1; }
+          echo "::notice title=Release::version $APP_VERSION, commit $COMMIT"
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Static source checks
+        run: python3 tools/check_sources.py
+
+      - name: Workflow policy and tool tests
+        run: |
+          python3 tools/check_workflows.py
+          python3 -m unittest discover -s tools/tests -v
+
+      - name: App Store readiness checks
+        run: python3 tools/check_app_store.py
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones).
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          UDID=$(xcrun simctl list devices available --json | SDK="$SDK" python3 -c '
+          import json, os, sys
+          data = json.load(sys.stdin)["devices"]
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")]
+          ios = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
+          for runtime in ios:
+              for d in data[runtime]:
+                  if d["name"].startswith("iPhone"):
+                      print(d["udid"]); sys.exit(0)
+          sys.exit("no iPhone simulator found")')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          mkdir -p build/logs
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/logs/build.log
+
+      - name: Run tests
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/logs/test.log
+
+      - name: Annotate errors
+        if: failure()
+        run: python3 tools/ci_annotate.py build/logs/build.log build/logs/test.log
+
+  sign-and-upload:
+    name: Sign and upload to App Store Connect
+    needs: verify
+    runs-on: macos-26
+    timeout-minutes: 45
+    # Waits for the maintainer's approval. The environment allows only v* tags.
+    environment: app-store
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that every signing secret and variable is set
+        env:
+          APPLE_DIST_P12_BASE64: ${{ secrets.APPLE_DIST_P12_BASE64 }}
+          APPLE_DIST_P12_PASSWORD: ${{ secrets.APPLE_DIST_P12_PASSWORD }}
+          APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ASC_APP_APPLE_ID: ${{ vars.ASC_APP_APPLE_ID }}
+        run: |
+          set +x
+          MISSING=""
+          for NAME in APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPSTORE_PROFILE_BASE64 \
+                      ASC_API_KEY_P8_BASE64 ASC_API_KEY_ID ASC_API_ISSUER_ID APPLE_TEAM_ID ASC_APP_APPLE_ID; do
+            [ -n "${!NAME:-}" ] || MISSING="$MISSING $NAME"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error title=Signing not set up::Missing in the app-store environment:$MISSING. Follow docs/RELEASE_SIGNING.md."
+            exit 1
+          fi
+          echo "$APPLE_TEAM_ID" | grep -qE '^[A-Z0-9]{10}$' \
+            || { echo "::error::The APPLE_TEAM_ID variable must be the 10-character Team ID. See docs/RELEASE_SIGNING.md."; exit 1; }
+          echo "$ASC_APP_APPLE_ID" | grep -qE '^[0-9]+$' \
+            || { echo "::error::The ASC_APP_APPLE_ID variable must be the app's numeric Apple ID. See docs/RELEASE_SIGNING.md."; exit 1; }
+          echo "All signing secrets and variables are set."
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Install the signing certificate and provisioning profile
+        env:
+          APPLE_DIST_P12_BASE64: ${{ secrets.APPLE_DIST_P12_BASE64 }}
+          APPLE_DIST_P12_PASSWORD: ${{ secrets.APPLE_DIST_P12_PASSWORD }}
+          APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash tools/ci_signing_setup.sh
+
+      - name: Archive with manual signing
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # Unique per attempt: re-running a job keeps the run number but not the attempt, and
+          # App Store Connect rejects a build number it has already received for this version.
+          BUILD_NUMBER="$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER)).${GITHUB_RUN_ATTEMPT}"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          mkdir -p build/logs
+          # SIGNING_KEYCHAIN and PROFILE_NAME come from tools/ci_signing_setup.sh.
+          xcodebuild archive \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/release/TallySeam.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $SIGNING_KEYCHAIN" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            2>&1 | tee build/logs/archive.log
+
+      - name: Annotate errors
+        if: failure()
+        run: python3 tools/ci_annotate.py build/logs/archive.log
+
+      - name: Verify the signed app
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/release/TallySeam.xcarchive/Products/Applications/TallySeam.app"
+          bash tools/ci_verify_app.sh "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+          INFO=$(codesign -d --verbose=2 "$APP" 2>&1)
+          echo "$INFO" | grep -q "^Authority=Apple Distribution:" \
+            || { echo "::error::The app is not signed with an Apple Distribution certificate"; exit 1; }
+          echo "$INFO" | grep -qx "TeamIdentifier=$APPLE_TEAM_ID" \
+            || { echo "::error::The app is not signed for team $APPLE_TEAM_ID"; exit 1; }
+          test -f "$APP/embedded.mobileprovision" || { echo "::error::embedded.mobileprovision is missing"; exit 1; }
+          ENTITLEMENTS="$RUNNER_TEMP/release/entitlements.plist"
+          codesign -d --entitlements - --xml "$APP" > "$ENTITLEMENTS" \
+            || { echo "::error::Could not read the app's entitlements"; exit 1; }
+          plutil -lint "$ENTITLEMENTS" \
+            || { echo "::error::Could not read the app's entitlements"; exit 1; }
+          # The plist is valid here, so a failed extract means only that the key is absent.
+          DEBUGGABLE=$(plutil -extract get-task-allow raw "$ENTITLEMENTS" 2>/dev/null || echo absent)
+          [ "$DEBUGGABLE" != "true" ] || { echo "::error::The app has get-task-allow (a debug signature)"; exit 1; }
+          echo "::notice title=Signature verified::Apple Distribution, team $APPLE_TEAM_ID, get-task-allow $DEBUGGABLE"
+
+      - name: Export and upload to App Store Connect
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/signing/AuthKey.p8"
+          OPTIONS="$RUNNER_TEMP/signing/ExportOptions.plist"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | tr -d ' \r\n\t' | base64 --decode > "$KEY_PATH"
+          grep -q "BEGIN PRIVATE KEY" "$KEY_PATH" \
+            || { echo "::error::ASC_API_KEY_P8_BASE64 is not a base64 .p8 key. See docs/RELEASE_SIGNING.md."; exit 1; }
+          # Export options are written here at run time; nothing about signing is kept in the repository.
+          OPTIONS="$OPTIONS" python3 - <<'PY'
+          import os, plistlib
+          options = {
+              "method": "app-store-connect",
+              "destination": "upload",
+              "signingStyle": "manual",
+              "teamID": os.environ["APPLE_TEAM_ID"],
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {os.environ["EXPECTED_BUNDLE_ID"]: os.environ["PROFILE_NAME"]},
+              "uploadSymbols": True,
+              "manageAppVersionAndBuildNumber": False,
+              "testFlightInternalTestingOnly": False,
+          }
+          with open(os.environ["OPTIONS"], "wb") as f:
+              plistlib.dump(options, f)
+          PY
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/release/TallySeam.xcarchive" \
+            -exportOptionsPlist "$OPTIONS" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
+          rm -f "$KEY_PATH"
+
+      - name: Summarize the release
+        env:
+          ASC_APP_APPLE_ID: ${{ vars.ASC_APP_APPLE_ID }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/release/TallySeam.xcarchive/Products/Applications/TallySeam.app"
+          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
+          {
+            echo "## Uploaded to App Store Connect"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Tag | \`$REF_NAME\` |"
+            echo "| Version (build) | $VERSION ($BUILD_NUMBER) |"
+            echo "| Commit | \`$(git rev-parse HEAD)\` |"
+            echo "| App Apple ID | $ASC_APP_APPLE_ID |"
+            echo
+            echo "The build is now processing in App Store Connect and will appear under TestFlight."
+            echo "Nothing is submitted for review. Test the build, then submit it by hand in App Store"
+            echo "Connect and keep Manual release, as described in docs/RELEASE_SIGNING.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Uploaded::TallySeam $VERSION ($BUILD_NUMBER) is processing in App Store Connect. Submission stays manual."
+
+      # Debugging symbols are not secret. The signed IPA, the archive and the export folder are
+      # never uploaded as artifacts.
+      - name: Collect debugging symbols (dSYM)
+        run: |
+          set -euo pipefail
+          mkdir -p build/dsym
+          cp -R "$RUNNER_TEMP/release/TallySeam.xcarchive/dSYMs/." build/dsym/
+
+      - name: Upload dSYM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TallySeam-dSYM-release-${{ env.BUILD_NUMBER }}-${{ github.sha }}
+          path: build/dsym
+          retention-days: 90
+
+      - name: Clean up signing files
+        if: always()
+        run: bash tools/ci_signing_cleanup.sh

@@ -104,6 +104,7 @@
 /TallySeam/Tests/PrivacyDataTests.swift                 @aravindmarri
 /TallySeam/Tests/PersistenceTests.swift                 @aravindmarri
 /TallySeam/Tests/DiagnosticsTests.swift                 @aravindmarri
+/TallySeamUITests/                                      @aravindmarri
 
 # ---------------------------------------------------------------------------
 # Build, CI and repository automation
@@ -116,6 +117,23 @@
 /tools/                                                 @aravindmarri
 /.gitattributes                                         @aravindmarri
 /.gitignore                                             @aravindmarri
+
+# ---------------------------------------------------------------------------
+# Release signing and App Store upload (secrets live only in the 'app-store'
+# environment; nothing secret is ever committed)
+# ---------------------------------------------------------------------------
+/.github/workflows/testflight.yml                       @aravindmarri
+/tools/ci_signing_setup.sh                              @aravindmarri
+/tools/ci_signing_cleanup.sh                            @aravindmarri
+/tools/ci_verify_app.sh                                 @aravindmarri
+/docs/RELEASE_SIGNING.md                                @aravindmarri
+
+# ---------------------------------------------------------------------------
+# App Store listing and the public website (privacy policy and support pages)
+# ---------------------------------------------------------------------------
+/appstore/                                              @aravindmarri
+/site/                                                  @aravindmarri
+/.github/workflows/pages.yml                            @aravindmarri
 
 # ---------------------------------------------------------------------------
 # Reserved branding (not licensed under Apache-2.0)
@@ -134,12 +152,13 @@
 /docs/MAINTAINER_GUIDE.md                               @aravindmarri
 
 # ---------------------------------------------------------------------------
-# Placeholders for files that do not exist yet.
-# GitHub ignores a pattern until a matching file is added.
+# Privacy manifest and signing files, wherever they are added.
+# GitHub ignores a pattern until a matching file exists.
 # ---------------------------------------------------------------------------
-# Privacy manifest (App Store requirement), wherever it is added.
+# Privacy manifest (App Store requirement).
 **/PrivacyInfo.xcprivacy                                @aravindmarri
-# Release and signing: entitlements, export options and scripts.
+# Entitlements and export options. testflight.yml writes its export options at run time, so none
+# is committed today; any that is added later needs the same care.
 **/*.entitlements                                       @aravindmarri
 **/ExportOptions*.plist                                 @aravindmarri
 /scripts/                                               @aravindmarri

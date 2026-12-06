@@ -76,10 +76,12 @@ NETWORK_APIS = re.compile(
     r"|\bimport\s+(Network|CloudKit|WebKit)\b|https?://")
 
 
-# The only web addresses allowed: the developer's own pages on the About screen. A SwiftUI Link hands
-# the address to Safari; the app itself makes no network request.
+# The only web addresses allowed: the developer's own pages on the About screen, and the hosted
+# privacy policy and support pages in Settings (exactly these two pages, no other path). A SwiftUI
+# Link hands the address to Safari; the app itself makes no network request.
 ALLOWED_LINKS = re.compile(
-    r'^\s*Link\(destination: URL\(string: "https://(aravindmarri\.com|blogs\.aravindmarri\.com|github\.com/aravindmarri)"\)!\) \{$')
+    r'^\s*Link\(destination: URL\(string: "https://(aravindmarri\.com|blogs\.aravindmarri\.com|github\.com/aravindmarri'
+    r'|aravindmarri\.github\.io/TallySeam/privacy\.html|aravindmarri\.github\.io/TallySeam/support\.html)"\)!\) \{$')
 
 
 def check_offline(path: pathlib.Path, errors: list) -> None:

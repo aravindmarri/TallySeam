@@ -1,0 +1,44 @@
+TallySeam is a private, offline money tracker for iPhone. Record your income and expenses, scan receipts, import bank and card statements, and see where your money goes. Everything stays on your iPhone.
+
+PRIVATE BY DESIGN
+- Works fully offline, including in Airplane Mode. The app makes no network requests.
+- No account, no ads, no analytics and no tracking.
+- Your records are stored on your iPhone and protected by iOS Data Protection. There is no cloud sync.
+- Optional app lock with Face ID, Touch ID or your device passcode.
+
+TRACK INCOME AND EXPENSES
+- Add transactions with a category, payment method, merchant and notes.
+- Mark refunds and transfers so they are counted correctly.
+- Filter and search your history.
+
+SCAN RECEIPTS
+- Take a photo of a receipt, or pick a photo or screenshot.
+- The text is read on your iPhone. You check every field before it is saved.
+
+IMPORT STATEMENTS
+- Import bank and credit card statements as PDF, CSV or text files.
+- Preview every line before anything is saved. Transactions already in the app are skipped.
+- Match statement lines to your transactions and check that the statement balances.
+
+BUDGETS, BILLS AND REPORTS
+- Set monthly budgets by category and see your progress.
+- Track recurring bills and subscriptions. Turn on local bill reminders if you want them; they are off by default.
+- See charts and monthly summaries of your spending and income.
+- Keep simple records of investments and shared expenses.
+
+YOUR DATA, YOUR CONTROL
+- Export an encrypted backup protected by your password (AES-256-GCM). You choose where the file is saved.
+- Restoring a backup only adds items that are not already on your iPhone.
+- Export your transactions as a CSV file for a spreadsheet. CSV files are not encrypted.
+- Delete All Data erases everything in the app when you want a fresh start.
+
+OPTIONAL SUGGESTIONS
+On a supported iPhone with iOS 26 and Apple Intelligence turned on, you can choose to get suggestions for merchant names and categories when you review a statement line. This runs on your iPhone only and is off by default. A suggestion is applied only when you tap it. On other iPhones, built-in rules give suggestions instead.
+
+WHAT TALLYSEAM IS NOT
+TallySeam is a personal record-keeping app. It does not connect to banks, move money, trade, lend or give financial advice. It is not a bank, broker or financial institution.
+
+OPEN SOURCE
+The source code is available under the Apache License 2.0. The TallySeam name and icon are reserved.
+
+Requires iOS 17 or later.

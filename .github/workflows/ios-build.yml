@@ -53,6 +53,9 @@ jobs:
           python3 tools/check_workflows.py
           python3 -m unittest discover -s tools/tests -v
 
+      - name: App Store readiness checks
+        run: python3 tools/check_app_store.py
+
       - name: Install XcodeGen (pinned, checksum verified)
         run: sh tools/ci_install_xcodegen.sh
 
@@ -221,69 +224,14 @@ jobs:
             echo "It must be re-signed with your own Apple Account (e.g. via Sideloadly or AltStore) before installing."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Device build, bundle ID, icon, privacy manifest, Info.plist keys and no debug-only code.
+      # The signed release build in testflight.yml runs the same script.
       - name: Verify IPA is a real iPhone device build
         run: |
           set -euo pipefail
           rm -rf build/verify && mkdir -p build/verify
           unzip -q build/TallySeam-unsigned.ipa -d build/verify
-          APP=build/verify/Payload/TallySeam.app
-          test -f "$APP/TallySeam" || { echo "::error::Payload/TallySeam.app/TallySeam missing"; exit 1; }
-          BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
-          PLATFORM=$(plutil -extract DTPlatformName raw "$APP/Info.plist")
-          SUPPORTED=$(plutil -extract CFBundleSupportedPlatforms.0 raw "$APP/Info.plist")
-          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
-          BUILD=$(plutil -extract CFBundleVersion raw "$APP/Info.plist")
-          MIN_OS=$(plutil -extract MinimumOSVersion raw "$APP/Info.plist")
-          ARCHS=$(lipo -archs "$APP/TallySeam")
-          BUILD_PLATFORM=$(vtool -show-build "$APP/TallySeam" | awk '/platform/ {print $2; exit}')
-          LINKED=$(otool -L "$APP/TallySeam" | tail -n +2 | awk '{print $1}')
-          echo "$LINKED"
-          FAIL=0
-          [ "$BUNDLE_ID" = "$EXPECTED_BUNDLE_ID" ] || { echo "::error::Bundle ID $BUNDLE_ID, expected $EXPECTED_BUNDLE_ID"; FAIL=1; }
-          [ "$PLATFORM" = "iphoneos" ] || { echo "::error::DTPlatformName is $PLATFORM, expected iphoneos (device)"; FAIL=1; }
-          [ "$SUPPORTED" = "iPhoneOS" ] || { echo "::error::CFBundleSupportedPlatforms is $SUPPORTED"; FAIL=1; }
-          [ "$BUILD_PLATFORM" = "IOS" ] || { echo "::error::Mach-O build platform is $BUILD_PLATFORM, expected IOS (not the simulator)"; FAIL=1; }
-          echo "$ARCHS" | grep -qw arm64 || { echo "::error::Binary architectures are '$ARCHS', expected arm64"; FAIL=1; }
-          echo "$ARCHS" | grep -qw x86_64 && { echo "::error::Binary contains x86_64 (simulator slice)"; FAIL=1; }
-          if echo "$LINKED" | grep -E '/(Network|CloudKit|WebKit)\.framework/'; then
-            echo "::error::App links a networking or cloud framework"; FAIL=1
-          fi
-          if [ -d "$APP/Frameworks" ] && [ -n "$(ls -A "$APP/Frameworks")" ]; then
-            echo "::error::App bundles third-party frameworks: $(ls "$APP/Frameworks" | xargs)"; FAIL=1
-          fi
-          [ "$FAIL" = 0 ] || exit 1
-          DISPLAY=$(plutil -extract CFBundleDisplayName raw "$APP/Info.plist")
-          ICON=$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$APP/Info.plist" 2>/dev/null || echo none)
-          [ "$ICON" = "AppIcon" ] && [ -f "$APP/Assets.car" ] || { echo "::error::App icon missing (icon name '$ICON')"; exit 1; }
-          [ "$DISPLAY" = "TallySeam" ] || { echo "::error::Display name is $DISPLAY, expected TallySeam"; exit 1; }
-          if echo "$LINKED" | grep -q '/FoundationModels.framework/'; then
-            otool -l "$APP/TallySeam" | grep -B3 FoundationModels.framework | grep -q LC_LOAD_WEAK_DYLIB \
-              || { echo "::error::FoundationModels must be weak-linked so the app runs on iOS before 26"; exit 1; }
-            AI="weak-linked"
-          else
-            AI="not included"
-          fi
-          SIZE=$(stat -f%z build/TallySeam-unsigned.ipa)
-          echo "::notice title=IPA verified::name=$DISPLAY, icon=$ICON, appleIntelligence=$AI, bundleId=$BUNDLE_ID, version=$VERSION ($BUILD), platform=$PLATFORM/$BUILD_PLATFORM, archs=$ARCHS, minOS=$MIN_OS, bytes=$SIZE"
-          {
-            echo "## IPA verification"
-            echo
-            echo "| Check | Value |"
-            echo "|---|---|"
-            echo "| Bundle ID | \`$BUNDLE_ID\` |"
-            echo "| Version (build) | $VERSION ($BUILD) |"
-            echo "| Platform | $PLATFORM / $BUILD_PLATFORM (device, not simulator) |"
-            echo "| Architectures | $ARCHS |"
-            echo "| Minimum iOS | $MIN_OS |"
-            echo "| Size | $SIZE bytes |"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Check that debug-only diagnostic actions are not in the release build
-        run: |
-          BIN=build/verify/Payload/TallySeam.app/TallySeam
-          if strings -a "$BIN" | grep -E "Simulate service failure|Add synthetic crash report"; then
-            echo "::error::Debug-only diagnostic actions are in the release binary"; exit 1
-          fi
+          bash tools/ci_verify_app.sh build/verify/Payload/TallySeam.app build/TallySeam-unsigned.ipa
 
       - name: Collect debugging symbols (dSYM)
         run: |

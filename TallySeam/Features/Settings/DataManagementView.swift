@@ -53,6 +53,12 @@ struct BackupDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
+/// A decoded backup and what restoring it would change.
+private struct OpenedBackup: Sendable {
+    var payload: BackupPayload
+    var preflight: BackupRestorePreflight
+}
+
 struct DataManagementView: View {
     private enum PasswordPurpose: Identifiable {
         case export, importFile(Data)
@@ -69,6 +75,8 @@ struct DataManagementView: View {
     @State private var showImporter = false
     @State private var working = false
     @State private var resultMessage: String?
+    /// A backup with amounts above the limit, waiting for the user to confirm the restore.
+    @State private var pendingRestore: OpenedBackup?
     @State private var confirmReceiptCleanup = false
     @State private var showDeleteAll = false
     @State private var confirmDeleteStatements = false
@@ -163,6 +171,13 @@ struct DataManagementView: View {
         } message: { Text("This can't be undone. Transactions are not affected.") }
         .sheet(isPresented: $showDeleteAll) {
             DeleteAllDataView { run { try app.backup.deleteAllData(); return "All data was deleted." } }
+        }
+        .alert("Amounts Above the Limit", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
+               presenting: pendingRestore) { pending in
+            Button("Restore at Limit") { restoreBackup(pending.payload, allowingLimitedAmounts: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text(Self.limitConfirmationMessage(pending.preflight))
         }
         .alert("Backup & Data", isPresented: Binding(get: { resultMessage != nil }, set: { if !$0 { resultMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -285,38 +300,74 @@ struct DataManagementView: View {
     private func importBackup(_ file: Data, password: String) {
         working = true
         Task {
-            let decrypted = await Task.detached(priority: .userInitiated) {
-                Result { try BackupService.decode(try BackupCrypto.decrypt(file, password: password)) }
+            // Decrypted, decoded and checked off the main actor. Nothing is written yet.
+            let opened = await Task.detached(priority: .userInitiated) { () -> Result<OpenedBackup, any Error> in
+                do {
+                    let payload = try BackupService.decode(try BackupCrypto.decrypt(file, password: password))
+                    let preflight = try BackupService.restorePreflight(for: payload)
+                    return .success(OpenedBackup(payload: payload, preflight: preflight))
+                } catch {
+                    return .failure(error)
+                }
             }.value
-            defer { working = false }
-            do {
-                let s = try app.backup.restore(try decrypted.get())
-                var lines = ["Added \(s.transactionsAdded) transactions, \(s.receiptsAdded) receipts, \(s.billsAdded) bills, \(s.budgetsAdded) budgets, \(s.paymentMethodsAdded) payment methods and \(s.categoriesAdded) categories."]
-                if s.transactionsSkipped > 0 { lines.append("\(s.transactionsSkipped) transactions were already on this iPhone and were skipped.") }
-                if s.statementsAdded > 0 { lines.append("\(s.statementsAdded) saved statement(s) were restored with their matches.") }
-                if s.budgetsPaused > 0 { lines.append("\(s.budgetsPaused) budgets were added as paused because a matching budget already exists.") }
-                if s.investmentsAdded > 0 || s.snapshotsAdded > 0 {
-                    lines.append("Added \(s.investmentsAdded) investments and \(s.snapshotsAdded) monthly snapshots.")
+            working = false
+            switch opened {
+            case .success(let backup):
+                if backup.preflight.needsConfirmation {
+                    // Amounts are changed only after the user confirms. Cancel imports nothing.
+                    pendingRestore = backup
+                } else {
+                    restoreBackup(backup.payload, allowingLimitedAmounts: false)
                 }
-                if s.snapshotsSkipped > 0 {
-                    lines.append("\(s.snapshotsSkipped) monthly snapshots were skipped because this iPhone already has them or has one for the same month.")
-                }
-                if s.splitPeopleAdded > 0 || s.splitSharesAdded > 0 || s.settleUpEntriesAdded > 0 {
-                    lines.append("Added \(s.splitPeopleAdded) people, \(s.splitSharesAdded) split shares and \(s.settleUpEntriesAdded) settle-up entries.")
-                }
-                if s.subscriptionTypesAdded > 0 { lines.append("Added \(s.subscriptionTypesAdded) subscription types.") }
-                if s.receiptImagesSkipped > 0 {
-                    lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
-                }
-                if s.textFieldsShortened > 0 { lines.append("\(s.textFieldsShortened) very long text fields were shortened to fit.") }
-                if s.amountsLimited > 0 {
-                    lines.append("\(s.amountsLimited) amounts were larger than the app allows and were restored at the largest allowed amount.")
-                }
-                resultMessage = lines.joined(separator: "\n\n")
-            } catch {
+            case .failure(let error):
                 resultMessage = error.localizedDescription
             }
         }
+    }
+
+    private func restoreBackup(_ payload: BackupPayload, allowingLimitedAmounts: Bool) {
+        do {
+            let summary = try app.backup.restore(payload, allowingLimitedAmounts: allowingLimitedAmounts)
+            resultMessage = Self.summaryMessage(summary)
+        } catch {
+            resultMessage = error.localizedDescription
+        }
+    }
+
+    /// The question asked before a backup with amounts above the limit is restored.
+    static func limitConfirmationMessage(_ preflight: BackupRestorePreflight) -> String {
+        let count = preflight.limitedAmounts
+        let amounts: String = count == 1 ? "1 amount in this backup is" : "\(count) amounts in this backup are"
+        let restored: String = count == 1 ? "It will be restored" : "They will be restored"
+        return "\(amounts) larger than the largest amount TallySeam accepts (100,000,000,000.00 in a currency with two decimal places). "
+            + "\(restored) at that limit. Choose Cancel to import nothing."
+    }
+
+    /// The message shown after a restore.
+    static func summaryMessage(_ s: ImportSummary) -> String {
+        var lines: [String] = ["Added \(s.transactionsAdded) transactions, \(s.receiptsAdded) receipts, \(s.billsAdded) bills, \(s.budgetsAdded) budgets, \(s.paymentMethodsAdded) payment methods and \(s.categoriesAdded) categories."]
+        if s.transactionsSkipped > 0 { lines.append("\(s.transactionsSkipped) transactions were already on this iPhone and were skipped.") }
+        if s.statementsAdded > 0 { lines.append("\(s.statementsAdded) saved statement(s) were restored with their matches.") }
+        if s.statementsSkipped > 0 { lines.append("\(s.statementsSkipped) saved statement(s) were already on this iPhone and were skipped.") }
+        if s.budgetsPaused > 0 { lines.append("\(s.budgetsPaused) budgets were added as paused because a matching budget already exists.") }
+        if s.investmentsAdded > 0 || s.snapshotsAdded > 0 {
+            lines.append("Added \(s.investmentsAdded) investments and \(s.snapshotsAdded) monthly snapshots.")
+        }
+        if s.snapshotsSkipped > 0 {
+            lines.append("\(s.snapshotsSkipped) monthly snapshots were skipped because this iPhone already has them or has one for the same month.")
+        }
+        if s.splitPeopleAdded > 0 || s.splitSharesAdded > 0 || s.settleUpEntriesAdded > 0 {
+            lines.append("Added \(s.splitPeopleAdded) people, \(s.splitSharesAdded) split shares and \(s.settleUpEntriesAdded) settle-up entries.")
+        }
+        if s.subscriptionTypesAdded > 0 { lines.append("Added \(s.subscriptionTypesAdded) subscription types.") }
+        if s.receiptImagesSkipped > 0 {
+            lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
+        }
+        if s.textFieldsShortened > 0 { lines.append("\(s.textFieldsShortened) very long text fields were shortened to fit.") }
+        if s.amountsLimited > 0 {
+            lines.append("\(s.amountsLimited) amounts in this backup were above the largest amount TallySeam accepts. They were restored at that limit where they were added.")
+        }
+        return lines.joined(separator: "\n\n")
     }
 }
 

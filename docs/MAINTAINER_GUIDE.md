@@ -94,21 +94,31 @@ enabled): the repository uses its own CodeQL workflow, and turning on Default se
 
 ### 6. Later: signing credentials for TestFlight and the App Store
 
-Not needed yet. When the Apple Developer Program enrollment is done and a signed release workflow exists:
+Not needed until the Apple Developer Program enrollment is done. The signed upload workflow is
+`.github/workflows/testflight.yml`; the complete Windows-only setup (certificate, profile, API key and
+the `app-store` environment with its secrets) is in [RELEASE_SIGNING.md](RELEASE_SIGNING.md). In short:
 
 1. **Settings > Environments > New environment**, name it `app-store`.
 2. Tick **Required reviewers** and add yourself. Leave **Prevent self-review** unticked, or nobody could approve your own
    release runs. Untick **Allow administrators to bypass configured protection rules**.
-3. Under **Deployment branches and tags**, choose **Selected branches and tags** and add the tag pattern `v*` (and `main`
-   only if the workflow needs it).
+3. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only the tag pattern `v*`.
 4. Store the certificate, provisioning profile and App Store Connect API key **only as secrets of this environment**,
    never as repository secrets.
-5. The release workflow must be triggered only by a release tag or by you running it by hand, use `environment: app-store`,
-   and never run on `pull_request`. `tools/check_workflows.py` fails any pull request workflow that uses secrets or an
-   environment.
+5. `tools/check_workflows.py` enforces the rest: a workflow that uses an environment or secrets may only run on a tag push
+   or by hand (rule 7), secrets go through `env:` and never inline in `run:` (rule 8), and a workflow with an environment
+   may not upload signed builds or signing files as artifacts (rule 9). Pull request workflows can use neither.
 
 Pull requests from forks never receive secrets, and a workflow can only read environment secrets after you approve the
 deployment, so contributors cannot reach signing material.
+
+### 7. Later: the public website
+
+The privacy policy and support pages in `site/` are published with GitHub Pages:
+
+1. **Settings > Pages > Build and deployment > Source: GitHub Actions.**
+2. Run **Actions > Publish website (manual) > Run workflow** on `main`, then approve the `github-pages` deployment if asked.
+3. Check https://aravindmarri.github.io/TallySeam/privacy.html and `support.html` load before entering them in App Store
+   Connect.
 
 ## Routine tasks
 

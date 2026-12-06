@@ -194,8 +194,8 @@ final class PhaseDBackupTests: XCTestCase {
         expectError(.invalidContents) { try duplicate.validate() }
     }
 
-    /// Builds before the cap stored and backed up larger amounts; restore brings them down to the
-    /// cap, as export does, instead of refusing the whole backup.
+    /// Builds before the cap stored and backed up larger amounts; once the user confirms, restore
+    /// brings them down to the cap, as export does, instead of refusing the whole backup.
     func testOversizedAmountsFromOlderBackupsAreRestoredAtTheCap() throws {
         let max = CurrencyMath.maximumMinorUnits
         let transaction = TransactionRecord(transactionDate: day, amountMinorUnits: Int64.max, title: "Old", transactionType: .expense)
@@ -217,7 +217,7 @@ final class PhaseDBackupTests: XCTestCase {
         expectError(.invalidContents) { try payload.validate() }
 
         let (p, backup, _, _) = try makeStore()
-        let summary = try backup.restore(payload)
+        let summary = try backup.restore(payload, allowingLimitedAmounts: true)
         XCTAssertEqual(summary.amountsLimited, 8)
         XCTAssertEqual(summary.transactionsAdded, 1)
         XCTAssertEqual(try p.context.fetch(FetchDescriptor<MoneyTransaction>()).first?.amountMinorUnits, max)

@@ -7,6 +7,7 @@ This page explains how to report a security problem privately, and what to expec
 
 | Version | Supported |
 |---|---|
+| 1.6.x (in development) | Yes |
 | 1.5.x | Yes |
 | Older than 1.5 | No |
 

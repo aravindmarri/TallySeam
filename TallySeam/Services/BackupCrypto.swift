@@ -12,6 +12,9 @@ enum BackupError: Error, Equatable, LocalizedError {
     case keyDerivationFailed
     /// Export stopped because the file would be larger than import accepts.
     case exportTooLarge
+    /// Restore stopped because the backup has amounts above the largest amount the app accepts
+    /// and the user hasn't confirmed restoring them at that limit.
+    case limitedAmountsNeedConfirmation
 
     var errorDescription: String? {
         switch self {
@@ -24,6 +27,8 @@ enum BackupError: Error, Equatable, LocalizedError {
         case .keyDerivationFailed: "The encryption key couldn't be created."
         case .exportTooLarge:
             "The backup would be larger than \(BackupCrypto.maximumFileBytes / (1024 * 1024)) MB, the most TallySeam can import, so it wasn't saved. Delete receipts you no longer need, then try again."
+        case .limitedAmountsNeedConfirmation:
+            "Some amounts in this backup are larger than TallySeam accepts. Nothing was imported. Import the backup again and choose Restore at Limit to restore them at the largest amount TallySeam accepts."
         }
     }
 }
