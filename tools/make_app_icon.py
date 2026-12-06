@@ -19,11 +19,22 @@ SIZE = 1024 * S
 TEAL = (15, 118, 110)
 WHITE = (255, 255, 255)
 
-# The T is 524 wide and 530 tall; these put its centre at the centre of the icon.
-LEFT, RIGHT = 250, 774
-TOP, BOTTOM = 247, 777
+# The T, in icon pixels. It is 524 wide and 530 tall, centred in the icon.
+# TallySeam/App/LaunchAnimation.swift draws the same T for the launch animation; keep the two in step
+# (tools/tests/test_launch_logo.py checks this).
+LEFT = 250
+RIGHT = 774
+TOP = 247
+BOTTOM = 777
 BAR_HEIGHT = 130
 STEM_WIDTH = 130
+CORNER_RADIUS = 34
+# The stitched seams: round-capped dashes, cut through the T in the background colour.
+SEAM_WIDTH = 18
+SEAM_DASH = 46
+SEAM_GAP = 34
+BAR_SEAM_INSET = 35  # from each end of the bar
+STEM_SEAM_INSET = 30  # from the bottom of the bar and the bottom of the stem
 
 
 def p(v):
@@ -56,11 +67,13 @@ def draw():
     bar_bottom = TOP + BAR_HEIGHT
     stem_left = 512 - STEM_WIDTH / 2
     stem_right = 512 + STEM_WIDTH / 2
-    d.rounded_rectangle([p(LEFT), p(TOP), p(RIGHT), p(bar_bottom)], radius=p(34), fill=WHITE)
-    d.rounded_rectangle([p(stem_left), p(TOP), p(stem_right), p(BOTTOM)], radius=p(34), fill=WHITE)
+    d.rounded_rectangle([p(LEFT), p(TOP), p(RIGHT), p(bar_bottom)], radius=p(CORNER_RADIUS), fill=WHITE)
+    d.rounded_rectangle([p(stem_left), p(TOP), p(stem_right), p(BOTTOM)], radius=p(CORNER_RADIUS), fill=WHITE)
     seam_y = TOP + BAR_HEIGHT / 2
-    dashed_line(d, (p(LEFT + 35), p(seam_y)), (p(RIGHT - 35), p(seam_y)), p(18), p(46), p(34), TEAL)
-    dashed_line(d, (p(512), p(bar_bottom + 30)), (p(512), p(BOTTOM - 30)), p(18), p(46), p(34), TEAL)
+    dashed_line(d, (p(LEFT + BAR_SEAM_INSET), p(seam_y)), (p(RIGHT - BAR_SEAM_INSET), p(seam_y)),
+                p(SEAM_WIDTH), p(SEAM_DASH), p(SEAM_GAP), TEAL)
+    dashed_line(d, (p(512), p(bar_bottom + STEM_SEAM_INSET)), (p(512), p(BOTTOM - STEM_SEAM_INSET)),
+                p(SEAM_WIDTH), p(SEAM_DASH), p(SEAM_GAP), TEAL)
 
     return img.resize((1024, 1024), Image.LANCZOS)
 

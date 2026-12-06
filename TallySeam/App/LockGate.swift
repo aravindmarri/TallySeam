@@ -7,6 +7,7 @@ import SwiftData
 struct LockGate<Content: View>: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.launchAnimationVisible) private var launchAnimationVisible
     @Query private var settings: [AppSettings]
     let content: Content
     /// Prompt automatically only after returning from the background. The Face ID sheet itself makes the
@@ -39,7 +40,15 @@ struct LockGate<Content: View>: View {
                 Task { await app.lock.unlock() }
             }
         }
-        .task { if app.lock.isLocked { await app.lock.unlock() } }
+        // The first automatic prompt waits until the launch animation has gone (under a second), so the
+        // privacy cover the Face ID sheet brings up never cuts into it. The app stays locked, with the lock
+        // screen shown underneath, until Face ID or the passcode succeeds. Without the animation (on return
+        // from the background, or when it doesn't play) the value is false and the prompt comes at once.
+        .task(id: launchAnimationVisible) {
+            guard LaunchSplashRules.mayPromptForUnlock(launchAnimationVisible: launchAnimationVisible,
+                                                       isLocked: app.lock.isLocked) else { return }
+            await app.lock.unlock()
+        }
     }
 }
 

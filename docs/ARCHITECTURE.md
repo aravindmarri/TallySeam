@@ -113,6 +113,20 @@ StatementRepository ─▶ ImportedStatement / StatementTransaction / Reconcilia
   deleted unless everything is. The app-lock setting is kept; other settings reset. Image files are removed after the save,
   and any left over are removed at the next launch.
 
+## Launch animation
+
+`App/LaunchAnimation.swift` plays once per process (`LaunchSplashGate`), on a cold launch only, and never in the Debug screenshot
+mode or over the startup error screen. `LaunchSplashHost` shows the app at once and puts the animation above it: the icon's T drawn
+with `Shape` and `trim` (`StitchedTShape`, `SeamLineShape`, using the icon script's measurements, checked by
+`tools/tests/test_launch_logo.py`), then the name and tagline. It dissolves once the reveal (about 0.85 s) is done and the app
+has appeared; a tap skips it. With Reduce Motion, or when opening the store took over 0.3 s (the store opens in `App.init`,
+before the first frame, so any slow start is spent on the static launch screen), the finished logo fades in instead of being
+drawn. While it shows, the app underneath is hidden from VoiceOver, and `LockGate` holds its first automatic Face ID prompt
+until it has gone (`launchAnimationVisible` environment value), so the prompt's privacy cover never cuts into it; the app is
+locked throughout. The decisions are in `LaunchSplashRules` and unit-tested. The static launch screen
+(`TallySeam/Info.plist`, merged with the generated keys) is the `LaunchBackground` colour the animation starts on, so there is no
+flash. The lock, the privacy cover and onboarding sit underneath it as before; only the timing of the first prompt changes.
+
 ## Getting started guide
 
 `Features/Onboarding` shows two steps (welcome, "How do you usually pay?") in place of the tabs, inside the lock. `OnboardingDecision`

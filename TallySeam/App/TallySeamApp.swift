@@ -4,6 +4,10 @@ import SwiftData
 @main
 struct TallySeamApp: App {
     @State private var launch: Result<AppContainer, Error>
+    /// The launch animation (LaunchAnimation.swift). Decided once per process, so it plays on a cold launch only.
+    @State private var showsLaunchAnimation: Bool
+    /// Opening the data kept the user on the launch screen for a while, so the logo is shown finished, not drawn.
+    private let slowStart: Bool
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -13,7 +17,10 @@ struct TallySeamApp: App {
         // Deletes expired diagnostic records even when diagnostics are off. Off the main thread.
         Task.detached(priority: .utility) { DiagnosticsService.shared.performLaunchMaintenance() }
         let token = diagnostics.begin(.startup)
+        let clock = ContinuousClock()
+        let opening = clock.now
         let result = Result { try Self.makeContainer() }
+        slowStart = LaunchSplashRules.isSlowStart(clock.now - opening)
         switch result {
         case .success:
             diagnostics.end(token)
@@ -22,6 +29,10 @@ struct TallySeamApp: App {
             diagnostics.end(token, error: error)
         }
         _launch = State(initialValue: result)
+        // Never over the startup error screen, so a problem opening the data is shown straight away.
+        var opened = false
+        if case .success = result { opened = true }
+        _showsLaunchAnimation = State(initialValue: LaunchSplashRules.plays(claimed: LaunchSplashGate.shared.claim(), opened: opened))
     }
 
     /// The app's container. A Debug build launched for the App Store screenshots gets an in-memory
@@ -36,20 +47,24 @@ struct TallySeamApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch launch {
-            case .success(let container):
-                LockGate { RootTabView() }
-                    .tint(Theme.brand)
-                    .environment(container)
-                    .modelContainer(container.persistence.container)
-            case .failure(let error):
-                ContentUnavailableView {
-                    Label("Unable to Open Data", systemImage: "exclamationmark.triangle")
-                } description: {
-                    // Never delete or reset the store automatically.
-                    Text("Your data was not changed. Restart the app; if this persists, contact support.\n\n\(error.localizedDescription)")
-                } actions: {
-                    StartupDiagnosticsButton()
+            // The animation only covers the app: everything below is created and shown at once, inside
+            // the lock as before, and the privacy cover stays above it all.
+            LaunchSplashHost(isPresented: $showsLaunchAnimation, slowStart: slowStart) {
+                switch launch {
+                case .success(let container):
+                    LockGate { RootTabView() }
+                        .tint(Theme.brand)
+                        .environment(container)
+                        .modelContainer(container.persistence.container)
+                case .failure(let error):
+                    ContentUnavailableView {
+                        Label("Unable to Open Data", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        // Never delete or reset the store automatically.
+                        Text("Your data was not changed. Restart the app; if this persists, contact support.\n\n\(error.localizedDescription)")
+                    } actions: {
+                        StartupDiagnosticsButton()
+                    }
                 }
             }
         }
