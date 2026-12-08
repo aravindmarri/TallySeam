@@ -1,4 +1,4 @@
-TallySeam is a personal record-keeping app for iPhone. It does not connect to banks, move money, trade, lend or give financial advice. Investment and split entries are records the user types in.
+TallySeam is a personal record-keeping app for iPhone. It does not connect to banks, move money, trade, lend or give financial advice, and it requires no sensitive information and provides no regulated financial service. Investment and split entries are records the user types in, with no prices or brokerage link.
 
 NO ACCOUNT, FULLY OFFLINE
 - No sign-in, no account, no server. The app makes no network requests, so it can be reviewed in Airplane Mode.
@@ -8,13 +8,13 @@ NO ACCOUNT, FULLY OFFLINE
 HOW TO TRY EACH FEATURE
 1. Transactions: Home > Add, or Transactions > +. Enter an amount, title and category, then Save.
 2. Receipts: Import tab > Take Photo (camera) or Choose Photo or Screenshot (system photo picker). Text is read on the device with Vision. Review the fields, then save.
-3. Statements: Import tab > Choose Files. Pick a PDF, CSV or TXT statement from Files, check the preview, tap Save & Find Matches, then review the matches. CSV only: Settings > Backup & Data > Import Bank Statement (CSV), map the columns, check the preview, import. Importing the same file again adds nothing.
+3. Statements: Import tab > Choose Files. Pick a PDF, CSV or TXT statement from Files, check the preview, tap Save & Find Matches, then review the matches. CSV only: Settings > Backup & Data > Import Bank Statement (CSV), map the columns, check the preview, import. Importing the same PDF or text file again adds nothing. For CSV, possible duplicates are left out unless Also import possible duplicates is turned on.
 4. Budgets: Settings > Budgets > add a monthly budget for a category.
 5. Bills and reminders: Settings > Recurring Bills > add a bill. Reminders are off by default. Settings > Reminders > Bill Reminders asks for notification permission only when turned on. Reminders are local notifications.
 6. Reports: Reports tab.
 7. App lock: off by default. Settings > Security > Require Face ID (Touch ID or Passcode on other devices). Uses LocalAuthentication with device passcode fallback. When on, the app locks each time it goes to the background, and a privacy cover hides the app in the app switcher.
 8. Encrypted backup: Settings > Backup & Data > Export Encrypted Backup, choose a password of 8 or more characters, save to Files. Import Backup with the same password. Restore only adds items that are not already on the device.
-9. Apple Intelligence suggestions: optional and off by default. Only on iOS 26 devices where Apple Intelligence is available and turned on: Settings > Smart Suggestions > Use Apple Intelligence. Suggestions appear when adding a transaction from a statement line (Import tab > Saved Statements > a statement > a line > Add as New Transaction). They use the on-device model only, never change amounts, and apply only when tapped. On other devices the toggle is disabled and built-in rules give the suggestions.
+9. Apple Intelligence suggestions: optional and off by default. Only on iOS 26 devices where Apple Intelligence is available and turned on: Settings > Smart Suggestions > Use Apple Intelligence. Suggestions appear when adding a transaction from a statement line (Import tab > Saved Statements > a statement > a line > Add as New Transaction). The on-device model suggests a merchant name, a category and a one-sentence explanation. It never changes amounts, and a suggestion applies only when tapped. On other devices the toggle is disabled and built-in rules give the suggestions.
 10. Developer Diagnostics: Settings > Developer Diagnostics. Off by default. Technical logs stay on the device; a report leaves the device only if the user exports and shares it.
 
 PERMISSIONS
