@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings → Developer Diagnostics. Off until the user turns it on; reports stay on the iPhone.
 struct DeveloperDiagnosticsView: View {
-    static let privacyText = "Diagnostics collect technical information to help improve TallySeam. Personal information, financial records, receipts, and account details are not included. Reports remain on your device and are shared only when you explicitly export them."
+    static let privacyText = "Diagnostics record technical information on this iPhone to help troubleshoot TallySeam. Personal information, financial records, receipts, and account details are not included. Reports remain on your device and are shared only when you explicitly export them."
 
     private let diagnostics = DiagnosticsService.shared
     @State private var enabled = false

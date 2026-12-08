@@ -112,6 +112,7 @@ Check that the result is **4+** before saving. Sources:
 | Availability | All countries or regions, except where a decision below says otherwise |
 | France | Decide first: see [EXPORT_COMPLIANCE.md, France](EXPORT_COMPLIANCE.md#france). Until decided, leave France out |
 | EU storefronts | Depend on the trader status decision in [section 9](#9-eu-digital-services-act-trader-status) |
+| China mainland | Recommended: leave out. China needs an ICP filing number, and from 2026 an AI-generated content (AIGC) declaration and Security Assessment for apps with generated content. The optional on-device suggestions are not region-limited. Maintainer decides |
 | Apple silicon Macs and Apple Vision Pro | Recommended: untick, because the app has not been tested there. Maintainer decides |
 | Pre-order | No |
 
