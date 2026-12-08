@@ -26,13 +26,21 @@ struct ReconciliationOverviewView: View {
         List {
             Section {
                 HStack {
-                    Button { month = calendar.date(byAdding: .month, value: -1, to: month) ?? month } label: { Image(systemName: "chevron.left") }
-                        .accessibilityLabel("Previous month")
+                    Button { month = calendar.date(byAdding: .month, value: -1, to: month) ?? month } label: {
+                        Image(systemName: "chevron.left")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Previous month")
                     Spacer()
                     Text(month.formatted(.dateTime.month(.wide).year())).font(.headline)
                     Spacer()
-                    Button { month = calendar.date(byAdding: .month, value: 1, to: month) ?? month } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel("Next month")
+                    Button { month = calendar.date(byAdding: .month, value: 1, to: month) ?? month } label: {
+                        Image(systemName: "chevron.right")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Next month")
                 }
                 .buttonStyle(.borderless)
             }
@@ -118,7 +126,7 @@ struct ReconciliationOverviewView: View {
                         HStack(spacing: 8) {
                             Label(report.verdict.displayName, systemImage: symbol(report.verdict))
                                 .foregroundStyle(color(report.verdict))
-                            if open > 0 { Text("· \(open) to review").foregroundStyle(.orange) }
+                            if open > 0 { Text("· \(open) to review").foregroundStyle(Theme.warning) }
                         }
                         .font(.caption)
                         if let closing = s.closingBalance, let end = s.periodEnd {
@@ -146,7 +154,7 @@ struct ReconciliationOverviewView: View {
     private func color(_ v: BalanceVerdict) -> Color {
         switch v {
         case .verified: .green
-        case .differences: .orange
+        case .differences: Theme.warning
         case .notEnoughInformation: .secondary
         }
     }
@@ -161,7 +169,7 @@ struct StatementBalanceSection: View {
         Section {
             Label(report.verdict.displayName, systemImage: report.verdict == .verified ? "checkmark.seal.fill"
                   : (report.verdict == .differences ? "exclamationmark.triangle.fill" : "questionmark.circle"))
-                .foregroundStyle(report.verdict == .verified ? Color.green : (report.verdict == .differences ? Color.orange : Color.secondary))
+                .foregroundStyle(report.verdict == .verified ? Color.green : (report.verdict == .differences ? Theme.warning : Color.secondary))
             Text(report.explanation).font(.footnote)
             ForEach(report.checks) { c in
                 VStack(alignment: .leading, spacing: 2) {
@@ -170,7 +178,7 @@ struct StatementBalanceSection: View {
                         Spacer()
                         switch c.result {
                         case .balanced: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Adds up")
-                        case .difference(let d): Text("Off by \(CurrencyMath.format(d.magnitudeClamped, currencyCode: currencyCode))").font(.caption).foregroundStyle(.orange)
+                        case .difference(let d): Text("Off by \(CurrencyMath.format(d.magnitudeClamped, currencyCode: currencyCode))").font(.caption).foregroundStyle(Theme.warning)
                         case .notAvailable: Text("Can't check").font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -179,12 +187,12 @@ struct StatementBalanceSection: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     if case .notAvailable(let why) = c.result { Text(why).font(.caption).foregroundStyle(.secondary) }
-                    if let hint = c.hint { Text(hint).font(.caption).foregroundStyle(.orange) }
+                    if let hint = c.hint { Text(hint).font(.caption).foregroundStyle(Theme.warning) }
                 }
             }
             ForEach(Array(report.runningBalanceBreaks.enumerated()), id: \.offset) { _, b in
                 Text("Page \(b.page), line \(b.line): balance should be \(CurrencyMath.format(b.expected, currencyCode: currencyCode)) but the statement shows \(CurrencyMath.format(b.printed, currencyCode: currencyCode)).")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).foregroundStyle(Theme.warning)
             }
         } header: {
             Text("Balance check")

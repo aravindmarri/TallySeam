@@ -12,6 +12,7 @@ enum RepositoryError: Error, Equatable, LocalizedError {
     case transactionAlreadyLinkedToBill
     case billCurrencyMismatch
     case invalidBillSchedule
+    case splitNoLongerFits
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +21,7 @@ enum RepositoryError: Error, Equatable, LocalizedError {
         case .transactionAlreadyLinkedToBill: "That transaction is already recorded as a bill payment."
         case .billCurrencyMismatch: "The transaction is in a different currency from the bill."
         case .invalidBillSchedule: "The bill's repeat interval is not valid. Edit the bill first."
+        case .splitNoLongerFits: "This expense is split. Edit or remove the split first so the shares still fit."
         case .notFound: "The item no longer exists."
         case .categoryInUse(let n): "This category is used by \(n) transaction(s). Choose where to move them first."
         case .invalidReassignmentTarget: "Choose a different category of the same type."
@@ -48,27 +50,63 @@ final class TransactionRepository {
     }
 
     /// Inserts a new transaction or updates the one being edited.
+    /// An edit that changes the amount, type, refund flag or currency so that a split's shares no longer fit
+    /// (larger than the expense, or no longer an expense in the same currency) is refused until the split is
+    /// changed. Edits that leave those fields alone always save, so older rows can still be corrected.
     @discardableResult
     func save(_ draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], now: Date = .now) throws -> TransactionRecord {
         let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now)
+        var existing: MoneyTransaction?
         if let id = draft.editingId {
-            guard let existing = try fetch(id: id) else { throw RepositoryError.notFound }
-            existing.apply(record)
-        } else {
-            context.insert(MoneyTransaction(record: record))
+            guard let t = try fetch(id: id) else { throw RepositoryError.notFound }
+            let stored = t.record
+            let splitFieldsChanged = record.amountMinorUnits != stored.amountMinorUnits
+                || record.transactionType != stored.transactionType
+                || record.isRefund != stored.isRefund
+                || record.currencyCode != stored.currencyCode
+            if splitFieldsChanged {
+                let shares = try SplitRepository(context: context).shares(for: id).map(\.shareMinorUnits)
+                guard Self.splitStillFits(shares: shares, record: record, previousCurrencyCode: t.currencyCode) else {
+                    throw RepositoryError.splitNoLongerFits
+                }
+            }
+            existing = t
         }
-        try logger.measure(.databaseSave) { try context.save() }
+        do {
+            if let existing {
+                existing.apply(record)
+            } else {
+                context.insert(MoneyTransaction(record: record))
+            }
+            try logger.measure(.databaseSave) { try context.save() }
+        } catch {
+            context.rollback()
+            throw error
+        }
         return record
+    }
+
+    /// True when a transaction with these split shares can take this record: no split, or a
+    /// non-refund expense in the same currency whose amount still covers the shares.
+    nonisolated static func splitStillFits(shares: [Int64], record: TransactionRecord, previousCurrencyCode: String) -> Bool {
+        guard !shares.isEmpty else { return true }
+        guard record.transactionType == .expense, !record.isRefund, record.currencyCode == previousCurrencyCode else { return false }
+        return SplitMath.sharesFit(shares, within: record.amountMinorUnits)
     }
 
     /// Deletes one transaction. Callers must confirm with the user first.
     /// An attached receipt record is kept (receipt cleanup is handled with receipts in Phase 4).
     func delete(id: UUID) throws {
         guard let t = try fetch(id: id) else { throw RepositoryError.notFound }
-        context.delete(t)
-        try SplitRepository(context: context).transactionDeleted(id)
-        try SubscriptionRepository(context: context).targetDeleted(id)
-        try context.save()
+        do {
+            context.delete(t)
+            try SplitRepository(context: context).transactionDeleted(id)
+            try SubscriptionRepository(context: context).targetDeleted(id)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// Inserts imported transactions with one save. On any error nothing is kept.

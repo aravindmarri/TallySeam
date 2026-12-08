@@ -28,8 +28,9 @@ GitHub's settings, and the routine tasks that keep them working. Contributors do
 ## Setting it up
 
 Do these steps after the pull request that adds the new workflows is merged, so every required check already exists.
-None of these steps can lock you out: rulesets have no bypass, but you remain the repository admin and can always edit or
-disable a ruleset in **Settings > Rules > Rulesets**.
+None of these steps can lock you out. **Protect main** and **Release tags are immutable** have no bypass. **Only the
+maintainer creates release tags** lets the repository Admin role bypass it, which is how only you can create `v*` tags. As
+the repository admin you can always edit or disable a ruleset in **Settings > Rules > Rulesets**.
 
 ### 1. Import the rulesets
 

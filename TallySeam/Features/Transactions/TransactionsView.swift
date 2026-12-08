@@ -16,7 +16,10 @@ struct TransactionsView: View {
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
     private var filtered: [MoneyTransaction] {
-        transactions.filter { filter.matches($0.record) }
+        // Search and bounds are worked out once per pass, and only stored fields are read.
+        let prepared = PreparedTransactionFilter(filter)
+        guard prepared.isActive else { return transactions }
+        return transactions.filter { prepared.matches($0) }
     }
 
     /// Groups by calendar day, newest first.
@@ -111,6 +114,47 @@ struct TransactionsView: View {
     private func delete(_ r: TransactionRecord) {
         do { try app.transactions.delete(id: r.id) } catch { errorMessage = error.localizedDescription }
         pendingDelete = nil
+    }
+}
+
+/// A `TransactionFilter` with the search text and date bounds worked out once, matched on a
+/// transaction's stored fields so no full record is built per row. Gives the same result as
+/// `TransactionFilter.matches(_:calendar:)`.
+struct PreparedTransactionFilter: Sendable {
+    let filter: TransactionFilter
+    let query: String
+    let start: Date?
+    let end: Date?
+
+    init(_ filter: TransactionFilter, calendar: Calendar = .current) {
+        self.filter = filter
+        query = filter.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        start = filter.startDate.map { calendar.startOfDay(for: $0) }
+        end = filter.endDate.map { calendar.dayRange(containing: $0).end }
+    }
+
+    /// False when nothing is set, so every transaction matches.
+    var isActive: Bool { filter.hasActiveFilters || !query.isEmpty }
+
+    func matches(_ t: MoneyTransaction) -> Bool {
+        matches(type: t.transactionType, categoryId: t.categoryId, paymentMethodId: t.paymentMethodId,
+                transferDestinationPaymentMethodId: t.transferDestinationPaymentMethodId,
+                date: t.transactionDate, title: t.title, merchant: t.merchant)
+    }
+
+    func matches(type: TransactionType, categoryId: UUID?, paymentMethodId: UUID?, transferDestinationPaymentMethodId: UUID?,
+                 date: Date, title: String, merchant: String?) -> Bool {
+        if !filter.types.isEmpty && !filter.types.contains(type) { return false }
+        if let c = filter.categoryId, categoryId != c { return false }
+        if let p = filter.paymentMethodId, paymentMethodId != p && transferDestinationPaymentMethodId != p { return false }
+        if let start, date < start { return false }
+        if let end, date >= end { return false }
+        if !query.isEmpty {
+            let inTitle = title.localizedCaseInsensitiveContains(query)
+            let inMerchant = merchant?.localizedCaseInsensitiveContains(query) ?? false
+            if !inTitle && !inMerchant { return false }
+        }
+        return true
     }
 }
 

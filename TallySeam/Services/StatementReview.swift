@@ -122,6 +122,15 @@ extension StatementRepository {
         guard !(try blockedTransactionIds(forAccount: account.id, excludingLine: line.id)).contains(transactionId) else {
             throw StatementReviewError.transactionAlreadyMatched
         }
+        // The statement amount can't go below what other people owe on a split of this expense.
+        if useStatementAmount, t.amountMinorUnits != line.amountMinorUnits {
+            var changed = t.record
+            changed.amountMinorUnits = line.amountMinorUnits
+            let shares = try SplitRepository(context: context).shares(for: transactionId).map(\.shareMinorUnits)
+            guard TransactionRepository.splitStillFits(shares: shares, record: changed, previousCurrencyCode: t.currencyCode) else {
+                throw RepositoryError.splitNoLongerFits
+            }
+        }
 
         let matches = try fetchMatches(lineIds: [line.id])
         let match: ReconciliationMatch
@@ -306,8 +315,20 @@ extension StatementRepository {
             if let m = matches.first(where: { $0.status == .confirmed }) {
                 // Only an amount the app could have stored is written back; data restored before the cap existed
                 // may hold anything, and then the amount is left as it is.
+                // Like confirm, putting back an amount the split's shares no longer fit is refused (and rolled back).
                 if let old = m.previousAmountMinorUnits, (0...CurrencyMath.maximumMinorUnits).contains(old),
-                   let t = try? moneyTransaction(id: m.transactionId) { t.amountMinorUnits = old }
+                   let t = try? moneyTransaction(id: m.transactionId) {
+                    if old != t.amountMinorUnits {
+                        var restored = t.record
+                        restored.amountMinorUnits = old
+                        let shares = try SplitRepository(context: context).shares(for: t.id).map(\.shareMinorUnits)
+                        guard TransactionRepository.splitStillFits(shares: shares, record: restored,
+                                                                   previousCurrencyCode: t.currencyCode) else {
+                            throw RepositoryError.splitNoLongerFits
+                        }
+                    }
+                    t.amountMinorUnits = old
+                }
                 m.previousAmountMinorUnits = nil
                 m.status = .suggested
                 m.confirmedAt = nil
@@ -326,6 +347,9 @@ extension StatementRepository {
                     other.status = open.isEmpty ? .unmatched : .suggested
                     try updateStatus(statementId: other.statementId)
                 }
+                // Remove its split shares and subscription link too, as deleting it anywhere else does.
+                try SplitRepository(context: context).transactionDeleted(id)
+                try SubscriptionRepository(context: context).targetDeleted(id)
                 context.delete(t)
             }
             for m in matches where m.transactionId == id { deleted.insert(m.id); context.delete(m) }

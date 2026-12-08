@@ -24,20 +24,24 @@ struct StatementLineReviewView: View {
     }
 
     private var line: StatementTransaction? { lines.first }
-    private var byId: [UUID: MoneyTransaction] { Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+    /// Built once per body and passed down, not once per lookup.
+    private func transactionsById() -> [UUID: MoneyTransaction] {
+        Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    }
     private var suggestions: [ReconciliationMatch] {
         matches.filter { $0.status == .suggested }.sorted { ($0.isPrimary ? 1 : 0, $0.score) > ($1.isPrimary ? 1 : 0, $1.score) }
     }
 
     var body: some View {
+        let byId = transactionsById()
         NavigationStack {
             Group {
                 if let line {
                     Form {
                         statementSection(line)
                         switch line.status {
-                        case .matched, .created, .skipped: resolvedSections(line)
-                        case .unmatched, .suggested: openSections(line)
+                        case .matched, .created, .skipped: resolvedSections(line, byId: byId)
+                        case .unmatched, .suggested: openSections(line, byId: byId)
                         }
                     }
                 } else {
@@ -69,7 +73,8 @@ struct StatementLineReviewView: View {
     }
 
     @ViewBuilder
-    private func openSections(_ l: StatementTransaction) -> some View {
+    private func openSections(_ l: StatementTransaction, byId: [UUID: MoneyTransaction]) -> some View {
+        let suggestions = self.suggestions
         if suggestions.isEmpty {
             Section { Text("No transaction in the app matches this line yet.").foregroundStyle(.secondary) }
         }
@@ -116,7 +121,7 @@ struct StatementLineReviewView: View {
     }
 
     @ViewBuilder
-    private func resolvedSections(_ l: StatementTransaction) -> some View {
+    private func resolvedSections(_ l: StatementTransaction, byId: [UUID: MoneyTransaction]) -> some View {
         Section {
             switch l.status {
             case .matched: Label("Confirmed", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
@@ -209,25 +214,35 @@ struct ChooseTransactionView: View {
     @Query(sort: \MoneyTransaction.transactionDate, order: .reverse) private var transactions: [MoneyTransaction]
     @State private var message: String?
     @State private var search = ""
+    /// Transactions that fit the line before the search text is applied. Worked out when the screen
+    /// opens and when transactions change, not on every keystroke. Nil until loaded.
+    @State private var fittingIds: Set<UUID>?
 
-    private var candidates: [MoneyTransaction] {
+    private func loadFittingIds() {
         guard let line = try? app.statements.fetchLine(id: lineId),
               let statement = try? app.statements.fetchStatement(id: line.statementId),
-              let account = try? app.statements.financialAccount(id: statement.accountId) else { return [] }
+              let account = try? app.statements.financialAccount(id: statement.accountId) else { fittingIds = []; return }
         let blocked = (try? app.statements.blockedTransactionIds(forAccount: account.id, excludingLine: line.id)) ?? []
         let service = StatementReconciliationService()
         let ra = ReconciliationAccount(paymentMethodId: account.linkedPaymentMethodId, isCreditCard: account.accountType == .creditCard, displayName: account.nickname)
-        return transactions.filter { t in
+        let fitting = transactions.filter { t in
             t.currencyCode == line.currencyCode && !blocked.contains(t.id)
                 && abs(service.calendarDays(from: t.transactionDate, to: line.transactionDate)) <= 10
                 && service.directionCompatibility(line: line.input, transaction: t.record, account: ra) != nil
-                && (search.isEmpty || (t.merchant ?? t.title).localizedCaseInsensitiveContains(search))
         }
+        fittingIds = Set(fitting.map(\.id))
+    }
+
+    /// The search filter used on the fitting transactions.
+    nonisolated static func matchesSearch(_ search: String, merchant: String?, title: String) -> Bool {
+        search.isEmpty || (merchant ?? title).localizedCaseInsensitiveContains(search)
     }
 
     var body: some View {
+        let ids = fittingIds ?? []
+        let candidates = transactions.filter { ids.contains($0.id) && Self.matchesSearch(search, merchant: $0.merchant, title: $0.title) }
         List {
-            if candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(.secondary) }
+            if fittingIds != nil, candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(.secondary) }
             ForEach(candidates) { t in
                 Button {
                     do { try app.statements.confirm(lineId: lineId, transactionId: t.id); dismiss() }
@@ -246,6 +261,7 @@ struct ChooseTransactionView: View {
             }
         }
         .searchable(text: $search)
+        .task(id: transactions) { loadFittingIds() }
         .brandScreen()
         .navigationTitle("Choose Transaction")
         .alert("Can't Confirm", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -385,11 +401,13 @@ struct BulkConfirmView: View {
     @State private var message: String?
 
     var body: some View {
+        // One lookup table for the whole list, not a scan per item.
+        let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         NavigationStack {
             List {
                 Section {
                     ForEach(items) { item in
-                        if let line = try? app.statements.fetchLine(id: item.lineId), let t = transactions.first(where: { $0.id == item.transactionId }) {
+                        if let line = try? app.statements.fetchLine(id: item.lineId), let t = byId[item.transactionId] {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.originalDescription).lineLimit(1)
                                 Text("→ \(t.merchant ?? t.title), \(t.transactionDate.formatted(date: .abbreviated, time: .omitted)), "

@@ -32,15 +32,24 @@ struct ReceiptReviewView: View {
             fingerprint: state.receipt.fingerprint, amountMinorUnits: draft.amountMinorUnits, date: draft.date,
             merchant: draft.merchant,
             receipts: receipts.map { ReceiptFingerprintEntry(id: $0.id, fingerprint: $0.imageFingerprint) },
-            transactions: transactions.map(\.record), calendar: .current)
+            transactions: Self.duplicateCandidates(transactions, amountMinorUnits: draft.amountMinorUnits), calendar: .current)
+    }
+
+    /// Only expenses with the same amount can match, so records are built for those rows alone.
+    /// The result is the same as passing every transaction to the duplicate check.
+    static func duplicateCandidates(_ transactions: [MoneyTransaction], amountMinorUnits: Int64?) -> [TransactionRecord] {
+        guard let amount = amountMinorUnits, amount > 0 else { return [] }
+        return transactions.filter { CurrencyMath.clampedAmount($0.amountMinorUnits) == amount }.map(\.record)
     }
 
     var body: some View {
+        // Computed once per update and shared by the list and the dialog.
+        let matches = duplicates
         NavigationStack {
             Form {
                 imageSection
                 statusSection
-                if !duplicates.isEmpty { duplicatesSection }
+                if !matches.isEmpty { duplicatesSection(matches) }
                 amountSection
                 detailsSection
                 categorySection
@@ -56,7 +65,7 @@ struct ReceiptReviewView: View {
                 Button("Save Anyway") { save() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(duplicates.first?.message ?? "")
+                Text(matches.first?.message ?? "")
             }
             .alert("Can't Save", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
@@ -81,7 +90,8 @@ struct ReceiptReviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: 260)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Receipt image. Double-tap to enlarge.")
+            .accessibilityLabel("Receipt image")
+            .accessibilityHint("Enlarges the receipt")
         }
     }
 
@@ -90,7 +100,7 @@ struct ReceiptReviewView: View {
         if state.ocrFailed {
             Section {
                 Label("No text could be read. Enter the details manually.", systemImage: "text.badge.xmark")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
             }
         } else {
             Section {
@@ -101,12 +111,12 @@ struct ReceiptReviewView: View {
         }
     }
 
-    private var duplicatesSection: some View {
+    private func duplicatesSection(_ matches: [DuplicateMatch]) -> some View {
         Section("Possible Duplicate") {
-            ForEach(duplicates) { match in
+            ForEach(matches) { match in
                 VStack(alignment: .leading, spacing: 8) {
                     Label(match.message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.warning)
                     if let id = match.transactionId, canLink(to: id) {
                         Button("Attach Receipt to That Expense Instead") { link(to: id) }
                             .buttonStyle(.bordered)
@@ -206,6 +216,7 @@ struct ReceiptReviewView: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFit()
                         .frame(minWidth: 300)
+                        .accessibilityLabel("Receipt image")
                 }
             }
             .toolbar {

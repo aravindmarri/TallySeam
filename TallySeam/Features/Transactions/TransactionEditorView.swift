@@ -153,13 +153,15 @@ struct TransactionEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Looks like a credit-card payment", systemImage: "exclamationmark.triangle.fill")
                     .font(.headline)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
                 Text("Card purchases are already counted as expenses when you make them. Recording the card payment as an expense would count that spending twice.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button("Record as Transfer Instead", action: convertToTransfer)
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
+                Button(action: convertToTransfer) {
+                    Text("Record as Transfer Instead").foregroundStyle(Theme.onBrand)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.warning)
             }
             .padding(.vertical, 4)
         }

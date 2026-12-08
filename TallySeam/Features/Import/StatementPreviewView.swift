@@ -126,7 +126,7 @@ struct StatementPreviewView: View {
         Section {
             if let dup = duplicateOf {
                 Label("This exact file was already imported on \(dup.importedAt.formatted(date: .abbreviated, time: .omitted)).",
-                      systemImage: "doc.on.doc").foregroundStyle(.orange)
+                      systemImage: "doc.on.doc").foregroundStyle(Theme.warning)
                 NavigationLink("Open the Saved Statement") { StatementDetailView(statementId: dup.id) }
             } else {
                 Picker("Statement account", selection: $saveAccountId) {
@@ -232,7 +232,7 @@ struct StatementPreviewView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(issue.text).font(.callout.monospaced()).lineLimit(2).foregroundStyle(.primary)
                         Text("Page \(issue.page), line \(issue.line): \(issue.reason). Tap to enter it by hand.")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Theme.warning)
                     }
                 }
             }
@@ -280,12 +280,12 @@ struct StatementLineRow: View {
                 Text(line.transactionDate.formatted(date: .abbreviated, time: .omitted))
                 if let posted = line.postingDate { Text("posted \(posted.formatted(.dateTime.month(.abbreviated).day()))") }
                 Text("· \(line.kind.displayName)")
-                if line.isPending { Text("· Pending").foregroundStyle(.orange) }
+                if line.isPending { Text("· Pending").foregroundStyle(Theme.warning) }
                 if line.isEdited { Text("· Edited") }
             }
             .font(.caption).foregroundStyle(.secondary)
             if line.confidence < .high, let note = line.note {
-                Text(note).font(.caption).foregroundStyle(.orange)
+                Text(note).font(.caption).foregroundStyle(Theme.warning)
             }
         }
         .accessibilityElement(children: .combine)
@@ -301,9 +301,13 @@ struct OptionalDateRow: View {
         if let value = date {
             HStack {
                 DatePicker(title, selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
-                Button { date = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Clear \(title)")
+                Button { date = nil } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear \(title)")
             }
         } else {
             LabeledContent(title) {

@@ -1,13 +1,17 @@
 # Device acceptance tests
 
-Manual tests on a real iPhone, run on the TestFlight build before it is submitted to App Review. CI tests run only on the
-simulator, so nothing here has been checked on a device yet.
+The final checklist for a real iPhone, run on the TestFlight build before it is submitted to App Review. CI tests run only
+on the simulator, so nothing here has been checked on a device yet.
 
 ## Rules
 
 - **Synthetic data only.** Use made-up merchants, amounts and statements. Never use real bank statements, receipts or
   backups, and never commit screenshots of the tests.
-- Run every section once in **Airplane Mode** with Wi-Fi and Bluetooth off (test DEV-OFF-01), unless a test says otherwise.
+- Run the app's features in **Airplane Mode** with Wi-Fi and Bluetooth off (test DEV-OFF-01). Only these steps need the
+  network: installing from TestFlight (section 1, DEV-UPD-04, DEV-UPD-10, section 17 and section 20) and DEV-OFF-03.
+- **iPhone Settings >** means the iPhone Settings app. **Settings >** on its own means the Settings tab in TallySeam.
+- With Require Face ID on, going to the Home Screen locks TallySeam and closes any open sheet. Unsaved drafts are
+  discarded; this is by design. Keep the lock off unless a test says to turn it on.
 - Mark each test **Pass**, **Fail** or **Not run**. For a failure, open a GitHub issue with synthetic details and put its
   number in Notes.
 - Record the summary in [BUILD_STATUS.md](BUILD_STATUS.md) (see [Recording results](#recording-results)).
@@ -17,8 +21,10 @@ simulator, so nothing here has been checked on a device yet.
 | Field | Value |
 |---|---|
 | Build (version and build number, from Settings > About > Version and TestFlight) | |
-| Device model | |
-| iOS version | |
+| Previous build used for section 11 (version, build number, commit) | |
+| Main iPhone: model and iOS version | |
+| iOS 17 iPhone (section 17): model and iOS version | |
+| iPad (section 20): model and iPadOS version | |
 | Date | |
 | Tester | |
 
@@ -26,28 +32,39 @@ simulator, so nothing here has been checked on a device yet.
 
 - A text PDF statement and a scanned (image-only) PDF statement with made-up lines.
 - A password-protected PDF statement.
-- A CSV statement with about 20 rows, and a large CSV with 10,000 to 50,000 rows.
+- A CSV statement with about 20 rows.
+- A large CSV with 10,000 to 49,999 data rows plus a header row, under 10 MB (the 50,000-row limit counts the header).
+  Also one CSV with 50,000 data rows plus a header.
 - A printed or on-screen receipt with made-up items, and a screenshot of a made-up digital receipt.
-- A backup made by the v1.5 release (tag v1.5, commit 8451edf), which writes file format v1, with a known number of items.
-- A backup with amounts above the limit: made by the v1.5 release with a transaction above 100,000,000,000.00. If it does not accept
-  that amount, mark DEV-BAK-07 Not run and note it.
-- An unrelated file, for example a `.txt` note.
+- A file in a format the importer refuses, for example a synthetic `.xlsx` or `.ofx` file.
+- An unrelated file that is not a backup, for example a `.txt` note.
+- The v1.5 IPA. 1.5 was never on TestFlight, so it has to be sideloaded. Download the `TallySeam-unsigned-ipa` artifact
+  from the iOS Build run for commit `8451edf` on `main` before it expires (artifacts are kept for 14 days). Keep it
+  offline with its `.sha256` file and `BUILD_INFO.txt`. If it has expired, run the iOS Build workflow by hand
+  (workflow_dispatch) on tag `v1.5` and check that `BUILD_INFO.txt` shows commit `8451edf`.
+- Made while 1.5 is installed for DEV-UPD-01 and DEV-UPD-02:
+  - a backup made by the v1.5 release (tag v1.5, commit 8451edf), which writes file format v1, with a known number of
+    items;
+  - a backup with amounts above the limit: made by 1.5 with a transaction above 100,000,000,000.00. If 1.5 does not
+    accept that amount, mark DEV-BAK-07 Not run and note it.
+- For DEV-ROB-08: as many synthetic receipts as practical (several hundred), so that a backup comes close to the 300 MB
+  limit.
 
 ## 1. Install and first launch
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-INS-01 | Install TestFlight, accept the invitation, install TallySeam. | Installs. Settings > About > Version shows 1.6. The build number in TestFlight is above 10000. | | |
+| DEV-INS-01 | First do the TestFlight internal testing step in [RELEASE_SIGNING.md](RELEASE_SIGNING.md#each-release) (step 7). Install TestFlight, accept the invitation, install TallySeam. | Installs. Settings > About > Version shows 1.6. The build number in TestFlight is above 10000 and matches the run summary. | | |
 | DEV-INS-02 | Delete any copy of TallySeam. Install and open it. | The Getting Started guide appears (welcome, then "How do you usually pay?"). No permission prompts at launch. | | |
-| DEV-INS-03 | In the guide, choose two payment types and finish. | Home appears. Settings > Payment Methods lists the two types. Default categories exist. No sample transactions. | | |
-| DEV-INS-04 | Settings > Getting Started. Choose the same types again and finish. | Nothing is duplicated. | | |
+| DEV-INS-03 | In the guide, choose two payment types, then tap Go to dashboard. | Home appears. Settings > Payment Methods lists the two types. Default categories exist. No sample transactions. | | |
+| DEV-INS-04 | Settings > Getting Started. | The types already added show "Already added" and can't be chosen. Nothing is duplicated. | | |
 | DEV-INS-05 | Delete and reinstall. Skip the guide. Force-quit and reopen. | The guide does not appear again. | | |
 
 ## 2. Offline
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-OFF-01 | Turn on Airplane Mode, turn off Wi-Fi and Bluetooth. Run sections 3 to 12. | Every feature works. No message about the network. | | |
+| DEV-OFF-01 | Turn on Airplane Mode, turn off Wi-Fi and Bluetooth. Run sections 3 to 10, 12 to 16, 18 and 19. | Every feature works. No message about the network. | | |
 | DEV-OFF-02 | Still offline: tap Settings > Privacy > Privacy Policy, then Settings > About the Developer > Website. | Safari opens (and shows it is offline). TallySeam itself is unaffected. | | |
 | DEV-OFF-03 | Online: tap Settings > Privacy > Privacy Policy, then Settings > Support Website. | Safari opens `https://aravindmarri.github.io/TallySeam/privacy.html` and `.../support.html`. | | |
 
@@ -62,6 +79,7 @@ simulator, so nothing here has been checked on a device yet.
 | DEV-TXN-05 | Transactions: search by merchant, then use Filters. | Results match. Clear All Filters restores the list. | | |
 | DEV-TXN-06 | Try to save an amount above 100,000,000,000.00. | The amount is not accepted, and no transaction with that amount is saved. | | |
 | DEV-TXN-07 | Force-quit (swipe up in the app switcher) and reopen. | All changes are kept. | | |
+| DEV-TXN-08 | In a USD expense, type the amount 0.125, then 1,234.50. | 0.125 is not accepted and nothing is saved. 1,234.50 saves as 1,234.50. | | |
 
 ## 4. Receipts
 
@@ -74,6 +92,7 @@ simulator, so nothing here has been checked on a device yet.
 | DEV-RCP-05 | Delete the app's camera permission in iPhone Settings, then tap Take Photo. | A clear message; no crash. Choose Photo still works. | | |
 | DEV-RCP-06 | Force-quit and reopen. Open a saved receipt. | The image and fields are kept. | | |
 | DEV-RCP-07 | Home > Import Receipt. | The Import tab opens. | | |
+| DEV-RCP-08 | Save a receipt, then scan the same receipt again. | The "Possible Duplicate" section appears. Save asks you to choose Save Anyway or Cancel. Cancel saves nothing. | | |
 
 ## 5. Statements and CSV
 
@@ -85,8 +104,8 @@ simulator, so nothing here has been checked on a device yet.
 | DEV-STM-04 | Import the password-protected PDF. Enter a wrong password, then the right one. | Wrong password: clear message. Right password: it opens. | | |
 | DEV-STM-05 | Settings > Backup & Data > Import Bank Statement (CSV). Map the columns, check the preview, import. | Rows import. Importing the same file again adds nothing. | | |
 | DEV-STM-06 | Import a CSV through Import tab > Choose Files. | Same column mapping and preview. The mapping is remembered for the same columns. | | |
-| DEV-STM-07 | Import the unrelated file. | A clear "can't be imported" message. | | |
-| DEV-STM-08 | Settings > Backup & Data > Export Transactions (CSV). Open the file in Files. | The file has all transactions. Text that starts with `=` is not run as a formula. | | |
+| DEV-STM-07 | Import tab > Choose Files > the `.xlsx` (or `.ofx`) file. | "Excel (XLSX) files can't be imported yet. Export the statement as PDF or CSV instead." (for `.ofx`: "OFX files can't be imported yet. …"). Nothing is saved. | | |
+| DEV-STM-08 | Settings > Backup & Data > Export Transactions (CSV). Open the file in Files. | The file has all transactions. Text that starts with `=` is not run as a formula. The file name has today's local date. | | |
 | DEV-STM-09 | Settings > Backup & Data > Delete Saved Statements. | Statements are removed. Transactions stay. | | |
 
 ## 6. Budgets
@@ -100,16 +119,20 @@ simulator, so nothing here has been checked on a device yet.
 
 Reminders need a real device and time to pass. Keep the phone locked while waiting.
 
+Known limit (not a failure): a monthly bill due on the 29th or 30th that lands on the last day of a month (for example
+Jan 30 → Feb 28) stays on the last day of each month after that (→ Mar 31).
+
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-BIL-01 | Settings > Recurring Bills. Add a bill due today. Record a payment on another bill, skip a third. | Next due dates move correctly. Bills are not counted as spending. | | |
+| DEV-BIL-01 | Settings > Recurring Bills. Add three bills: one due today and two others. Record a payment on the second, skip the third. | Next due dates move one period. Recording a payment adds exactly one expense; a bill that has not been paid is never counted as spending. | | |
 | DEV-BIL-02 | Settings > Reminders > turn on Bill Reminders. | The notification permission prompt appears only now. | | |
-| DEV-BIL-03 | Allow. Remind Me: on the day; Time: 2 minutes from now. Lock the phone and wait. | A reminder arrives. It says a bill is due, without the bill's name or amount. | | |
+| DEV-BIL-03 | Allow. Remind Me: On the due date; Time: 2 minutes from now. Lock the phone and wait. | A reminder arrives. It says a bill is due, without the bill's name or amount. | | |
 | DEV-BIL-04 | Turn on Show Bill Names and Amounts. Set the time 2 minutes ahead again and wait. | The reminder shows the bill name and amount. | | |
 | DEV-BIL-05 | Leave the detailed reminder in Notification Center. Open TallySeam and mark that bill paid. | The delivered reminder is removed from Notification Center. | | |
-| DEV-BIL-06 | Get another detailed reminder, then turn off Show Bill Names and Amounts. | The detailed delivered reminder is removed. | | |
-| DEV-BIL-07 | Get another reminder, then turn Bill Reminders off. | All TallySeam reminders are removed. Other apps' notifications stay. | | |
+| DEV-BIL-06 | Add or edit a bill to be due today. Set the time 2 minutes ahead and wait for a detailed reminder. Then turn off Show Bill Names and Amounts. | The detailed delivered reminder is removed. | | |
+| DEV-BIL-07 | Add or edit a bill to be due today. Set the time 2 minutes ahead and wait for a reminder. Then turn Bill Reminders off. | All TallySeam reminders are removed. Other apps' notifications stay. | | |
 | DEV-BIL-08 | Delete and reinstall. Turn on Bill Reminders and choose Don't Allow. | The toggle stays off. The footer explains how to turn on notifications in iPhone Settings. | | |
+| DEV-BIL-09 | With bills due today and tomorrow and reminders on, leave TallySeam in the background. iPhone Settings > General > Date & Time: turn off Set Automatically and choose a time zone several hours away. Return to TallySeam, then force-quit and reopen it. Set the time zone back afterwards. | Before and after the relaunch, write down the bills' due status, the day grouping in Transactions and the time of the next reminder. After the relaunch all three follow the new time zone. No transaction moves to another month in the totals. | | |
 
 ## 8. Reports
 
@@ -128,25 +151,27 @@ Reminders need a real device and time to pass. Keep the phone locked while waiti
 | DEV-SEC-03 | Let Face ID fail (cover your face), then use the passcode. | The device passcode unlocks the app. | | |
 | DEV-SEC-04 | Cancel the authentication. | The app stays locked and offers Unlock again. | | |
 | DEV-SEC-05 | Open the app switcher, with the lock on and with it off. | A privacy cover hides the whole app in both cases. | | |
-| DEV-SEC-06 | Open the transaction editor (a sheet) and type a draft. Open the app switcher, then return. | The cover hides the sheet. After returning (and unlocking), the draft is still there. | | |
+| DEV-SEC-06 | Open the transaction editor (a sheet) and type a draft. Open the app switcher, then return. | The cover hides the sheet. After returning, the draft is still there. | | |
 | DEV-SEC-07 | Show a delete confirmation alert. Open the app switcher. | The cover hides the alert too. | | |
 | DEV-SEC-08 | Turn the lock off. | Turning it off needs authentication. | | |
+| DEV-SEC-09 | Test iPhone only (removing the passcode also removes Apple Pay cards and other passcode-protected items). With the lock on, turn off the passcode in iPhone Settings > Face ID & Passcode. Open TallySeam. Then set a passcode again and reopen TallySeam from the Home Screen. | Without a passcode the app opens with no lock screen, Require Face ID is disabled and the footer says "Set up a passcode in the iPhone Settings app to use the app lock." After the passcode is set again, the lock works again. No data is lost. | | |
+| DEV-SEC-10 | With the lock on, open the transaction editor and type a draft. Go to the Home Screen, return and unlock. | The sheet is closed and the unsaved draft is discarded (by design). Saved records are unchanged. | | |
 
 ## 10. Backups
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
 | DEV-BAK-01 | Settings > Backup & Data > Export Encrypted Backup. Try a 7-character password, then two different passwords. | Short password refused. Mismatch shown. | | |
-| DEV-BAK-02 | Export with a valid password. Save to Files. Note the item counts in the app. | The file is saved (file format v2). | | |
+| DEV-BAK-02 | Export with a valid password. Save to Files. Note the item counts in the app. | The file is saved (file format v2). The file name has today's local date. | | |
 | DEV-BAK-03 | Import Backup with the same file and password on the same iPhone. | The summary shows nothing new was added. No duplicates. | | |
 | DEV-BAK-04 | Import the same file again. | Again nothing is added (restore twice adds nothing). | | |
-| DEV-BAK-05 | Import with a wrong password. | A clear message. Nothing is imported. | | |
+| DEV-BAK-05 | Import with a wrong password. | "The password is wrong or the file is damaged." Nothing is imported. | | |
 | DEV-BAK-06 | Import the unrelated file as a backup. | "This file isn't a TallySeam backup." Nothing is imported. | | |
 | DEV-BAK-07 | Import the backup with over-limit amounts. Choose Cancel in the confirmation. | The confirmation says how many amounts are above the limit and what the limit is. Cancel imports nothing: item counts are unchanged. | | |
-| DEV-BAK-08 | Import it again and choose Restore at Limit. | Items are added. The over-limit amounts are stored at the limit. | | |
-| DEV-BAK-09 | Delete All Data. Import the backup from DEV-BAK-02. | All items return, including receipt images, statements, investments, splits and subscriptions. Counts match DEV-BAK-02. | | |
+| DEV-BAK-08 | Import it again and choose Restore at Limit. | "Working…" shows until the restore is done. Items are added. The over-limit amounts are stored at the limit. | | |
+| DEV-BAK-09 | Delete All Data. Import the backup from DEV-BAK-02. | "Working…" shows until the restore is done. All items return, including receipt images, statements, investments, splits and subscriptions. Counts match DEV-BAK-02. Settings such as currency and appearance are not restored (they are not in a backup, as the support page says). | | |
 | DEV-BAK-10 | Import the file format v1 backup made by the v1.5 release (tag v1.5, commit 8451edf). Then import it again. | First import adds its items. Second import adds nothing. | | |
-| DEV-BAK-11 | Optional, on a device still running the v1.5 release (tag v1.5, commit 8451edf): import a backup made by 1.6. | The v1.5 release refuses it ("This file isn't a TallySeam backup."). This is expected and documented on the support page. | | |
+| DEV-BAK-11 | Optional, on a device still running the v1.5 release (tag v1.5, commit 8451edf): import a backup made by 1.6. | 1.5 refuses it with "This file isn't a TallySeam backup." This is expected, and the support page explains it. | | |
 
 ## 11. Update keeps data
 
@@ -154,33 +179,34 @@ Use the same bundle ID throughout. Do not delete the app between steps.
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-UPD-01 | Delete TallySeam from the test iPhone. Install the previous release: the IPA of the v1.5 release (tag v1.5, commit 8451edf) with Sideloadly, or the previous TestFlight build, bundle ID unchanged. | The old version runs. | | |
-| DEV-UPD-02 | Turn on the Face ID lock. Enter synthetic data in every area: transactions with a counted month, a refund and a transfer; a receipt photo; a bill with reminders on; a budget; a custom category; an imported statement with a confirmed match and a running balance; an investment and a monthly check-in; a split person, a split and a settle-up; a subscription link. Change the reconciliation date window, the reminder time and the diagnostics settings. Write down the Home and Reports totals. | Data entered. | | |
+| DEV-UPD-01 | Delete TallySeam from the test iPhone. Install the v1.5 IPA (tag v1.5, commit 8451edf, see Test files) with Sideloadly, bundle ID unchanged. 1.5 was never on TestFlight, so it has to be sideloaded. | The old version runs. | | |
+| DEV-UPD-02 | Turn on the Face ID lock. Enter synthetic data in every area: transactions with a counted month, a refund and a transfer; one transaction above 100,000,000,000.00; a receipt photo; a bill with reminders on; a budget; a custom category; an imported statement with a confirmed match and a running balance; an investment and a monthly check-in; a split person, a split and a settle-up; a subscription link. Change the reconciliation date window, the reminder time and the diagnostics settings. Make the two 1.5 backups listed in Test files. Write down the Home and Reports totals. | Data entered. Backups saved. | | |
 | DEV-UPD-03 | Export an encrypted backup and copy it off the iPhone as a safety net. | Backup saved. | | |
-| DEV-UPD-04 | Install the new build over the old one without deleting it (Sideloadly with the same Apple Account and bundle ID, or TestFlight). | The update installs. | | |
+| DEV-UPD-04 | Install the new build over the old one without deleting it (a 1.6 IPA re-signed with Sideloadly, same Apple Account and bundle ID; for TestFlight see DEV-UPD-10). | The update installs. | | |
 | DEV-UPD-05 | Open TallySeam. | Face ID is still required. The Getting Started guide does not appear. | | |
-| DEV-UPD-06 | Check every area from DEV-UPD-02. | All records, receipt images, Home and Reports totals are the same. Settings and preferences are kept. | | |
+| DEV-UPD-06 | Check every area from DEV-UPD-02. Open the over-limit transaction, change its note and save. | All records, receipt images, Home and Reports totals are the same, apart from the over-limit transaction. That one shows 100,000,000,000.00, totals still work, and after the save it is stored at the limit. Settings and preferences are kept. | | |
 | DEV-UPD-07 | Check pending reminders (wait for the next one, or set the time 2 minutes ahead). | Reminders arrive once, with no duplicates. | | |
 | DEV-UPD-08 | Use features new in this version (for example, export a backup). Force-quit and reopen. | They work, and data is kept after relaunch. | | |
 | DEV-UPD-09 | Restart the iPhone. Wait one minute before unlocking. Then unlock and open TallySeam. | The app opens normally after unlock, with no "Unable to Open Data" error. | | |
-| DEV-UPD-10 | If 1.5 was sideloaded: install the TestFlight 1.6 build over it. | Record whether the data is kept. If not, restore the backup from DEV-UPD-03 and record that testers must do the same. | | |
+| DEV-UPD-10 | Install the TestFlight 1.6 build over the sideloaded build. | Record whether the data is kept. If not, restore the backup from DEV-UPD-03 and record that testers must do the same. | | |
 | DEV-UPD-11 | Record both build numbers, the device, iOS version and result in BUILD_STATUS.md. | Recorded. | | |
 
 ## 12. Delete All Data
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-DEL-01 | With the app lock on: Settings > Backup & Data > Delete All Data. Try the button before typing, then type DELETE and confirm. | The button works only after DELETE is typed. All records and receipt images are gone. Default categories return. The app lock is still on. Currency and appearance are reset. | | |
+| DEV-DEL-01 | With the app lock and Bill Reminders on: Settings > Backup & Data > Delete All Data. Try the button before typing, then type DELETE and confirm. | The button works only after DELETE is typed. All records and receipt images are gone. Default categories return. Currency and appearance are reset. The app lock is still on, and Bill Reminders and Smart Suggestions keep their settings, as the screen says. | | |
 | DEV-DEL-02 | iPhone Settings > General > iPhone Storage > TallySeam, before and after DEV-DEL-01. | Documents & Data shrinks after receipts are deleted. | | |
 
 ## 13. Accessibility and appearance
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-A11Y-01 | Set the largest text size (Settings > Accessibility > Display & Text Size > Larger Text, maximum). Visit every tab, the transaction editor, receipt review, statement preview, backup and lock screens. | Text is readable and not cut off where it matters. Every button can be reached and tapped. | | |
-| DEV-A11Y-02 | Turn on VoiceOver. Unlock the app, switch tabs, add a transaction, scan a receipt, export a backup. | Every control has a clear label. The flows can be completed with VoiceOver alone. Charts have a spoken summary. | | |
-| DEV-A11Y-03 | Turn on Dark Mode. Then set Settings > Preferences > Appearance to Light, Dark and System. | All screens are readable in both themes. The app setting overrides the system as chosen. | | |
-| DEV-A11Y-04 | Optional: Bold Text, Increase Contrast, Reduce Motion. | Nothing breaks. | | |
+| DEV-A11Y-01 | iPhone Settings > Accessibility > Display & Text Size > Larger Text: turn on Larger Accessibility Sizes and set the largest size. Visit every tab, the transaction editor, receipt review, statement preview, backup and lock screens. | Text is readable and not cut off where it matters. Home summary cards show one per row and amounts wrap. Every button can be reached and tapped. | | |
+| DEV-A11Y-02 | Turn on VoiceOver. Unlock the app, switch tabs, add a transaction, scan a receipt, export a backup. Split an expense and pick a category icon. | Every control has a clear label. Split participants are read as selected or not. Category icons have spoken names. The flows can be completed with VoiceOver alone. Charts have a spoken summary. | | |
+| DEV-A11Y-03 | Turn on Dark Mode in iPhone Settings > Display & Brightness. Then set Settings > Preferences > Appearance to Light, Dark and System. | All screens are readable in both themes. Filled teal buttons (Unlock, Set Up Accounts, Monthly check-in) have white labels in light mode and dark labels in dark mode. The app setting overrides the system as chosen. | | |
+| DEV-A11Y-04 | Turn on Bold Text and Increase Contrast (iPhone Settings > Accessibility > Display & Text Size), and Reduce Motion. | Nothing breaks. Text stays readable. | | |
+| DEV-A11Y-05 | In light and dark mode, measure text contrast with Accessibility Inspector (Xcode on a Mac). Without a Mac, take a screenshot with synthetic data, check the colours with a contrast checker on the computer and delete the screenshot afterwards. Check: income and expense amounts, budget "over" text, the hero text on Investments and Subscriptions, the filled buttons above and Record as Transfer Instead, warning text, and the launch tagline. | Each ratio is at least 4.5:1 (3:1 for large text). Write the lowest ratios in BUILD_STATUS.md. Also check the Getting Started and empty-state buttons in dark mode, warning text on the statement preview, statement detail, reconciliation, Backup & Data and Bills screens, and overdue bills. | | |
 
 ## 14. Apple Intelligence suggestions
 
@@ -194,19 +220,24 @@ Use the same bundle ID throughout. Do not delete the app between steps.
 
 ## 15. Limits and stress
 
+Keep the app lock off in this section unless a test says to turn it on.
+
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
 | DEV-ROB-01 | Fill the iPhone until less than about 200 MB is free. Add transactions, scan a receipt, export a backup. | Clear error messages if something can't be saved. No crash. No data lost. | | |
-| DEV-ROB-02 | Import the large CSV (10,000 to 50,000 rows). Then scroll Transactions and open Reports. | Import finishes with progress shown. Scrolling stays smooth. Write down the import time and the time Reports takes to open. | | |
+| DEV-ROB-02 | Settings > Backup & Data > Import Bank Statement (CSV) with the large CSV (under 50,000 data rows). Then try the file with 50,000 data rows. Then type in the Transactions search, toggle filters, scroll, and open Reports. | "Checking rows…" shows while rows are checked, and "Adding transactions…" after you tap Import until the save is done. The 50,000-row file shows "The file has more than 50000 rows. Split it into smaller files." Typing, filters and scrolling stay smooth. Write down the save time and the time Reports takes to open. A crash or watchdog termination is a Fail. | | |
 | DEV-ROB-03 | Import a long synthetic PDF (up to 300 pages). Cancel once, then import fully. | Progress shown. Cancel stops it. No crash. | | |
-| DEV-ROB-04 | Start a large import, then open several heavy apps (camera, a game) and return. | TallySeam resumes or relaunches cleanly. No data lost. With Developer Diagnostics on, any memory warnings appear in Logs. | | |
+| DEV-ROB-04 | Start a large import, then open several heavy apps (camera, a game) and return. | TallySeam resumes or relaunches cleanly. No data lost. With Developer Diagnostics on, any memory warnings appear in Application Logs. | | |
 | DEV-ROB-05 | Take a phone call or open Control Center while saving a transaction. | The save completes or can be repeated. No duplicates. | | |
+| DEV-ROB-06 | Import a large backup with receipt images. While "Working…" shows, go to the Home Screen and return. Repeat, then force-quit during the import and reopen. Then repeat with Require Face ID on. | No crash. After the relaunch the item counts match either before or after a full import, never a partial set. Importing the same file again adds nothing. With the lock on, record whether the summary shows after unlocking and whether the items were added. | | |
+| DEV-ROB-07 | Start Export Encrypted Backup, then take a call or go to the Home Screen while "Working…" shows. Return and finish saving to Files. | No crash. The file is saved, or it can be exported again, and the saved file imports with the expected counts (as in DEV-BAK-03). | | |
+| DEV-ROB-08 | On the lowest-RAM supported iPhone, with Developer Diagnostics on, add the receipts from Test files. Export a backup close to the 300 MB limit, Delete All Data, then import it. If a Mac is available, watch Xcode's memory gauge. | Write down the backup size, any memory warnings in Application Logs, the peak memory (if measured) and whether the app was terminated. Termination is a Fail; open an issue so the backup size limit can be reviewed. | | |
 
 ## 16. Developer Diagnostics
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-DIA-01 | Settings > Developer Diagnostics > Enable Diagnostics. Use the app for a few minutes. | Logs show events. | | |
+| DEV-DIA-01 | Settings > Developer Diagnostics > Enable Diagnostics. Use the app for a few minutes. | Application Logs shows events. | | |
 | DEV-DIA-02 | Export Diagnostic Report. Review the preview, confirm, save to Files. Unzip it on a computer. | `TallySeam-Diagnostics-YYYY-MM-DD.zip` is created. It contains no merchant names, amounts, titles or other personal data. | | |
 | DEV-DIA-03 | Turn on crash and diagnostic reports. Check again after a day. | Record whether iOS delivered any MetricKit report. | | |
 | DEV-DIA-04 | Look for the test buttons (Log INFO event, Simulate service failure, Add synthetic crash report). | They are not in the TestFlight build. | | |
@@ -216,21 +247,40 @@ Use the same bundle ID throughout. Do not delete the app between steps.
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-IOS17-01 | On an iPhone with iOS 17: install from TestFlight. Run DEV-INS-02, DEV-TXN-01, DEV-RCP-02, DEV-RCP-03, DEV-STM-01, DEV-STM-05, DEV-BIL-03, DEV-SEC-02, DEV-BAK-02, DEV-BAK-03 and DEV-AI-05. | All pass. | | |
+| DEV-IOS17-01 | On an iPhone with iOS 17: install from TestFlight. Run DEV-INS-02, DEV-TXN-01, DEV-RCP-02, DEV-RCP-03, DEV-STM-01, DEV-STM-05, DEV-BIL-03, DEV-SEC-02, DEV-SEC-05, DEV-SEC-07, DEV-BAK-02, DEV-BAK-03, DEV-BAK-10, DEV-LAU-01, DEV-LAU-04 and DEV-AI-05. | All pass. | | |
 
 ## 18. Launch animation
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-LAU-01 | Force-quit TallySeam, then open it. | On teal, the T is drawn (bar, then stem), its seams are stitched, then "TallySeam" and "Your money. Your device. Your control." fade in. It dissolves into the app in about a second. No white or black flash at any point. | | |
+| DEV-LAU-01 | Force-quit TallySeam, then open it. | On teal, the T is drawn (bar, then stem), its seams are stitched, then "TallySeam" and "Your money. Your device. Your control." fade in. It dissolves into the app in about a second. No white or black flash at any point. After a slow start (for example the first launch after an update, or with a lot of data) the finished logo fades in without being drawn; force-quit and open it again before marking a Fail. | | |
 | DEV-LAU-02 | Go to the Home Screen and reopen TallySeam. Repeat from the app switcher. | The animation does not play. The app (or the lock screen) is there at once. | | |
-| DEV-LAU-03 | Turn on Settings > Accessibility > Motion > Reduce Motion. Force-quit and open TallySeam. | Nothing is drawn or moves: the finished logo, name and tagline fade in, then dissolve. | | |
+| DEV-LAU-03 | Turn on iPhone Settings > Accessibility > Motion > Reduce Motion. Force-quit and open TallySeam. | Nothing is drawn or moves: the finished logo, name and tagline fade in, then dissolve. | | |
 | DEV-LAU-04 | With Require Face ID on, force-quit and open TallySeam, in light and in dark appearance. | The animation plays to the end with no white or black cover over it, dissolves into the lock screen, and the Face ID prompt then appears by itself. No data is visible before Face ID succeeds. Cancelling Face ID leaves the app locked with Unlock offered. | | |
 | DEV-LAU-05 | Delete and reinstall TallySeam, then open it. | The animation dissolves into the Getting Started guide. | | |
-| DEV-LAU-06 | Turn on Dark Mode. Force-quit and open TallySeam. Repeat with Settings > Preferences > Appearance set to Light while the system is dark. | The launch screen and the animation are the same darker teal; the colour never jumps. The app then shows in the chosen appearance. | | |
+| DEV-LAU-06 | Turn on Dark Mode in iPhone Settings. Force-quit and open TallySeam. Repeat with Settings > Preferences > Appearance set to Light while the system is dark. | The launch screen and the animation are the same darker teal; the colour never jumps. The app then shows in the chosen appearance. | | |
 | DEV-LAU-07 | Open TallySeam and tap during the animation. | The animation dissolves straight away. | | |
 | DEV-LAU-08 | Force-quit, open TallySeam and go to the Home Screen during the animation. Open the app switcher, then reopen. | The privacy cover hides the app in the switcher. On return the animation does not start again. | | |
 | DEV-LAU-09 | Turn on VoiceOver. Force-quit and open TallySeam. | VoiceOver says "TallySeam. Your money. Your device. Your control." and nothing underneath can be focused until the animation has gone. | | |
+
+## 19. Organize
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-CAT-01 | Settings > Categories. Add a category and rename it. Delete a category that transactions use. Then delete an unused one. | Deleting a used category opens a sheet to move its transactions; after you pick a category (or leave them uncategorized) they move. Deleting an unused category asks for confirmation, then deletes it. | | |
+| DEV-PM-01 | Settings > Payment Methods. Add one with last four digits, use it on a transaction, then deactivate it. | The new-transaction picker no longer offers it. The existing transaction shows it with "(inactive)" in the editor. | | |
+| DEV-INV-01 | Settings > Investments. Add an investment; type 1,000 as the shares, then 1000. Record a monthly check-in, then record the same month again. | With 1,000 Save stays disabled; 1000 saves. The second check-in replaces the first; no duplicate month. | | |
+| DEV-SPL-01 | Settings > Splits. Add a person. Split an expense with them, then record their payment for their share. | Balances update and reach zero after the payment. | | |
+| DEV-SPL-02 | Split an expense of 30.00 so the other person's share is 20.00. Edit the expense amount to 10.00 and save. | The save is refused with "This expense is split. Edit or remove the split first so the shares still fit." Nothing changes. | | |
+| DEV-SUB-01 | Add a recurring bill in the Subscriptions category and set its Subscription type. Open Settings > Subscriptions. Force-quit and reopen. | The bill appears under that type with monthly and yearly figures. The type is kept after the relaunch. | | |
+
+## 20. iPad compatibility mode
+
+The app is iPhone only, but App Review may run it on an iPad in compatibility mode.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-IPAD-01 | On an iPad with iPadOS 17 or later, install the TestFlight build. Do the first launch and launch animation, add a transaction, Take Photo and Choose Photo or Screenshot, import a statement from Files, export a backup and import it, turn on the app lock and lock and unlock (check the privacy cover). Rotate the iPad. | Everything works with no crash. The app stays in portrait with no broken layout. | | |
 
 ## Recording results
 
@@ -240,9 +290,13 @@ issue number. Do not include screenshots or any real data.
 ```markdown
 ## Device acceptance: <version> (<build number>), <date>
 
-| Device | iOS | Tester | Passed | Failed | Not run |
-|---|---|---|---|---|---|
-| | | | | | |
+Previous build for the update test: <version> (<build number>), commit <sha>, installed with <Sideloadly or TestFlight>
+
+| Device | iOS or iPadOS | Sections run | Tester | Passed | Failed | Not run |
+|---|---|---|---|---|---|---|
+| <main iPhone> | | 1-16, 18, 19 | | | | |
+| <iOS 17 iPhone> | | 17 | | | | |
+| <iPad> | | 20 | | | | |
 
 | Section | Result | Notes |
 |---|---|---|
@@ -258,13 +312,16 @@ issue number. Do not include screenshots or any real data.
 | 10. Backups | | |
 | 11. Update keeps data | | |
 | 12. Delete All Data | | |
-| 13. Accessibility and appearance | | |
+| 13. Accessibility and appearance | | Lowest contrast ratios: |
 | 14. Apple Intelligence suggestions | | |
-| 15. Limits and stress | | |
+| 15. Limits and stress | | Backup size and peak memory (DEV-ROB-08): |
 | 16. Developer Diagnostics | | |
 | 17. iOS 17 | | |
 | 18. Launch animation | | |
+| 19. Organize | | |
+| 20. iPad compatibility mode | | |
 
+DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue
 ```
 

@@ -174,7 +174,7 @@ struct DataManagementView: View {
         }
         .alert("Amounts Above the Limit", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
                presenting: pendingRestore) { pending in
-            Button("Restore at Limit") { restoreBackup(pending.payload, allowingLimitedAmounts: true) }
+            Button("Restore at Limit") { Task { await restoreBackup(pending.payload, allowingLimitedAmounts: true) } }
             Button("Cancel", role: .cancel) {}
         } message: { pending in
             Text(Self.limitConfirmationMessage(pending.preflight))
@@ -207,20 +207,32 @@ struct DataManagementView: View {
         }
     }
 
-    static func csvFilename(now: Date = .now) -> String {
-        "TallySeam-Transactions-\(now.formatted(.iso8601.year().month().day()))"
+    nonisolated static func csvFilename(now: Date = .now, timeZone: TimeZone = .current) -> String {
+        "TallySeam-Transactions-\(fileDate(now, timeZone: timeZone))"
+    }
+
+    /// The date in a file name, as year-month-day on the user's own calendar day.
+    nonisolated static func fileDate(_ date: Date, timeZone: TimeZone) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
     }
 
     private func exportCSV() {
         do {
             let categories = try app.persistence.context.fetch(FetchDescriptor<SpendingCategory>())
             let methods = try app.persistence.context.fetch(FetchDescriptor<PaymentMethod>())
-            let text = CSVTransactionExporter.csv(
-                records: try app.transactions.allRecords(),
-                categoryNames: Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
-                paymentMethodNames: Dictionary(methods.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
-                calendar: .current)
-            csvExport = CSVDocument(text: text)
+            let records = try app.transactions.allRecords()
+            let categoryNames = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+            let paymentMethodNames = Dictionary(methods.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+            working = true
+            Task {
+                // The file text is built from plain records off the main actor.
+                let text = await Task.detached(priority: .userInitiated) {
+                    CSVTransactionExporter.csv(records: records, categoryNames: categoryNames,
+                                               paymentMethodNames: paymentMethodNames, calendar: .current)
+                }.value
+                working = false
+                csvExport = CSVDocument(text: text)
+            }
         } catch {
             resultMessage = error.localizedDescription
         }
@@ -232,20 +244,30 @@ struct DataManagementView: View {
             resultMessage = error.localizedDescription
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= CSVParser.maximumFileBytes else { throw CSVError.tooLarge }
-                let table = try CSVParser.parse(try CSVParser.decode(try Data(contentsOf: url)))
-                csvImport = CSVImportRequest(table: table)
-            } catch {
-                resultMessage = error.localizedDescription
+            working = true
+            Task {
+                // Read and parsed off the main actor; access to the file ends once it has been read.
+                let read = await Task.detached(priority: .userInitiated) { () -> Result<CSVTable, any Error> in
+                    do {
+                        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                        guard size <= CSVParser.maximumFileBytes else { throw CSVError.tooLarge }
+                        return .success(try CSVParser.parse(try CSVParser.decode(try Data(contentsOf: url))))
+                    } catch {
+                        return .failure(error)
+                    }
+                }.value
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                working = false
+                switch read {
+                case .success(let table): csvImport = CSVImportRequest(table: table)
+                case .failure(let error): resultMessage = error.localizedDescription
+                }
             }
         }
     }
 
-    static func defaultFilename(now: Date = .now) -> String {
-        "TallySeam-Backup-\(now.formatted(.iso8601.year().month().day()))"
+    nonisolated static func defaultFilename(now: Date = .now, timeZone: TimeZone = .current) -> String {
+        "TallySeam-Backup-\(fileDate(now, timeZone: timeZone))"
     }
 
     private func run(_ action: () throws -> String) {
@@ -310,22 +332,28 @@ struct DataManagementView: View {
                     return .failure(error)
                 }
             }.value
-            working = false
             switch opened {
             case .success(let backup):
                 if backup.preflight.needsConfirmation {
                     // Amounts are changed only after the user confirms. Cancel imports nothing.
+                    working = false
                     pendingRestore = backup
                 } else {
-                    restoreBackup(backup.payload, allowingLimitedAmounts: false)
+                    await restoreBackup(backup.payload, allowingLimitedAmounts: false)
                 }
             case .failure(let error):
+                working = false
                 resultMessage = error.localizedDescription
             }
         }
     }
 
-    private func restoreBackup(_ payload: BackupPayload, allowingLimitedAmounts: Bool) {
+    /// The restore itself runs on the main actor. The progress overlay is shown first and given a
+    /// moment to draw, and stays up until the restore finishes.
+    private func restoreBackup(_ payload: BackupPayload, allowingLimitedAmounts: Bool) async {
+        working = true
+        defer { working = false }
+        try? await Task.sleep(for: .milliseconds(50))
         do {
             let summary = try app.backup.restore(payload, allowingLimitedAmounts: allowingLimitedAmounts)
             resultMessage = Self.summaryMessage(summary)
@@ -399,7 +427,7 @@ struct BackupPasswordView: View {
                          : "Enter the password used when the backup was made.")
                 }
                 if isExport, !confirmation.isEmpty, password != confirmation {
-                    Text("The passwords don't match.").foregroundStyle(.orange)
+                    Text("The passwords don't match.").foregroundStyle(Theme.warning)
                 }
             }
             .brandScreen()
@@ -432,7 +460,7 @@ struct DeleteAllDataView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("This permanently erases all your transactions, receipts and their images, bills, budgets, payment methods and custom categories, and resets your other settings. The app lock stays as it is. It can't be undone.")
+                    Text("This permanently erases all your transactions, receipts and their images, bills, budgets, payment methods and custom categories, and resets currency and appearance. The app lock and your reminder and suggestion settings stay as they are. It can't be undone.")
                     Text("Export a backup first if you might need this data again.").foregroundStyle(.secondary)
                 }
                 Section("Type DELETE to confirm") {

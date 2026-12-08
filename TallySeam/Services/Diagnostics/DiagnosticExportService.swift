@@ -119,8 +119,9 @@ enum DiagnosticExportService {
         ]
     }
 
-    static func filename(_ date: Date) -> String {
-        "TallySeam-Diagnostics-\(date.formatted(.iso8601.year().month().day())).zip"
+    /// Named with the user's own calendar day, like backup and CSV exports; the report's contents stay in UTC.
+    static func filename(_ date: Date, timeZone: TimeZone = .current) -> String {
+        "TallySeam-Diagnostics-\(date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())).zip"
     }
 
     private static var exportFolder: URL {

@@ -55,6 +55,8 @@ enum BillSchedule {
     /// The due date one period after `dueDate`.
     /// Monthly and yearly bills due on the last day of a month stay on the last day
     /// (Jan 31 → Feb 29 → Mar 31), so they don't drift to the 28th or 29th.
+    /// Known limit: no anchor day is stored, so a bill on the 29th or 30th that lands on a
+    /// month's last day (Jan 30 → Feb 29) stays on the last day from then on (→ Mar 31).
     /// Returns nil for a custom rule without a valid interval.
     static func nextDueDate(after dueDate: Date, rule: RecurrenceRule, customIntervalDays: Int?, calendar: Calendar) -> Date? {
         switch rule {

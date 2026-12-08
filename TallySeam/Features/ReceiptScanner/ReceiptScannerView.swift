@@ -75,16 +75,28 @@ struct ReceiptScannerView: View {
             if receipts.isEmpty {
                 Text("No receipts imported.").foregroundStyle(.secondary)
             } else {
-                ForEach(receipts.prefix(20)) { receipt in
-                    recentRow(receipt)
+                let recent = Array(receipts.prefix(20))
+                let linked = Self.linkedTransactions(transactions, receiptIds: Set(recent.map(\.id)))
+                ForEach(recent) { receipt in
+                    recentRow(receipt, linked: linked[receipt.id])
                 }
             }
         }
     }
 
+    /// The first transaction linked to each receipt, found in one pass over the transactions.
+    static func linkedTransactions(_ transactions: [MoneyTransaction], receiptIds: Set<UUID>) -> [UUID: MoneyTransaction] {
+        var linked: [UUID: MoneyTransaction] = [:]
+        guard !receiptIds.isEmpty else { return linked }
+        for t in transactions {
+            guard let id = t.receiptId, receiptIds.contains(id), linked[id] == nil else { continue }
+            linked[id] = t
+        }
+        return linked
+    }
+
     @ViewBuilder
-    private func recentRow(_ receipt: Receipt) -> some View {
-        let linked = transactions.first { $0.receiptId == receipt.id }
+    private func recentRow(_ receipt: Receipt, linked: MoneyTransaction?) -> some View {
         let row = HStack(spacing: 12) {
             ReceiptThumbnail(relativePath: receipt.imageRelativePath, size: 44)
             VStack(alignment: .leading, spacing: 2) {

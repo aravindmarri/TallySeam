@@ -32,12 +32,21 @@ Related documents: [APP_STORE_READINESS.md](APP_STORE_READINESS.md) (checklist a
 4. **Decide the support contact.** Apple requires the Support URL to lead to real contact information (guideline 1.5).
    The support page links to GitHub Issues and private vulnerability reporting, which need a GitHub account. Decide whether
    to add a dedicated public support email address before submitting. If you add one, use an address made for TallySeam,
-   not a personal one. See the note at the top of `site/support.html`.
+   not a personal one.
+
+   `tools/check_app_store.py` rejects any email address in `site/` and any `mailto:` link (`check_site` and `check_url`),
+   and `pages.yml`, `ios-build.yml` and `testflight.yml` run that check. So the same pull request that adds the address
+   must also add an exact-match allow-list in `check_app_store.py` for that one TallySeam support address (every other
+   address and every other `mailto:` target stays rejected), and a test that accepts it and still rejects any other
+   address. Do not change the checker until an address has been chosen. If you keep GitHub-only contact, record that
+   decision and its guideline 1.5 risk in [APP_STORE_READINESS.md](APP_STORE_READINESS.md).
 
 ## 3. Signing and the first TestFlight build (Maintainer)
 
 Follow [RELEASE_SIGNING.md](RELEASE_SIGNING.md): register the App ID, create the app record, the certificate, profile and
-API key, set up the `app-store` environment, then push the `v1.6` tag and approve the deployment. Test the TestFlight build
+API key, set up the `app-store` environment, then push the `v1.6` tag and approve the deployment. Before the first install,
+create a TestFlight internal testing group, add yourself (and the owner of any second test device) and accept the
+invitation: [RELEASE_SIGNING.md, Each release, step 7](RELEASE_SIGNING.md#each-release). Then test the TestFlight build
 with [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md).
 
 ## 4. App Information

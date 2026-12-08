@@ -34,7 +34,9 @@ enum CurrencyMath {
 
     /// Parses user-typed amounts such as "12.50", "1,234.56", "1.234,56" or "12,5".
     /// Returns nil for empty input, negative signs, non-numeric text, or more fraction
-    /// digits than the currency allows (e.g. "1.234" for USD is read as grouping → 1234.00).
+    /// digits than the currency allows. One separator followed by exactly 3 digits is grouping only
+    /// when 1 to 3 digits without a leading zero come before it: "1.234" for USD is 1234.00, but
+    /// "0.125", ".125" and "1234.567" are rejected.
     static func parse(_ text: String, currencyCode: String) -> Int64? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.contains("-") else { return nil }
@@ -50,7 +52,13 @@ enum CurrencyMath {
             let sepChar = s[sep]
             let occurrences = s.filter { $0 == sepChar }.count
             let fractionDigits = s.distance(from: s.index(after: sep), to: s.endIndex)
-            if occurrences == 1 && (fractionDigits != 3 || exp == 3) { decimalSeparator = sepChar }
+            if occurrences == 1 {
+                // "0.125" or "1234.567" can't be thousands grouping, so keep the separator as decimal.
+                let integerDigits = s[s.startIndex..<sep]
+                let looksGrouped = fractionDigits == 3 && exp != 3
+                    && (1...3).contains(integerDigits.count) && integerDigits.first != "0"
+                if !looksGrouped { decimalSeparator = sepChar }
+            }
         }
 
         // Keep digits; convert only the final decimal separator to "."; drop grouping separators.

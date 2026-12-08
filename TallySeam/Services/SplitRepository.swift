@@ -50,16 +50,27 @@ final class SplitRepository {
         guard positive.values.allSatisfy({ $0 > 0 }), SplitMath.sharesFit(Array(positive.values), within: transaction.amountMinorUnits) else {
             throw SplitError.sharesTooLarge
         }
-        try self.shares(for: transaction.id).forEach { context.delete($0) }
-        for (person, share) in positive.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
-            context.insert(TransactionSplit(transactionId: transaction.id, personId: person, shareMinorUnits: share))
+        // On a failed save nothing is left pending, so old shares aren't lost by a later save.
+        do {
+            try self.shares(for: transaction.id).forEach { context.delete($0) }
+            for (person, share) in positive.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
+                context.insert(TransactionSplit(transactionId: transaction.id, personId: person, shareMinorUnits: share))
+            }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
         }
-        try context.save()
     }
 
     func removeSplit(transactionId: UUID) throws {
-        try shares(for: transactionId).forEach { context.delete($0) }
-        try context.save()
+        do {
+            try shares(for: transactionId).forEach { context.delete($0) }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     // MARK: Settle up

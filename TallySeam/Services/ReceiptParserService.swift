@@ -52,8 +52,9 @@ struct ReceiptParserService: Sendable {
     static let numericDatePattern = #"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b"#
     static let monthFirstPattern = #"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b"#
     static let dayFirstPattern = #"\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b"#
-    /// Money with exactly two decimals: 12.34, 1,234.56, 1.234,56, 12,34. Not followed by % (tax rates).
-    static let amountPattern = #"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)[.,](\d{2})(?!\d)(?!\s?%)"#
+    /// Money with exactly two decimals: 12.34, 1,234.56, 1,25,000.00, 1.234,56, 12,34. Not followed by % (tax rates).
+    /// The cents must end the number, so part of a longer number ("1,25" of "1,25,000.00") is never read.
+    static let amountPattern = #"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)[.,](\d{2})(?!\d)(?![.,]\d)(?!\s?%)"#
     static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
     func parse(text: String, defaultCurrency: String) -> ParsedReceipt {

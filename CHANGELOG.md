@@ -11,8 +11,8 @@ of the app, or contributors, would notice are listed.
 
 ## [Unreleased]
 
-Open-source project files, repository security, security hardening of the app, and App Store
-readiness. The next version is 1.6.
+Open-source project files, repository security, security hardening of the app, App Store
+readiness, and the fixes from the production validation. The next version is 1.6.
 
 ### Added
 
@@ -58,8 +58,8 @@ readiness. The next version is 1.6.
 - Settings > Privacy now says your data stays on the iPhone and its backups, and notes that
   iCloud Backup and computer backups include TallySeam's data. Turn on Encrypt Local Backup for
   computer backups.
-- Delete All Data keeps the app lock setting. Other settings still reset. It is all-or-nothing: if
-  saving fails, nothing is deleted.
+- Delete All Data keeps the app lock setting. Currency and appearance reset; reminder and
+  suggestion settings stay. It is all-or-nothing: if saving fails, nothing is deleted.
 - Backups include subscription types even when nothing is linked to them, so a custom or renamed
   type is restored.
 - The import summary also reports investments, monthly snapshots, split people, shares,
@@ -76,6 +76,46 @@ readiness. The next version is 1.6.
 - For contributors: amount helpers that never trap (`Utilities/MoneyLimits.swift`), a threat model
   ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)), and new fuzz and regression tests that use a
   seeded generator and synthetic data only.
+
+### Fixed
+
+- Statement lines with Indian digit grouping, such as 1,25,000.00, are read correctly, and the
+  amount and the running balance on a line are no longer mixed up. Amounts written with a decimal
+  comma, such as 1.234,56, are no longer misread on statements.
+- Receipt totals with Indian digit grouping are read correctly instead of as a tiny amount.
+- An amount such as 0.125 in a two-decimal currency is refused instead of being read as 125.00.
+- A share count such as 1,000 is refused instead of being saved as 1 share. Type 1000 instead.
+- Editing a split expense, or confirming it with a statement amount, is refused when the shares
+  would no longer fit in the expense, and so is undoing such a statement confirm. A split expense
+  can't be changed to a refund, income or another currency until the split is edited or removed.
+  Edits to other details, such as the title or category, always save.
+- Undoing a transaction added from a statement also removes its split shares and subscription
+  link.
+- Saving or deleting a transaction, changing a split and recording a bill payment are undone in
+  full if the save fails.
+- Better contrast: labels on filled teal buttons and the header cards in Dark Mode, warning text
+  (instead of orange), over-budget and overdue text, income and expense amounts in Light Mode, and
+  the launch tagline.
+- Subscriptions shows each bill's exact yearly cost: a $100.00 yearly bill no longer shows $99.96
+  a year.
+- Split balances no longer count shares on a refund.
+- In CSV import, an amount such as .125 in a two-decimal currency is refused, and .50 reads as 0.50
+  instead of 50.00.
+- Home summary cards show one per row at the largest text sizes, so amounts are not cut off.
+- Larger touch targets for the month arrows on Home, Budgets and Reconciliation, the category icon
+  and colour choices, and the clear-date and remove-account buttons.
+- VoiceOver reads category icon names, whether a split participant is selected, and labels for
+  receipt images. The portfolio history chart tells its two lines apart by style and symbol, and
+  has a data table.
+- The category chart centre says "Spending by category" instead of "Total", because it can differ
+  from the Expenses figure when a category has more refunds than spending.
+- Searching and filtering on the Transactions and Choose Transaction screens, statement line
+  review, the receipt duplicate check, Home and the Import tab are faster with many transactions.
+- Restoring a backup and importing a CSV file keep the progress indicator up until the save is
+  done, instead of freezing with no feedback. CSV files are read and exported in the background.
+- Backup, CSV and diagnostic report file names use your local date instead of the UTC date.
+- The Delete All Data screen says which settings stay, instead of saying it resets your other
+  settings.
 
 ### Security
 

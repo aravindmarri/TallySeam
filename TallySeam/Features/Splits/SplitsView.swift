@@ -391,9 +391,12 @@ struct SplitEditorView: View {
                             HStack {
                                 Image(systemName: selected.contains(p.id) ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(selected.contains(p.id) ? Theme.brand : .secondary)
+                                    .accessibilityHidden(true)
                                 Text(p.name).foregroundStyle(.primary)
                             }
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selected.contains(p.id) ? .isSelected : [])
                     }
                     HStack {
                         TextField("Add a person", text: $newName).submitLabel(.done).onSubmit(addPerson)

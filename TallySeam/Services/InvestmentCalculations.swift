@@ -56,10 +56,18 @@ enum InvestmentMath {
         }
     }
 
-    /// Parses a share count such as "10", "2.5" or "0.123456". Returns nil for empty, negative,
-    /// zero, non-numeric input or more than six decimal places.
+    /// Parses a share count such as "10", "2.5", "2,5" or "0.123456". Returns nil for empty, negative,
+    /// zero, non-numeric input or more than six decimal places. A comma is read as the decimal
+    /// separator, but text that may be grouping ("1,000", "1,000.5", "1,000,000") is rejected.
     static func parseShares(_ text: String) -> Int64? {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let comma = trimmed.firstIndex(of: ",") {
+            guard trimmed.filter({ $0 == "," }).count == 1, !trimmed.contains(".") else { return nil }
+            let before = trimmed[trimmed.startIndex..<comma]
+            let afterCount = trimmed.distance(from: trimmed.index(after: comma), to: trimmed.endIndex)
+            if afterCount == 3 && before.contains(where: { $0 != "0" }) { return nil }
+        }
+        let t = trimmed.replacingOccurrences(of: ",", with: ".")
         guard !t.isEmpty, t.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "." }),
               t.filter({ $0 == "." }).count <= 1 else { return nil }
         if let dot = t.firstIndex(of: "."), t.distance(from: t.index(after: dot), to: t.endIndex) > maxShareFractionDigits { return nil }

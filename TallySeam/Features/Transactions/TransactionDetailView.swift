@@ -131,7 +131,9 @@ struct TransactionDetailView: View {
                 .fullScreenCover(isPresented: $showReceipt) {
                     NavigationStack {
                         ScrollView([.vertical, .horizontal]) {
-                            Image(uiImage: image).resizable().scaledToFit().frame(minWidth: 300)
+                            Image(uiImage: image).resizable().scaledToFit()
+                                .frame(minWidth: 300)
+                                .accessibilityLabel("Receipt image")
                         }
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) { Button("Done") { showReceipt = false } }

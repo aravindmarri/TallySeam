@@ -25,6 +25,9 @@ struct CategoryChart: View {
 
     private var total: Int64 { slices.map(\.minorUnits).clampedSum() }
 
+    /// Label in the centre of the donut, over the sum of the slices.
+    static let centerTitle = "Spending by category"
+
     var body: some View {
         let items = displayed
         VStack(alignment: .leading, spacing: 16) {
@@ -38,7 +41,9 @@ struct CategoryChart: View {
             }
             .chartBackground { _ in
                 VStack(spacing: 2) {
-                    Text("Total").font(.caption).foregroundStyle(.secondary)
+                    // Not "Total": categories whose refunds exceed spending aren't slices, so this
+                    // can differ from the period's Expenses figure.
+                    Text(Self.centerTitle).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Text(CurrencyMath.format(total, currencyCode: currencyCode))
                         .font(.headline.monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
                 }

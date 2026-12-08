@@ -31,15 +31,6 @@
     <h1>Support</h1>
     <p class="lead">How to get help with TallySeam, and answers to common questions.</p>
 
-    <!--
-      MAINTAINER DECISION NEEDED BEFORE APP STORE SUBMISSION:
-      Apple requires the Support URL to lead to real contact information (App Review Guideline 1.5).
-      A GitHub Issues link alone may not be enough. Decide whether to add a dedicated public support
-      email address (or another direct contact method) to the "Contact the developer" section below.
-      Do not use a personal address. Do not commit any address until you have decided.
-      See docs/APP_STORE_SUBMISSION.md and docs/APP_STORE_READINESS.md.
-    -->
-
     <h2 id="contact">Contact the developer</h2>
     <p>TallySeam is made by Aravind Marri. Support is free and best effort, with no guaranteed response time.</p>
     <ul>
@@ -66,10 +57,13 @@
     <details id="backups">
       <summary>How do backups work?</summary>
       <p>Go to Settings &gt; Backup &amp; Data &gt; Export Encrypted Backup and choose a password of at least 8
-        characters. The backup includes your records and receipt photos. Save the file somewhere other than your iPhone,
-        for example on a computer. The password cannot be recovered, so keep it safe.</p>
-      <p>TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later. Backups made by earlier versions
-        still open in 1.6. Update TallySeam on every device before you restore a backup.</p>
+        characters. The backup includes your records and receipt photos. Settings such as currency, appearance, the app
+        lock and bill reminders are not included; set them again after restoring. Save the file somewhere other than your
+        iPhone, for example on a computer. The password cannot be recovered, so keep it safe.</p>
+      <p>TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later. In TallySeam 1.5, such a backup
+        shows "This file isn't a TallySeam backup." The file is not damaged: update TallySeam to 1.6 or later, then import
+        it again. Backups made by earlier versions still open in 1.6. Update TallySeam on every device before you restore
+        a backup.</p>
     </details>
 
     <details id="restore">
@@ -96,7 +90,8 @@
         <li>Install TallySeam 1.6 or later on the new iPhone.</li>
         <li>Go to Settings &gt; Backup &amp; Data &gt; Import Backup and enter the password.</li>
       </ol>
-      <p>Keep the old data until you have checked that everything arrived.</p>
+      <p>Settings such as currency, appearance, the app lock and bill reminders are not in a TallySeam backup; set them
+        again on the new iPhone. Keep the old data until you have checked that everything arrived.</p>
     </details>
 
     <details id="app-lock">
@@ -137,8 +132,8 @@
     <details id="delete">
       <summary>How do I delete all my data?</summary>
       <p>Go to Settings &gt; Backup &amp; Data &gt; Delete All Data and type DELETE to confirm. This erases all your
-        records and receipt photos and cannot be undone. The app lock setting is kept. Export a backup first if you might
-        need the data again.</p>
+        records and receipt photos and cannot be undone. Currency and appearance are reset. The app lock and your reminder
+        and suggestion settings are kept. Export a backup first if you might need the data again.</p>
       <p>Deleting the app also removes its data from your iPhone. Copies in device backups or exported files stay until
         you delete them.</p>
     </details>

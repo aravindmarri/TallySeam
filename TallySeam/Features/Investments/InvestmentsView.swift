@@ -57,17 +57,17 @@ struct InvestmentsView: View {
 
     private func summary(_ p: InvestmentValuation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Portfolio Value").font(.subheadline.weight(.medium)).opacity(0.85)
+            Text("Portfolio Value").font(.subheadline.weight(.medium)).opacity(0.9)
             Text(CurrencyMath.format(p.currentValueMinorUnits, currencyCode: currency))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
                 .minimumScaleFactor(0.5).lineLimit(1)
             HStack(spacing: 16) {
                 VStack(alignment: .leading) {
-                    Text("Invested").font(.caption).opacity(0.8)
+                    Text("Invested").font(.caption).opacity(0.9)
                     Text(CurrencyMath.format(p.investedMinorUnits, currencyCode: currency)).font(.subheadline.monospacedDigit())
                 }
                 VStack(alignment: .leading) {
-                    Text("Gain / Loss").font(.caption).opacity(0.8)
+                    Text("Gain / Loss").font(.caption).opacity(0.9)
                     Text(GainText.text(p, currencyCode: currency)).font(.subheadline.weight(.semibold).monospacedDigit())
                 }
             }
@@ -123,7 +123,7 @@ struct InvestmentRow: View {
         HStack(alignment: .top, spacing: 12) {
             Text(h.ticker.prefix(4))
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onBrand)
                 .frame(width: 44, height: 44)
                 .background(Theme.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
@@ -176,14 +176,16 @@ struct PortfolioHistoryChart: View {
         let id = UUID()
         let date: Date
         let series: String
-        let value: Double
+        let minorUnits: Int64
+        let currencyCode: String
+        var value: Double { CurrencyMath.plotValue(minorUnits, currencyCode: currencyCode) }
     }
 
     var body: some View {
         let points: [Point] = snapshots.flatMap { s -> [Point] in
             guard let d = SnapshotMonth.date(for: s.month, calendar: calendar) else { return [] }
-            return [Point(date: d, series: "Investments", value: CurrencyMath.plotValue(s.investmentsMinorUnits, currencyCode: s.currencyCode)),
-                    Point(date: d, series: "Net Worth", value: CurrencyMath.plotValue(NetWorth(s.balances).netWorthMinorUnits, currencyCode: s.currencyCode))]
+            return [Point(date: d, series: "Investments", minorUnits: s.investmentsMinorUnits, currencyCode: s.currencyCode),
+                    Point(date: d, series: "Net Worth", minorUnits: NetWorth(s.balances).netWorthMinorUnits, currencyCode: s.currencyCode)]
         }
         VStack(alignment: .leading, spacing: 12) {
             Text("Monthly Performance").font(.headline)
@@ -193,20 +195,37 @@ struct PortfolioHistoryChart: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if !points.isEmpty {
+                // The series differ by symbol and line style as well as colour; VoiceOver reads each point as money.
                 Chart(points) { p in
                     LineMark(x: .value("Month", p.date, unit: .month), y: .value("Value", p.value))
                         .foregroundStyle(by: .value("Series", p.series))
+                        .lineStyle(p.series == "Net Worth" ? StrokeStyle(lineWidth: 2, dash: [6, 4]) : StrokeStyle(lineWidth: 2))
                         .interpolationMethod(.monotone)
+                        .accessibilityHidden(true)
                     PointMark(x: .value("Month", p.date, unit: .month), y: .value("Value", p.value))
                         .foregroundStyle(by: .value("Series", p.series))
+                        .symbol(by: .value("Series", p.series))
+                        .accessibilityLabel("\(p.date.formatted(.dateTime.month(.wide).year())) \(p.series)")
+                        .accessibilityValue(CurrencyMath.format(p.minorUnits, currencyCode: p.currencyCode))
                 }
                 .chartForegroundStyleScale(["Investments": Theme.brand, "Net Worth": Theme.income])
                 .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
                 .frame(height: 200)
-                .accessibilityLabel("Monthly investments and net worth")
+
+                ChartDataTable(rows: Self.tableRows(snapshots, calendar: calendar))
             }
         }
         .card()
+    }
+
+    /// One row per check-in month: investments and net worth, formatted as money.
+    static func tableRows(_ snapshots: [MonthlySnapshot], calendar: Calendar) -> [(label: String, value: String)] {
+        snapshots.compactMap { s -> (label: String, value: String)? in
+            guard let d = SnapshotMonth.date(for: s.month, calendar: calendar) else { return nil }
+            let investments = CurrencyMath.format(s.investmentsMinorUnits, currencyCode: s.currencyCode)
+            let netWorth = CurrencyMath.format(NetWorth(s.balances).netWorthMinorUnits, currencyCode: s.currencyCode)
+            return (label: d.formatted(.dateTime.month(.abbreviated).year()), value: "Investments \(investments) · Net worth \(netWorth)")
+        }
     }
 }
 
@@ -450,6 +469,7 @@ struct NetWorthCard: View {
     @Query private var investments: [Investment]
     let currencyCode: String
     let onCheckIn: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let latest = snapshots.first { $0.currencyCode == currencyCode }
@@ -471,7 +491,7 @@ struct NetWorthCard: View {
             Text(CurrencyMath.format(n.netWorthMinorUnits, currencyCode: currencyCode))
                 .font(.title.weight(.bold).monospacedDigit())
                 .foregroundStyle(n.netWorthMinorUnits < 0 ? Theme.expense : .primary)
-                .minimumScaleFactor(0.6).lineLimit(1)
+                .minimumScaleFactor(0.6).lineLimit(SummaryCard.valueLineLimit(for: dynamicTypeSize))
             VStack(spacing: 6) {
                 row("Cash and bank", n.cashMinorUnits.addingClamped(n.bankMinorUnits), color: .primary)
                 row("Investments", n.investmentsMinorUnits, color: Theme.brand)
@@ -485,9 +505,11 @@ struct NetWorthCard: View {
                 Text("Do a monthly check-in to add your cash, bank and card balances.").font(.caption).foregroundStyle(.secondary)
             }
             if due {
-                Button(action: onCheckIn) { Label("Monthly check-in", systemImage: "calendar.badge.checkmark") }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                Button(action: onCheckIn) {
+                    Label("Monthly check-in", systemImage: "calendar.badge.checkmark").foregroundStyle(Theme.onBrand)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
         }
         .card()
