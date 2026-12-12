@@ -64,6 +64,13 @@ struct BackupPayload: Codable, Equatable, Sendable {
     /// backups made before it. An older build skips it, which loses only achievement history, so the
     /// payload version stays 1.
     var achievements: BackupAchievementData?
+    /// Money set aside inside a month's budget (schema 11.0.0). Absent in backups made before it. An
+    /// older build skips it, which loses only reserves, so the payload version stays 1.
+    var reserves: BackupReserveData?
+    /// Savings goals and their contributions (schema 11.0.0, Phase 14). Optional for the same reason.
+    var goals: BackupGoalData?
+    /// Exchange rates the user entered and transfers abroad (schema 11.0.0, Phase 15). Optional for the same reason.
+    var global: BackupGlobalData?
 
     /// Rejects data the app could never have produced. Nothing is imported if this fails.
     /// A backup from a newer payload version throws `unsupportedVersion`.
@@ -96,6 +103,9 @@ struct BackupPayload: Codable, Equatable, Sendable {
         try dailyReviews?.validate(exportedAt: exportedAt)
         try drafts?.validate()
         try achievements?.validate(exportedAt: exportedAt)
+        try reserves?.validate()
+        try goals?.validate()
+        try global?.validate()
     }
 }
 
@@ -350,6 +360,17 @@ struct ImportSummary: Equatable, Sendable {
     /// Achievement facts added (earned achievements and the habits they count). Already earned here, or
     /// unknown to this build, they are skipped.
     var achievementFactsAdded = 0
+    var reservesAdded = 0
+    /// Reserves not added because this iPhone already holds the most it keeps.
+    var reservesSkipped = 0
+    var goalsAdded = 0
+    var goalContributionsAdded = 0
+    /// Goals or contributions not added (over the device limit, or a contribution whose goal isn't here).
+    var goalItemsSkipped = 0
+    var exchangeRatesAdded = 0
+    var remittancesAdded = 0
+    /// Rates or transfer records not added because this iPhone already holds the most it keeps.
+    var globalItemsSkipped = 0
     /// Receipts restored without their image because it wasn't a JPEG or was too large.
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
@@ -494,6 +515,12 @@ final class BackupService {
         p.drafts = drafts.isEmpty ? nil : drafts
         let achievements = try BackupAchievementData.make(from: context)
         p.achievements = achievements.isEmpty ? nil : achievements
+        let reserves = try BackupReserveData.make(from: context)
+        p.reserves = reserves.isEmpty ? nil : reserves
+        let goals = try BackupGoalData.make(from: context)
+        p.goals = goals.isEmpty ? nil : goals
+        let global = try BackupGlobalData.make(from: context)
+        p.global = global.isEmpty ? nil : global
         return BackupExportJob(payload: p, imagePaths: imagePaths, storage: storage)
     }
 
@@ -653,6 +680,26 @@ final class BackupService {
                 // remove a transaction, review, statement or balance, and are never evidence for anything else.
                 summary.achievementFactsAdded = try achievements.restore(into: context)
             }
+            if let reserves = payload.reserves {
+                // Reserve rows only. A reserve is never spending and never changes a transaction or budget.
+                let r = try reserves.restore(into: context)
+                summary.reservesAdded = r.added
+                summary.reservesSkipped = r.skipped
+            }
+            if let goals = payload.goals {
+                // Goals and contributions only: progress notes, never transactions, so no total changes.
+                let g = try goals.restore(into: context)
+                summary.goalsAdded = g.goals
+                summary.goalContributionsAdded = g.contributions
+                summary.goalItemsSkipped = g.skipped
+            }
+            if let global = payload.global {
+                // Rates and transfer records only. Their expenses come back with the transactions above, if present.
+                let g = try global.restore(into: context)
+                summary.exchangeRatesAdded = g.rates
+                summary.remittancesAdded = g.remittances
+                summary.globalItemsSkipped = g.skipped
+            }
             try context.save()
         } catch {
             context.rollback()
@@ -691,7 +738,7 @@ final class BackupService {
     // MARK: Delete all data
 
     /// Permanently deletes every transaction, receipt (records and image files), bill, budget, payment method,
-    /// custom category, review, inbox draft and achievement record, then restores the default categories. The user must confirm first.
+    /// custom category, review, inbox draft, achievement record and amount set aside, then restores the default categories. The user must confirm first.
     /// Settings are reset to defaults, except the app lock, which stays as it was: turning it off
     /// needs authentication. Every record is removed in one save; if it fails, nothing is deleted.
     /// Receipt image files are removed after that save. The result says whether that finished, so the
@@ -723,6 +770,11 @@ final class BackupService {
             try context.fetch(FetchDescriptor<DailyFinancialReview>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<InboxDraft>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<TallyAchievementRecord>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SpendingReserve>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<GoalContribution>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<SavingsGoal>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<ExchangeRate>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<Remittance>()).forEach { context.delete($0) }
             DefaultCategories.makeAll().forEach { context.insert($0) }
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
             let settings = AppSettings()

@@ -195,6 +195,22 @@ final class InboxDraftRepository: InboxDraftSaving {
         try saveDraft(draft, replacing: id, source: .quickCapture, now: now)
     }
 
+    /// Tally Tap: a new draft with the capture's id, or the one that already has that id (never a second draft).
+    @discardableResult
+    func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date = .now) throws -> InboxDraftRecord {
+        if let existing = try row(id: id)?.record { return existing }
+        guard try count() < InboxDraftRecord.maximumDrafts else { throw InboxDraftError.limitReached }
+        let record = try InboxDraftRules.record(from: draft, id: id, createdAt: now, now: now, source: source)
+        do {
+            context.insert(InboxDraft(record: record))
+            try logger.measure(.databaseSave) { try context.save() }
+        } catch {
+            context.rollback()
+            throw error
+        }
+        return record
+    }
+
     /// Saves a draft from `source`. A draft that is replaced keeps the source it was first saved with.
     @discardableResult
     func saveDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, now: Date = .now) throws -> InboxDraftRecord {

@@ -50,6 +50,9 @@ struct TallyRingActionButton: View {
 struct TallyRingsDetailView: View {
     @Environment(AppContainer.self) private var app
     let model: TallyRingsModel
+    /// This week's days, when opened from Home's Today card (Phase 19 moved the week strip here).
+    var week: [DailyDaySummary] = []
+    var today: DayKey?
     @State private var showInfo = false
     @State private var history: [TallyRingsWeekHistory] = []
     @Query private var settings: [AppSettings]
@@ -65,6 +68,13 @@ struct TallyRingsDetailView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .card()
+                    if let today, !week.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("This week").font(.headline)
+                            DailyWeekStrip(days: week, today: today) { app.presentDailyReview($0) }
+                        }
+                        .card()
+                    }
                     VStack(spacing: 6) {
                         ForEach(snapshot.rings) { ring in
                             NavigationLink { TallyRingDetailView(kind: ring.kind, model: model) } label: {

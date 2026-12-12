@@ -13,6 +13,9 @@ enum InboxDraftSource: String, Codable, Sendable {
     /// column, so nothing is read from notes or hidden fields. Such a draft is finished only through the
     /// Tally Tap review, which asks first; `InboxDraftRepository.confirmDraft` refuses it.
     case shortcutsPayment
+    /// Noted on Apple Watch (Momentum Phase 16) and saved by the iPhone while TallySeam was unlocked. An ordinary
+    /// unfinished draft: the user finishes it on the iPhone. A String column, so no schema change.
+    case watch
 
     /// Whether finishing it needs the user to confirm that the payment went through and its final values.
     var needsPaymentConfirmation: Bool { self == .shortcutsPayment }

@@ -34,8 +34,15 @@ struct CapturePaymentIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let input = PaymentCaptureInput(amountText: amount, merchant: merchant, cardLabel: card, currencyCode: currency)
+        let id = UUID()
+        let now = Date.now
+        let response = PaymentCaptureCenter.shared.receive(input, settings: TallyTapSettings(), now: now, id: id)
+        if response == .queued {
+            // Also kept in a write-only protected file, so it survives TallySeam being closed before it's unlocked.
+            try? PaymentCaptureCenter.shared.staging.stage(input, id: id, capturedAt: now)
+        }
         // Fixed sentences only, matching `PaymentCaptureResponse.message`.
-        switch PaymentCaptureCenter.shared.receive(input, settings: TallyTapSettings(), now: .now) {
+        switch response {
         case .queued, .alreadyReceived: return .result(dialog: "Open TallySeam to review.")
         case .captured: return .result(dialog: "Payment draft captured.")
         case .needsMoreInformation: return .result(dialog: "Payment capture needs more information.")

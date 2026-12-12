@@ -82,8 +82,9 @@ final class UpdateCompatibilityTests: XCTestCase {
         // If a model is added or changed, a new VersionedSchema and MigrationStage must be added,
         // otherwise existing users' stores would fail to open after an update.
         let latest = TallySeamMigrationPlan.schemas.last.map { ObjectIdentifier($0) }
-        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV10.self))
-        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV10.self))
+        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV11.self))
+        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV11.self))
+        XCTAssertEqual(TallySeamSchemaV11.versionIdentifier, Schema.Version(11, 0, 0))
         XCTAssertEqual(TallySeamSchemaV10.versionIdentifier, Schema.Version(10, 0, 0))
         XCTAssertEqual(TallySeamSchemaV9.versionIdentifier, Schema.Version(9, 0, 0))
         XCTAssertEqual(TallySeamSchemaV8.versionIdentifier, Schema.Version(8, 0, 0))
@@ -112,6 +113,8 @@ final class UpdateCompatibilityTests: XCTestCase {
                        expectedV3.union(["Investment", "MonthlySnapshot", "SplitPerson", "TransactionSplit", "SplitLedgerEntry",
                                          "SubscriptionType", "SubscriptionLink", "DailyFinancialReview", "InboxDraft",
                                          "TallyAchievementRecord"]))
+        XCTAssertEqual(Set(TallySeamSchemaV11.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV10.models.map { String(describing: $0) }),
+                       ["SpendingReserve", "SavingsGoal", "GoalContribution", "ExchangeRate", "Remittance"])
         XCTAssertEqual(TallySeamSchemaV3.versionIdentifier, Schema.Version(3, 0, 0))
         XCTAssertEqual(Set(TallySeamSchemaV2.models.map { String(describing: $0) }), expected)
         XCTAssertEqual(Set(TallySeamSchemaV1.models.map { String(describing: $0) }), expected)

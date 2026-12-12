@@ -3,8 +3,21 @@
 An offline, private iPhone app for tracking income, expenses, receipts and bills.
 It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 17+, and uses no third-party packages, accounts or network access.
 
-> **Build status:** GitHub Actions compiles the app and runs 417 tests on every push (all passing on build #89). An unsigned IPA is produced for re-signing.
+> **Build status:** GitHub Actions compiles the app and runs its unit tests on every pull request and every push to `main` (1,336 tests, all passing, at the Momentum Part 2 checkpoint on 12 December 2026). An unsigned IPA is produced for re-signing. Nothing in this repository has been validated on a physical device by CI.
 > See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for what has been verified and what hasn't.
+
+## What it does
+
+- Record income, expenses and transfers by hand, with Quick Add, from receipts and statements (read on the iPhone),
+  from payment screenshots, by speaking, or with an optional Apple Pay automation (Tally Tap). Nothing is saved until
+  you review it.
+- Budgets, recurring bills, splits, subscriptions, investments and tracked net worth.
+- Momentum, a set of daily habits: Your Daily Tally review, Tally Rings, Tally Confidence, the Financial Inbox,
+  catch-up, achievements and streaks, a daily spending allowance, plain-language insights, savings goals with
+  forecasts, money sent abroad with exchange rates you enter, Money Wrapped recaps, and encrypted family snapshots
+  shared as a file. See [docs/MOMENTUM.md](docs/MOMENTUM.md).
+- Home Screen widgets and an Apple Watch app are written and compiled in CI but not yet included in the app: they
+  need the maintainer's App Group and signing setup ([widgets](docs/WIDGETS_SETUP.md), [watch](docs/WATCH_SETUP.md)).
 
 ## Repository layout
 
@@ -14,6 +27,9 @@ TallySeam/                ← repository root
 ├── TallySeam/            ← app sources (this is the source folder, not a nested project)
 │   ├── App/  Models/  Features/  Services/  Components/  Utilities/  Resources/
 │   └── Tests/            ← unit tests (Swift Testing + XCTest), synthetic data only
+├── Shared/  SharedUI/    ← code shared by the app, widgets and watch (glance data, watch link, widget views)
+├── TallySeamWidgets/     ← Home Screen widget extension (built in CI, not embedded yet)
+├── TallySeamWatch/  TallySeamWatchWidgets/ ← Apple Watch app and complications (built in CI, not embedded yet)
 ├── tools/check_sources.py← static checks that run on Windows
 └── docs/                 ← ARCHITECTURE, ROADMAP, BUILD_STATUS
 ```
@@ -141,6 +157,10 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 - Everything stays on the device and its backups. The app has no iCloud sync, analytics, ads or accounts, and never connects to your bank.
 - iCloud Backup and computer backups of your iPhone include TallySeam's data. If you back up to a computer, turn on **Encrypt Local Backup**.
 - Bill reminders are off by default. They are local notifications scheduled on the iPhone, and notification permission is asked only when you turn them on. Unless you choose otherwise, a reminder says only that a bill is due, with no name or amount.
+- Optional features stay on the device too. Tally Tap is off by default; a payment it captures while TallySeam is
+  locked waits in a protected file that is read only after you unlock. Family Sharing makes an encrypted file that
+  you share yourself, with a passphrase you pass on separately; it never includes transactions, merchants or notes.
+  The plain-language summary in Insights is off by default, uses Apple's on-device model and never states an amount.
 - Developer Diagnostics is off by default, stays on the device and is shared only by a manual export. It holds no personal or financial data: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - Never commit screenshots of real finances, real receipts, local databases, exports, signing keys or credentials. `.gitignore` blocks common cases, but always review `git status` before committing.
 
@@ -155,6 +175,8 @@ Please don't report security problems in public issues. Use GitHub's private vul
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Momentum features](docs/MOMENTUM.md), [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [widgets setup](docs/WIDGETS_SETUP.md)
+  and [Apple Watch setup](docs/WATCH_SETUP.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Build status](docs/BUILD_STATUS.md)
 - [Developer diagnostics](docs/DIAGNOSTICS.md)

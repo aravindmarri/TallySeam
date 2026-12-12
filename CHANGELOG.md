@@ -31,9 +31,36 @@ readiness, and the fixes from the production validation. The next version is 1.6
 - CODEOWNERS file.
 - Dependabot configuration that keeps the GitHub Actions used by CI up to date.
 - This changelog.
+- Momentum, a set of daily money habits (Phases 1–10, merged in #20): Tally Confidence (how much of what you
+  recorded is reviewed and reconciled), Quick Add, Your Daily Tally review with optional reminders, Tally Rings, the
+  Financial Inbox, Tally Catch-Up, achievements and flexible streaks, payment screenshot import, Tally Voice, and Tally
+  Tap (an optional Apple Pay automation through Shortcuts). Nothing is recorded without your review.
+- Momentum Part 2 (Phases 11–20, #21):
+  - Daily Allowance: what is left to spend today from your overall budget, with optional carry-over, upcoming bills
+    and money set aside.
+  - App Shortcuts for Siri, Spotlight and the Action button that open Quick Add, Daily Tally, the inbox or the
+    allowance.
+  - Tally Intelligence: plain-language insights worked out from your records, with an optional on-device summary
+    that never states an amount (off by default).
+  - Savings goals with contributions, and forecasts that are clearly marked as projections.
+  - Tally Global: totals per currency, exchange rates you enter, and money sent abroad with its fee and effective
+    rate.
+  - Money Wrapped: a weekly, monthly or yearly recap, with a share image that shows habits only unless you choose
+    more.
+  - Family Sharing: encrypted, read-only snapshots of chosen totals, budgets, bills and goals, shared as a file with
+    a separate passphrase. No account or server.
+  - Home Screen widgets and an Apple Watch app with quick capture are written and compiled in CI but not included in
+    the app yet; they need the App Group and signing setup described in docs/WIDGETS_SETUP.md and docs/WATCH_SETUP.md.
+  - Database schema 11.0.0 (money set aside, savings goals and contributions, exchange rates, money sent), migrated
+    automatically and included in backups.
 
 ### Changed
 
+- Home is shorter and puts money first: one compact Today card replaces the separate Daily Tally and Tally Confidence
+  cards (one to-do row, one button, details a tap away), Tracked Net Worth comes before it, new users are asked for a
+  first transaction before any review, and the four ways to record sit in an even grid.
+- Tally Tap keeps a payment captured while TallySeam is locked in a protected file until you unlock, instead of losing
+  it if the app closes.
 - New app icon: the stitched T alone, centred on teal. The white band with the AM logo is gone.
 - A short launch animation on a cold start: on the brand teal, the T is drawn and stitched, then the
   name and "Your money. Your device. Your control." appear, and it dissolves into the app in about a

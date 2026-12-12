@@ -167,12 +167,24 @@ enum TallySeamSchemaV10: VersionedSchema {
     }
 }
 
+/// 11.0.0: Momentum Part 2. Money set aside inside a month's budget (`SpendingReserve`, Phase 11), savings goals
+/// with their contributions (`SavingsGoal`, `GoalContribution`, Phase 14), and the user's own exchange rates and
+/// transfers abroad (`ExchangeRate`, `Remittance`, Phase 15). New models only, so a lightweight stage adds the
+/// tables and every existing record is kept. Nothing that totals income or spending reads them.
+enum TallySeamSchemaV11: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(11, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        TallySeamSchemaV10.models + [SpendingReserve.self, SavingsGoal.self, GoalContribution.self, ExchangeRate.self,
+                                     Remittance.self]
+    }
+}
+
 /// The schema every container opens with.
-typealias TallySeamCurrentSchema = TallySeamSchemaV10
+typealias TallySeamCurrentSchema = TallySeamSchemaV11
 
 enum TallySeamMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self]
+        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: TallySeamSchemaV1.self, toVersion: TallySeamSchemaV2.self),
@@ -183,6 +195,7 @@ enum TallySeamMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: TallySeamSchemaV6.self, toVersion: TallySeamSchemaV7.self),
          .lightweight(fromVersion: TallySeamSchemaV7.self, toVersion: TallySeamSchemaV8.self),
          .lightweight(fromVersion: TallySeamSchemaV8.self, toVersion: TallySeamSchemaV9.self),
-         .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self)]
+         .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self),
+         .lightweight(fromVersion: TallySeamSchemaV10.self, toVersion: TallySeamSchemaV11.self)]
     }
 }

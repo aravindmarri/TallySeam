@@ -548,8 +548,8 @@ final class TallyAchievementsIntegrationTests: XCTestCase {
         XCTAssertFalse(json.contains("987654") || json.contains("9876.54") || json.contains("Synthetic"))
         XCTAssertFalse(String(decoding: try BackupService.encode(payload), as: UTF8.self).contains("tallyAchievements"),
                        "celebration preferences are device settings")
-        XCTAssertEqual(TallySeamCurrentSchema.versionIdentifier, Schema.Version(10, 0, 0))
-        XCTAssertEqual(Set(TallySeamCurrentSchema.models.map { String(describing: $0) })
+        XCTAssertEqual(TallySeamSchemaV10.versionIdentifier, Schema.Version(10, 0, 0))
+        XCTAssertEqual(Set(TallySeamSchemaV10.models.map { String(describing: $0) })
             .subtracting(TallySeamSchemaV9.models.map { String(describing: $0) }), ["TallyAchievementRecord"])
     }
 

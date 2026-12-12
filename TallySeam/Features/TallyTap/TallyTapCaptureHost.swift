@@ -46,6 +46,9 @@ struct TallyTapCaptureProcessor: ViewModifier {
                                       onboardingShowing: app.onboarding != nil) else { return }
         let captures = app.paymentCaptures
         var failedNow = false
+        // Captures the action kept on disk (they survive TallySeam being closed before it was unlocked).
+        let staged = captures.staging.pending(now: .now)
+        for id in captures.adopt(staged) { captures.staging.remove(id: id) }
         if !captures.waiting.isEmpty {
             let lookup = StoreCaptureLookup(context: app.persistence.context, suggester: app.categorySuggester)
             let tapSettings = TallyTapSettings()
@@ -55,6 +58,9 @@ struct TallyTapCaptureProcessor: ViewModifier {
                 categorySuggestion: { lookup.categorySuggestion(merchant: $0, kind: $1) })
             failedNow = captures.processWaiting(in: env, drafts: app.inboxDrafts).failed > 0
         }
+        // Saved (or unreadable and dropped): their files go. One that couldn't be saved keeps its file and waits.
+        let stillWaiting = Set(captures.waiting.map(\.id))
+        for s in staged where !stillWaiting.contains(s.id) { captures.staging.remove(id: s.id) }
         if mayPresent, app.tallyTap == nil, !captures.toReview.isEmpty || failedNow {
             app.tallyTap = TallyTapRoute(draftIds: captures.toReview)
         }

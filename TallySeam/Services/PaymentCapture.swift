@@ -395,6 +395,8 @@ struct TallyTapSettings: @unchecked Sendable {
 
     func setEnabled(_ on: Bool) {
         defaults.set(on, forKey: Self.enabledKey)
+        // Turning Tally Tap off also drops captures kept on disk that weren't saved yet (Phase 19 staging).
+        if !on, defaults === UserDefaults.standard { TallyTapStaging().removeAll() }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
