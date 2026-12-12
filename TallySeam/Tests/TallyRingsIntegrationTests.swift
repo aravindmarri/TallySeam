@@ -500,7 +500,10 @@ final class TallyRingsIntegrationTests: XCTestCase {
         try s.reviews.confirm(.noActivity, day: key(12, 9), today: today, calendar: cal, now: now)
         try checkIn(s, month: 202612)
         _ = try snapshot(s, goal: 5)
-        XCTAssertEqual(try report(), before, "reviews, check-ins and rings never feed the Confidence formula")
+        var after = try report()
+        XCTAssertEqual(after.balances.latestCheckIn, at(12, 2), "the detail screen lists the latest check-in")
+        after.balances.latestCheckIn = before.balances.latestCheckIn
+        XCTAssertEqual(after, before, "reviews, check-ins and rings never feed the Confidence formula")
         XCTAssertEqual(try lineStatuses(), linesBefore, "a ring never confirms, verifies or changes a statement line")
         XCTAssertEqual(try s.context.fetchCount(FetchDescriptor<ReconciliationMatch>()), 0)
     }

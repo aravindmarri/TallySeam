@@ -231,7 +231,7 @@ final class FinancialInboxIntegrationTests: XCTestCase {
 
     func testReceiptWithoutTextIsCapturedAndSameImageIsFlagged() throws {
         let s = try makeStore()
-        let fingerprint = String(repeating: "a", count: 16)
+        let fingerprint = ImageFingerprint.string(0xAAAA_AAAA_AAAA_AAAA)
         _ = try s.receipts.savePending(receiptImport(text: false, fingerprint: fingerprint))
         _ = try s.receipts.savePending(receiptImport(text: false, fingerprint: fingerprint))
         let items = try snapshot(s).items

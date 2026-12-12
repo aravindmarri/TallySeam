@@ -65,6 +65,20 @@ final class PhaseFParsingTests: XCTestCase {
         XCTAssertEqual(CurrencyMath.parse("1,234,567", currencyCode: "USD"), 123_456_700)
     }
 
+    func testMalformedGroupingIsRejectedInsteadOfReadAsALargerAmount() {
+        XCTAssertNil(CurrencyMath.parse("6.1.0", currencyCode: "USD"), "not $610.00")
+        XCTAssertNil(CurrencyMath.parse("12.3.4", currencyCode: "USD"), "not $1,234.00")
+        XCTAssertNil(CurrencyMath.parse("1,23.45", currencyCode: "USD"), "not $123.45")
+        XCTAssertNil(CurrencyMath.parse("1,234,", currencyCode: "USD"))
+        XCTAssertNil(CurrencyMath.parse("1,2345", currencyCode: "USD"))
+        XCTAssertNil(CurrencyMath.parse("1.234,567.89", currencyCode: "USD"), "two kinds of grouping")
+        XCTAssertEqual(CurrencyMath.parse("1.234.567,89", currencyCode: "EUR"), 123_456_789)
+        XCTAssertEqual(CurrencyMath.parse("1,23,456.78", currencyCode: "INR"), 12_345_678, "Indian grouping")
+        XCTAssertEqual(CurrencyMath.parse("12,34,56,789", currencyCode: "INR"), 12_345_678_900)
+        XCTAssertEqual(CurrencyMath.parse("1,234.", currencyCode: "USD"), 123_400)
+        XCTAssertEqual(CurrencyMath.parse("6.10", currencyCode: "USD"), 610)
+    }
+
     // MARK: - Receipt totals
 
     func testReceiptTotalWithIndianGrouping() {

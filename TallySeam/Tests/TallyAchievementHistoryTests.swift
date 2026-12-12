@@ -236,7 +236,7 @@ final class TallyAchievementHistoryTests: XCTestCase {
         let after = try XCTUnwrap(try evaluate(h).progress(.financialClarity))
         XCTAssertTrue(after.isEarned, "deleting the check-in never takes the achievement away")
         XCTAssertEqual(after.earnedAt, at(12, 9))
-        XCTAssertEqual(after.count, 0, "progress follows the records")
+        XCTAssertEqual(after.evidence.first?.value, "0", "the months shown follow the records")
     }
 
     func testTheFirstLaunchSavesEarlierHistorySilentlyAndOnlyOnce() throws {
