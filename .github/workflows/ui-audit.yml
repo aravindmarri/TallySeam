@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ui-audit-${{ github.ref }}
+  group: ui-audit-${{ github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -35,10 +35,10 @@ jobs:
         include:
           - label: large
             pattern: "^iPhone 1[0-9] Pro$"
-            classes: "AuditJourneyUITests AuditCrawlUITests"
+            classes: "AuditTourUITests"
           - label: small
             pattern: "^iPhone (SE|1[0-9]e|1[0-9] mini)"
-            classes: "AuditCrawlUITests/testCrawlLight AuditCrawlUITests/testCrawlLargestText AuditJourneyUITests/test01_FirstLaunchAndEmptyStates AuditJourneyUITests/test02_QuickAddEdges"
+            classes: "AuditTourUITests/testTourLight AuditTourUITests/testTourLargestText AuditJourneyUITests/test01_FirstLaunchAndEmptyStates"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
