@@ -244,6 +244,24 @@ final class UpdateSafetyTests: XCTestCase {
             id: UUID(), key: TallyAchievementKeys.week(reviewDay), kind: .qualifyingWeek, achievementId: "weekly-rhythm",
             occurredAt: day, ruleVersion: 1, celebratedAt: later, origin: .existingHistory, evidenceDay: reviewDay,
             evidenceId: UUID(), evidenceCount: 4)))
+
+        context.insert(SpendingReserve(record: SpendingReserveRecord(
+            id: UUID(), title: "Synthetic gift", amountMinorUnits: 12_000, currencyCode: "EUR", monthKey: 202_612, createdAt: day,
+            updatedAt: later)))
+
+        let goalId = UUID()
+        context.insert(SavingsGoal(record: SavingsGoalRecord(
+            id: goalId, title: "Synthetic trip", kind: .emergencyFund, targetMinorUnits: 250_000, currencyCode: "GBP", targetDate: later,
+            symbol: "airplane", createdAt: day, updatedAt: later, archivedAt: later)))
+        context.insert(GoalContribution(record: GoalContributionRecord(
+            id: UUID(), goalId: goalId, amountMinorUnits: -4_500, date: later, note: "Synthetic note", createdAt: day)))
+
+        context.insert(ExchangeRate(record: ExchangeRateRecord(
+            id: UUID(), fromCurrency: "USD", toCurrency: "INR", rateText: "83.2512", effectiveDate: day, createdAt: later)))
+        context.insert(Remittance(record: RemittanceRecord(
+            id: UUID(), date: day, recipient: "Synthetic family", countryCode: "IN", sentMinorUnits: 50_000, sentCurrency: "USD",
+            feeMinorUnits: 499, receivedMinorUnits: 4_100_000, receivedCurrency: "INR", transactionId: UUID(), feeTransactionId: UUID(),
+            createdAt: later)))
     }
 
     /// The text form of a stored value. nil stays "nil", so an unset optional is easy to spot.
@@ -462,6 +480,39 @@ final class UpdateSafetyTests: XCTestCase {
             "evidenceCount": text(ar.evidenceCount),
         ]
         all["TallyAchievementRecord"] = achievement
+
+        let sr = try only(SpendingReserve.self, in: context)
+        all["SpendingReserve"] = [
+            "id": text(sr.id), "title": text(sr.title), "amountMinorUnits": text(sr.amountMinorUnits), "currencyCode": text(sr.currencyCode),
+            "monthKey": text(sr.monthKey), "createdAt": text(sr.createdAt), "updatedAt": text(sr.updatedAt),
+        ]
+
+        let sg = try only(SavingsGoal.self, in: context)
+        all["SavingsGoal"] = [
+            "id": text(sg.id), "title": text(sg.title), "kindRaw": text(sg.kindRaw), "targetMinorUnits": text(sg.targetMinorUnits),
+            "currencyCode": text(sg.currencyCode), "targetDate": text(sg.targetDate), "symbol": text(sg.symbol), "createdAt": text(sg.createdAt),
+            "updatedAt": text(sg.updatedAt), "archivedAt": text(sg.archivedAt),
+        ]
+
+        let gc = try only(GoalContribution.self, in: context)
+        all["GoalContribution"] = [
+            "id": text(gc.id), "goalId": text(gc.goalId), "amountMinorUnits": text(gc.amountMinorUnits), "date": text(gc.date),
+            "note": text(gc.note), "createdAt": text(gc.createdAt),
+        ]
+
+        let er = try only(ExchangeRate.self, in: context)
+        all["ExchangeRate"] = [
+            "id": text(er.id), "fromCurrency": text(er.fromCurrency), "toCurrency": text(er.toCurrency), "rateText": text(er.rateText),
+            "effectiveDate": text(er.effectiveDate), "createdAt": text(er.createdAt),
+        ]
+
+        let rm = try only(Remittance.self, in: context)
+        all["Remittance"] = [
+            "id": text(rm.id), "date": text(rm.date), "recipient": text(rm.recipient), "countryCode": text(rm.countryCode),
+            "sentMinorUnits": text(rm.sentMinorUnits), "sentCurrency": text(rm.sentCurrency), "feeMinorUnits": text(rm.feeMinorUnits),
+            "receivedMinorUnits": text(rm.receivedMinorUnits), "receivedCurrency": text(rm.receivedCurrency),
+            "transactionId": text(rm.transactionId), "feeTransactionId": text(rm.feeTransactionId), "createdAt": text(rm.createdAt),
+        ]
 
         return all
     }

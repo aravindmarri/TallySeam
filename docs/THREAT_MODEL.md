@@ -26,6 +26,12 @@ main protection is that your data stays inside the app on your iPhone, and iOS p
 - **Backup files.** A backup you import is untrusted until it is decrypted and checked. Anyone may have made or changed it.
 - **The on-device Apple Intelligence model.** Optional and off by default (iOS 26). Its input contains untrusted statement
   text, and its answers are treated as untrusted suggestions.
+- **Shortcuts actions (Tally Tap).** Input from the user's own automation is untrusted. The action needs device
+  authentication, writes one protected staging file and reads nothing; staged files are validated again and used only
+  inside the app lock.
+- **Family snapshot files.** Untrusted until decrypted and checked, like backups, under their own format tag.
+- **Apple Watch link (not embedded yet).** Messages from the paired watch are untrusted: size-limited, validated, and
+  turned into drafts only inside the app lock.
 - **Notifications and the app switcher.** Bill reminders and the app switcher snapshot can be seen without opening the app.
 - **Device backups.** iCloud Backup and computer backups include TallySeam's data. Their protection is set up by you in iOS.
 - **CI and release artifacts.** The unsigned IPA and dSYM files are built by GitHub Actions. See
@@ -158,6 +164,9 @@ These limits come from the design and are not expected to change:
 - A backup is only as strong as its password, and the password can't be recovered. CSV exports are not encrypted.
 - If you turn on Show Bill Names and Amounts, reminders show them on the Lock Screen.
 - Statement parsing and suggestions can be wrong. Review every preview and suggestion before you save it.
+- A Tally Tap capture staged while TallySeam is locked sits in a file until the next unlock (at most 7 days). Data
+  protection keeps it unreadable while the device is locked, but it is readable to the app's own process after unlock.
+- A family snapshot is only as private as its passphrase and the people it is shared with.
 - Jailbroken or compromised devices are out of scope.
 - These protections have not yet been checked on a physical iPhone. See [BUILD_STATUS.md](BUILD_STATUS.md).
 

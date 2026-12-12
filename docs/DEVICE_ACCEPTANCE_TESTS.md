@@ -282,6 +282,23 @@ The app is iPhone only, but App Review may run it on an iPad in compatibility mo
 |---|---|---|---|---|
 | DEV-IPAD-01 | On an iPad with iPadOS 17 or later, install the TestFlight build. Do the first launch and launch animation, add a transaction, Take Photo and Choose Photo or Screenshot, import a statement from Files, export a backup and import it, turn on the app lock and lock and unlock (check the privacy cover). Rotate the iPad. | Everything works with no crash. The app stays in portrait with no broken layout. | | |
 
+## 21. Momentum Part 2
+
+Full plans are in [MOMENTUM.md](MOMENTUM.md) (DEV-TAP, DEV-WATCH). Use synthetic amounts only.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-HOME-01 | Fresh install. Open Home at the default text size, then at AX5, with VoiceOver, in light and dark. | Money summary first; the Today card asks for a first transaction; the action grid is even and becomes one column at AX5. | | |
+| DEV-HOME-02 | Add two transactions; review today. | The Today card shows rings, one status line, at most one to-do row and the Confidence line; Tally Rings shows this week. | | |
+| DEV-ALW-01 | Set an overall budget; add a reserve and a bill due this month. | Today's allowance matches the explanation's figures. | | |
+| DEV-GOAL-01 | Add a goal, put money in and take some out. Restore a backup on a second device. | Saved amount and forecast match; the goal comes back once. | | |
+| DEV-GLB-01 | Enter a rate, record money sent with a fee and expenses. Delete it with its expenses. | Two expenses appear and disappear; totals return. | | |
+| DEV-WRP-01 | Open Money Wrapped for this month; share the image with default options. | The image shows habits only: no amounts or merchants. | | |
+| DEV-FAM-01 | Share a snapshot to a second iPhone with AirDrop; open it with the passphrase, then with a wrong one. | Opens read-only with only what was chosen; the wrong passphrase fails. | | |
+| DEV-TAP-21 | With Tally Tap on, lock the iPhone, run the automation, quit TallySeam from the app switcher, then unlock and open TallySeam. | One unconfirmed draft appears; nothing is recorded until confirmed. | | |
+| DEV-SC-01 | Ask Siri "Add an expense in TallySeam" with the app lock on. | TallySeam opens behind the lock; no figure is spoken or shown. | | |
+| DEV-UPG-01 | Install the last release with data, then update to this build. | Everything is kept; schema 11 migrates without a prompt. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its

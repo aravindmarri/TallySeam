@@ -29,7 +29,7 @@
 
   <main id="main" class="wrap" tabindex="-1">
     <h1>Privacy policy</h1>
-    <p class="meta">Effective date: 6 December 2026</p>
+    <p class="meta">Effective date: 12 December 2026</p>
 
     <div class="note">
       <p><strong>In short:</strong> TallySeam works offline. Your records stay on your iPhone. The developer does not
@@ -101,6 +101,10 @@
       This is off by default. It uses Apple's on-device model to suggest a merchant name and category for a statement line.
       The text is processed on your iPhone and TallySeam sends nothing anywhere. A suggestion is applied only when you tap
       it. Built-in rules are used when this is off or not available.</p>
+    <p>Insights can also show a short plain-language summary written by the same on-device model. This is off by default.
+      Only the facts TallySeam has already worked out are given to the model, without any amounts, and a reply is shown
+      only if it contains no numbers or currency symbols. Every amount you see is calculated by TallySeam from your own
+      records, never by the model.</p>
 
     <h2 id="voice">Tally Voice</h2>
     <p>Tally Voice turns a sentence you say or type, such as “spent 12 dollars on lunch”, into entries you review before
@@ -117,8 +121,11 @@
       automation can pass a payment's amount, merchant and card name to TallySeam when you pay by tapping a card in
       Wallet. TallySeam does not read Apple Wallet or Apple Pay; it receives only what your automation passes, and never
       asks for card numbers, security codes, passwords or one-time codes. The action needs your iPhone to be unlocked, and
-      TallySeam's own lock still applies. Nothing is sent anywhere: the payment waits in memory until you unlock TallySeam,
-      then becomes an unconfirmed draft that you review, and it is recorded only after you confirm it went through. Other
+      TallySeam's own lock still applies. Nothing is sent anywhere: the payment waits on your iPhone until you unlock TallySeam,
+      then becomes an unconfirmed draft that you review, and it is recorded only after you confirm it went through. If
+      TallySeam closes first, the payment waits in a small file protected by iOS data protection, excluded from iCloud and
+      computer backups, and read only after you unlock TallySeam; it is deleted once it becomes a draft, after 7 days, or
+      when you turn Tally Tap off. Other
       actions you add to the same automation, such as a notification or a message, are run by iOS, not TallySeam, and can
       show or send what they are given.</p>
 
@@ -130,7 +137,18 @@
       <li>Backups are encrypted with a password you choose (AES-256-GCM, with the key derived by PBKDF2). The password
         cannot be recovered.</li>
       <li>CSV exports are not encrypted.</li>
+      <li>A Money Wrapped image contains only what you choose to include before sharing it. By default it shows habits,
+        such as days reviewed, and no amounts or merchants.</li>
     </ul>
+
+    <h2 id="family">Family Sharing</h2>
+    <p>Family Sharing is optional and works without an account or server. You choose what goes into a snapshot of a
+      month: totals, spending by category, budgets, upcoming bills or savings goals. It never includes transactions,
+      merchants, notes, accounts, receipts or statements. The snapshot is encrypted on your iPhone in the same way as a
+      backup, with a passphrase that is never stored in the file, and you share the file yourself. Anyone who has both
+      the file and the passphrase can read it, so pass the passphrase on separately. Snapshots others share with you are
+      shown read-only, kept on your iPhone with iOS data protection, never added to your own records, and removed by
+      Delete All Data.</p>
 
     <h2 id="diagnostics">Developer Diagnostics</h2>
     <p>Developer Diagnostics is off by default. When you turn it on, it keeps technical logs, crash reports and

@@ -768,7 +768,7 @@ final class TallyCatchUpIntegrationTests: XCTestCase {
                                                         session: nil), "an update never greets anyone with a backlog")
         XCTAssertEqual(try migrated.context.fetchCount(FetchDescriptor<DailyFinancialReview>()), 0, "the update marks nothing reviewed")
         XCTAssertEqual(try migrated.context.fetchCount(FetchDescriptor<MoneyTransaction>()), 9)
-        XCTAssertEqual(Set(TallySeamCurrentSchema.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV9.models.map { String(describing: $0) }),
+        XCTAssertEqual(Set(TallySeamSchemaV10.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV9.models.map { String(describing: $0) }),
                        ["TallyAchievementRecord"], "Catch-Up adds no model (10.0.0 adds only achievement history)")
     }
 

@@ -127,7 +127,9 @@ enum BackupCrypto {
         return out
     }
 
-    static func decrypt(_ file: Data, password: String) throws -> Data {
+    /// Opens a file sealed with one of `formats`. A backup and a family snapshot (Momentum Phase 18) use different
+    /// format tags, authenticated with the contents, so neither can be opened as the other.
+    static func decrypt(_ file: Data, password: String, formats: Set<String> = readableFormats) throws -> Data {
         guard file.count <= maximumFileBytes else { throw BackupError.tooLarge }
         let header: Header
         let sealed: Data
@@ -135,14 +137,14 @@ enum BackupCrypto {
             let rest = file.dropFirst(binaryMagic.count)
             guard let newline = rest.firstIndex(of: 0x0A),
                   let h = try? JSONDecoder().decode(Header.self, from: Data(rest[rest.startIndex..<newline])),
-                  readableFormats.contains(h.format) else { throw BackupError.notABackup }
+                  formats.contains(h.format) else { throw BackupError.notABackup }
             // A binary file is never older than version 2, so a lower version isn't a newer backup.
             guard h.version >= version else { throw BackupError.notABackup }
             guard h.version == version else { throw BackupError.unsupportedVersion }
             header = h
             sealed = rest[rest.index(after: newline)...]
         } else {
-            guard let envelope = try? JSONDecoder().decode(Envelope.self, from: file), readableFormats.contains(envelope.format) else {
+            guard let envelope = try? JSONDecoder().decode(Envelope.self, from: file), formats.contains(envelope.format) else {
                 throw BackupError.notABackup
             }
             guard envelope.version == legacyVersion else { throw BackupError.unsupportedVersion }

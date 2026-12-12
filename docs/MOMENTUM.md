@@ -1,25 +1,28 @@
 # TallySeam Momentum
 
-The Financial Habit & Intelligence Engine. All phases are built on the `feature/tallyseam-momentum` branch and
-land together in one consolidated commit and pull request at the end.
+The Financial Habit & Intelligence Engine. Phases 1–10 were merged into `main` by PR #20 (squash commit `45f02bb`,
+2026-12-12) after every required check passed. Phases 11–20 (Momentum Part 2, issue #21) are built on
+`feature/tallyseam-momentum-part2` and land in one pull request at the end.
 
 | Phase | Name | Status |
 |---|---|---|
-| 1 | Tally Confidence | Implemented; Swift not compiled or run yet. Integration fixes in Phase 2 (see "Phase 1 integration changes") |
-| 2 | Quick Capture | Implemented; Swift not compiled or run yet |
-| 3 | Tally Daily | Implemented with schema 8.0.0 (approved 2026-12-10); Swift not compiled or run yet |
-| 4 | Tally Rings | Implemented, no schema change; Swift not compiled or run yet |
-| 5 | Tally Financial Inbox | Implemented with schema 9.0.0 (approved 2026-12-10, drafts only); Swift not compiled or run yet |
-| 6 | Tally Catch-Up | Implemented, no schema change (still 9.0.0); Swift not compiled or run yet |
-| 7 | Tally Achievements and Flexible Streaks | Implemented with schema 10.0.0 (approved 2026-12-11, achievement history only); Swift not compiled or run yet |
-| 8 | Tally Screenshot Intelligence | Implemented, no schema change (still 10.0.0); Swift not compiled or run yet. Pending-draft label superseded in Phase 9 |
-| 9 | Tally Voice | Implemented, no schema change (still 10.0.0, restricted pending handling chosen 2026-12-11); Swift not compiled or run yet |
-| 10 | Tally Tap (Apple Pay Shortcuts) | Implemented, no schema change (still 10.0.0, restricted unconfirmed-capture workflow); Swift not compiled or run yet |
-| 11–20 | Paused | Feature work paused after Phase 10 (maintainer, 2026-12-12); nothing started |
+| 1–10 | Tally Confidence to Tally Tap | Merged (#20). Compiled and unit-tested in CI: 1,182 tests passed, 0 failed |
+| 11 | Tally Daily Allowance | Schema 11.0.0. Compiled; its 35 tests passed in a CI checkpoint run |
+| 12 | Apple Ecosystem | App Shortcuts compiled; 20 tests passed. Widget extension compiles in CI but is not embedded yet (needs the maintainer's signing setup, see `docs/WIDGETS_SETUP.md`) |
+| 13 | Tally Intelligence | Compiled; its 20 tests passed in a CI checkpoint run |
+| 14 | Savings Goals and Forecasting | Schema 11.0.0. Compiled; its 19 tests passed in a CI checkpoint run |
+| 15 | Tally Global | Schema 11.0.0. Compiled; its 19 tests passed in a CI checkpoint run |
+| 16 | Apple Watch | Watch app and complications compile in CI (scheme `TallySeamWatch`); not embedded yet (`docs/WATCH_SETUP.md`). Its 13 phone-side tests passed |
+| 17 | Money Wrapped | Compiled; its 11 tests passed in a CI checkpoint run |
+| 18 | Secure Family Sharing | Compiled; its 8 tests passed in a CI checkpoint run |
+| 19 | Integration, Security and UI | Tally Tap staging, own security review (one fix), compact Home, integrity tests. Compiled; 1,336 of 1,336 tests passed in CI (`ee3fa24`) |
+| 20 | Final QA and Delivery | Docs, privacy policy, changelog, App Store drafts. 18 Momentum screens captured from the compiled app on the iOS Simulator (light and dark) by the screenshots workflow; App Store screenshots captured |
 
-**Nothing in any phase has been compiled, run, or tried on a simulator or an iPhone.** 689 Swift tests are written
-but not run: 86 from Phases 1 and 2, 66 from Phase 3, 62 from Phase 4, 61 from Phase 5, 60 from Phase 6, 88 from
-Phase 7, 111 from Phase 8, 71 from Phase 9 and 84 from Phase 10.
+**Tested in CI only.** "Passed" above means the tests ran in GitHub Actions (Xcode 26.6, iOS Simulator) and
+passed. Nothing has been tried on a physical iPhone or Apple Watch. Checkpoint runs: Phases 11–13 (`d03b733`)
+1,257 tests passed; Phases 14–15 (`bf20901`) 1,293 of 1,295 passed, the 2 failures were test setup (categories not
+seeded) and were fixed; Phases 16–18 with Tally Tap staging (`49ae300`) 1,334 tests passed, 0 failed, 0 skipped,
+with the widget extension and the watch app built; Phase 19 (`ee3fa24`) 1,336 tests passed, 0 failed, 0 skipped.
 
 Base: `main` at `cef0014`, which contains the security work merged so far (Phase D #10, Phase E #11, Phase F #13,
 accuracy fixes #14). The remote branches `chore/open-source-production-readiness` and `chore/repo-hardening` are
@@ -29,9 +32,14 @@ leftovers of squash-merged PRs #4 and #5; `on-device-receipt-reader` is an unrel
 was conducted outside GitHub and is not recorded in the repository. PRs #10–#14 predate that audit and are
 **not** evidence that its findings are fixed. The separate remediation work is unverified. It stays separate from
 Momentum and must be integrated before public release. No vulnerability details are published here, and nothing in
-this document claims the app has completed security validation. No security fix is mixed into the Momentum work.
+this document claims the app has completed security validation. Phase 19 reviewed the Momentum Part 2 code itself
+(one fix, see Phase 19); that review is not the audit remediation and does not replace it.
 
-### Delivery and compilation (decided 2026-12-10)
+### Delivery and compilation (decided 2026-12-10, superseded 2026-12-12)
+
+Superseded: the maintainer approved committing and merging Phases 1–10 (PR #20), and allowed checkpoint commits and
+CI runs for Part 2. The original decision follows for the record.
+
 
 There is no temporary CI checkpoint branch. All Momentum changes stay uncommitted on `feature/tallyseam-momentum`
 until every phase is done; then, with the maintainer's approval for each step, they are committed once
@@ -2100,8 +2108,9 @@ References: [Shortcuts personal automation triggers](https://support.apple.com/e
 - Not persisted: the automation's full input, card names sent, event ids, the currency reason and notices (memory only,
   at most 100 per session). Card-name links and settings are UserDefaults (`tallyTap.enabled`,
   `tallyTap.defaultCurrency`, `tallyTap.cardMappings`), not backed up, removed by Delete All.
-- A write-only background staging store and a schema 11.0.0 capture-event model are **proposals only**
-  (`momentum/phase10-background-capture-proposal.md`), waiting for the maintainer's decision.
+- A write-only background staging store and a schema 11.0.0 capture-event model were **proposals**
+  (`momentum/phase10-background-capture-proposal.md`). Update: Phase 19 built the staging store (Option A, no schema
+  change); see "Phase 19: Tally Tap background staging".
 
 ### Implementation checklist
 
@@ -2320,7 +2329,8 @@ maintainer's explicit approval.** Use the smallest purchase possible and record 
   Phase 1–9 code and three schema migrations that haven't compiled either.
 - Which Shortcut Input fields exist, whether the automation runs for every payment, with the device locked, or for
   declined payments, and how the authentication prompt behaves are unverified assumptions.
-- Captures wait in memory only: closing TallySeam before unlocking loses them (the background proposal addresses this).
+- Captures wait in memory only: closing TallySeam before unlocking loses them (the background proposal addresses this;
+  Update: resolved by Phase 19's staging store).
 - No currency or unique id from Apple: currency is always confirmed, and repeats are caught only as possible matches.
 - `openAppWhenRun` is deprecated on iOS 26 (still works per the documentation); `supportedModes` is deferred to Phase 12.
 - A backup restored into a Phase 9 or older build reads `shortcutsPayment` as Quick Capture, which skips the payment
@@ -2344,25 +2354,525 @@ maintainer's explicit approval.** Use the smallest purchase possible and record 
 | 8 Screenshot Intelligence (no schema change) | Done | 111 | No | `phase8-mockups/` | in `momentum-phase1-10.patch` |
 | 9 Tally Voice (no schema change) | Done | 71 | No | `phase9-mockups/` | in `momentum-phase1-10.patch` |
 | 10 Tally Tap (no schema change) | Done | 84 | No | `phase10-mockups/` | `momentum-phase1-10.patch` |
-| 11–20 | Paused (2026-12-12) | — | — | — | — |
+| 11–20 | Done (Part 2, below) | See each phase | Yes, in CI | Compiled screenshots and mockups (project files) | — |
 | Security audit remediation | Separate from Momentum, unverified | — | — | — | — |
 
-## Validation status (2026-12-12)
+## Validation status (updated 2026-12-12, end of Part 2)
 
-Feature development is paused after Phase 10. Nothing below has changed state since the code was written; every
-item that needs a compiler, a test run, a migration or a device is still open.
+The "Tests run" column above records the state when Phases 1–10 were written; they have since compiled and passed
+in CI. Current state:
 
 | Item | Status |
 |---|---|
-| Phases 1–10 | Implemented locally (uncommitted); validation pending |
-| Phases 11–20 | Paused |
-| Background capture proposal (`phase10-background-capture-proposal.md`) | Awaiting approval; not built |
-| Swift compilation | Pending (GitHub Actions is the only compiler; nothing pushed) |
-| Automated Swift test execution | Pending (689 tests written, 0 run) |
-| Database migration verification (V7→V8→V9→V10) | Pending |
+| Phases 1–10 | Merged (#20) after every required check passed (1,182 tests) |
+| Phases 11–20 | Built on `feature/tallyseam-momentum-part2`; compiled and tested in CI (1,336 tests passed at Phase 19) |
+| Background capture (Phase 10 proposal, Option A) | Built in Phase 19; protected staging file, read only inside the app lock |
+| Swift compilation | Passes in GitHub Actions (Xcode 26.6), app, widget extension and watch app |
+| Automated Swift test execution | Runs in CI on the iOS Simulator; see the table at the top for counts |
+| Database migration verification | Unit tests migrate stores V7→V8→V9→V10→V11 in CI (for example `testVersion10StoreMigratesTo11AndKeepsEverything`); not yet tried on an upgraded device (DEV-UPG-01) |
+| Backup compatibility | Round-trip tests for every Part 2 model; backups without the new sections still restore |
 | Independent security remediation | Pending; separate from Momentum and unverified |
-| Physical-device testing (including Tally Tap DEV-TAP-01..20) | Pending |
+| Physical-device testing (including Tally Tap DEV-TAP-01..21) | Not done. Nothing has run on a physical iPhone or Apple Watch |
 
 A Before & After UI showcase (2026-12-12) compares 1.6 (`cef0014`) with the Phase 1–10 working tree. It is a set of
 conceptual mockups drawn from the SwiftUI source, kept in project files under `momentum/showcase/`, outside the
 repository. The mockups are not app screenshots and do not show that anything compiles or works.
+
+---
+
+# Momentum Part 2 (Phases 11–20)
+
+Started 2026-12-12 on `feature/tallyseam-momentum-part2`, from `main` after Phases 1–10 merged. The maintainer
+approved autonomous work through Phase 20, with checkpoint commits and CI runs allowed, one consolidated signed-off
+commit and pull request at the end, and a merge only once every required check passes. Part 2 uses **one** new
+schema version, 11.0.0 (`TallySeamSchemaV11`), for every model it adds.
+
+## Phase 11: Tally Daily Allowance
+
+### Objective
+
+Answer "how much can I spend today and still stay within this month's budget?" from the user's own records, and show
+every step of the answer.
+
+### How the allowance is worked out (`DailyAllowanceService`, pure)
+
+| Step | Rule |
+|---|---|
+| Monthly budget | The active **overall** budget (no category) in that currency that applies to this month: the most recently started one, as Budgets shows it. Without one, the screen asks for one and nothing is divided |
+| Carry-over (optional, off by default) | Last month's overall budget minus last month's spending. "Carry over what's left" adds a positive result only; "...and any overspending" also takes off a negative one. Worked out from records each time, never stored |
+| Spent before today | Expenses minus refunds from the 1st up to local midnight today, by reporting date (counted-month moves included). Transfers, card repayments, adjustments and income never count. The same rule as every other total |
+| Recorded for later this month | Expenses already entered with a later date this month. Money already committed isn't offered again |
+| Bills still due | Every occurrence of each active bill from its next due date to the end of the month (at most 31 per bill), including occurrences overdue this month. A bill overdue since before this month is listed but **not** included (most likely paid without being marked). Bills without an expected amount are listed, not included. On by default; can be turned off |
+| Set aside | Amounts the user sets aside this month for something planned (`SpendingReserve`) |
+| Available | Budget + carry-over − spent before today − recorded for later − bills − set aside |
+| Today's allowance | Available ÷ days left (today included), **rounded down** to the currency's smallest unit so it never promises more than there is; 0 when nothing is available |
+| Left today | Today's allowance − spent today. Negative = over today's share |
+
+Each currency is separate. Other-currency expenses and bills are counted and named, never converted. All arithmetic
+is clamped `Int64` minor units; nothing traps on extreme values.
+
+**Projection.** After at least three finished days: spent before today + average per finished day × days left +
+recorded for later + bills. Labelled "Projection, not a record", never stored, never counted anywhere.
+
+### Schema 11.0.0: `SpendingReserve`
+
+`id` (unique), `title` (≤ 60 characters), `amountMinorUnits` (> 0, ≤ the app's money limit), `currencyCode`,
+`monthKey` (yyyymm), `createdAt`, `updatedAt`. At most 1,000 rows. A reserve is never a transaction: nothing that
+totals money reads it except the allowance. V10 → V11 is a lightweight stage that adds the empty table.
+
+Backup: optional `reserves` section (payload version stays 1). A backup without it restores as before; an older
+build ignores it and loses only reserves. A restore validates the whole section (unique ids, every field) and
+refuses the backup if any row is invalid; rows already on the iPhone are skipped; rows past the 1,000 limit are
+skipped and counted. Delete All Data deletes reserves and resets the allowance choices.
+
+### Choices (UserDefaults, not backed up)
+
+`dailyAllowance.rollover` (default off), `dailyAllowance.includeBills` (default on), `dailyAllowance.showOnHome`
+(default on). They hold choices only, no amounts.
+
+### Screens
+
+- **Home card** (only with an overall budget in the preferred currency and "Show on Home" on): left to spend today,
+  today's allowance, days left and a bar for today's share. Placed right after the month summary, before the actions.
+- **Daily Allowance screen** (from the card, and from Budgets): hero figure; "How It's Worked Out" line by line;
+  month chart (spent so far, an even pace to the budget, and the dashed projection); bills still due with overdue
+  and older-overdue states; amounts set aside with add, edit and swipe to remove; the three choices; notes on other
+  currencies. A currency picker appears when more than one currency has an overall budget.
+- Accessibility: one combined VoiceOver element for the card and the hero; the chart has a spoken summary; the
+  card switches to a vertical layout at accessibility text sizes; colour is never the only signal.
+
+### Files
+
+`Services/DailyAllowance.swift`, `Services/DailyAllowanceLoader.swift`, `Models/SpendingReserve.swift`,
+`Services/SpendingReserveRepository.swift`, `Features/Allowance/DailyAllowanceViews.swift`; changes to
+`Models/Schema.swift`, `Services/BackupService.swift`, `App/AppContainer.swift`, `Features/Dashboard/DashboardView.swift`,
+`Features/Budgets/BudgetsView.swift`, `Features/Settings/DataManagementView.swift`.
+
+### Tests
+
+`TallyDailyAllowanceTests` (35): the calculation (rounding, refunds, other currencies, local midnight, later-dated
+expenses, counted month, bills, overdue and older-overdue bills, daily bills, reserves, every carry-over mode, used-up
+budget, over today, last day and leap day, projection, the steps adding up, extreme values), which budget applies,
+reserve save/edit/remove/limits and validation, the loader against the store, choices and reset, backup round trip,
+backups without reserves, hostile backup sections, the restore limit, Delete All, a V10 store updating to V11, and
+1k/10k/50k transactions (exact totals and timing printed to the log). Existing schema tests were moved to 11.0.0.
+
+### Limitations
+
+- The allowance is about today in the user's current time zone; it doesn't plan around paydays or income.
+- A bill paid but not marked paid this month stays in "still due" until it's marked.
+- Carry-over uses only last month.
+
+## Phase 12: Apple Ecosystem
+
+### What ships in the app now (no new target, App ID or entitlement)
+
+Five App Shortcuts in the app target (`App/TallySeamAppShortcuts.swift`), available to Siri, Spotlight, the
+Shortcuts app, the Action button and (through the Shortcuts control) Control Center: Add Expense, Add Income,
+Review Today, Open Financial Inbox and Open Daily Allowance. Each action only records, in memory, which screen to
+open (`AppShortcutRouter`) and opens TallySeam. The root view opens that screen once TallySeam is active, unlocked
+and nothing else is on screen; a request older than five minutes is dropped. No action reads, speaks, shows or
+writes a figure, so nothing financial is exposed through Siri or on a locked iPhone, and Quick Capture saves
+nothing until the user saves. The Daily Allowance can now also open as a sheet (`DailyAllowanceSheet`).
+
+### Widgets (written and compiled, not shipped yet)
+
+`TallySeamWidgets/` holds a WidgetKit extension with a Daily Allowance widget (small, medium, Lock Screen
+rectangular and inline) and a Tally Rings widget (small, Lock Screen circular and rectangular). They read only
+`TallyGlance` (`Shared/TallyGlance.swift`), a small file the app writes to its App Group container when it goes to
+the background (`TallyGlanceWriter`):
+
+- with the app lock on, the glance holds nothing but that fact and widgets say "Locked";
+- amounts appear only with "Show amounts in widgets" on (`WidgetPreferences`, off by default), and are marked
+  privacy-sensitive;
+- no merchant, title, note, account, category or transaction; at most 16 KB; the widget re-applies the rules to
+  whatever it reads; Delete All removes it.
+
+Shipping the extension needs a new App ID, an App Group and a provisioning profile, which only the maintainer can
+create, and the TestFlight workflow currently signs one profile. So the extension is **built by CI in its own
+scheme** (new step in `ios-build.yml`) but **not embedded**, and the App Group container doesn't exist yet, so the
+app writes nothing. Steps to turn it on: `docs/WIDGETS_SETUP.md`. A native Control Center control also needs the
+extension; until then the Shortcuts control works with the actions above.
+
+### Tests
+
+`AppShortcutTests` (9): one-time hand-out, newest request wins, stale and future requests dropped, every
+destination opens its screen and records nothing, nothing opens over the getting-started guide, each action only
+records where to go and opens the app, five shortcuts offered. `TallyGlanceTests` (11): app lock hides everything,
+amounts need the choice, no budget means no allowance, nothing identifying is encoded, the widget re-applies the
+rules, ring fractions, staleness, no writes without the App Group, round trip and erase, oversized or unknown
+files ignored, the widget choice defaults off and resets.
+
+### Limitations
+
+- Widgets, Lock Screen widgets and a native Control Center control are blocked on the maintainer's Apple
+  Developer setup (documented, not worked around).
+- `openAppWhenRun` is used (deprecated in iOS 26 in favour of `supportedModes`, still supported); moving to
+  `supportedModes` needs an iOS 26 device test.
+- Siri phrases and the Action button are untested on a device.
+
+## Phase 13: Tally Intelligence
+
+`Services/TallyInsights.swift` (pure) and `Features/Insights/InsightsView.swift` (opened from a card at the top of
+Reports; nothing is computed until it's opened).
+
+| Insight | Rule |
+|---|---|
+| Last week | The last completed week (the calendar's first weekday): spent, change on the week before, the average of the four weeks before it (rounded down; only once they have spending), expenses recorded, days without spending, top three categories with their share, the largest expense, other-currency count |
+| This month so far | Each category this month up to today against the same number of days at the start of last month, from the 7th day of the month on. Shown when it changed by at least 25% **and** at least 20 whole currency units, largest first, at most five |
+| Worth a look | Expenses from the last 14 days at least 3 times the category's typical expense **and** more than 4 median absolute deviations above it. "Typical" is the median (the lower middle value, always a real amount) of the category's expenses in the 180 days before those 14 days, with at least six of them |
+| Looks recurring | At least three expenses at the same merchant (case, spacing and trailing reference numbers ignored) in the last 400 days, every gap weekly (6–8 days), monthly (27–34) or yearly (358–372), every amount within 10% of the middle one, not linked to a bill and not named like an active bill. Listed with a link to Bills; nothing is created |
+| Subscriptions | Active bills in the Subscriptions category: count, monthly and yearly cost from their expected amounts (`SubscriptionMath`), and bills without an amount counted separately |
+| Price went up | Active bills whose latest linked payment is higher than the one before it |
+
+All figures are totals, differences or ratios of the user's records in the preferred currency, with the usual
+rules (refunds subtract; transfers, adjustments and income never count; other currencies counted, not converted).
+
+**Optional plain-language summary** (`Services/InsightExplanation.swift`): on iOS 26 with Apple Intelligence, an
+opt-in switch (off by default, reset by Delete All) lets Apple's **on-device** model turn short facts into two or
+three sentences. The facts contain no amounts, percentages, dates or counts (names are stripped of digits), and the
+reply is shown only if it contains no digit in any script and no currency symbol. It is labelled as written on the
+iPhone and is never saved. On other devices the section doesn't appear.
+
+Tests: `TallyInsightsTests` (20) including 1k/10k/50k timing.
+
+## Phase 14: Savings Goals and Forecasting
+
+Reached from Budgets ("Plan" section, shown even without budgets): Daily Allowance, Savings Goals and Cash-Flow
+Forecast.
+
+### Records, plans and projections are kept apart
+
+| Kind | What | Where it's shown |
+|---|---|---|
+| Record | Money the user notes as put toward a goal, or taken out (`GoalContribution`) | "Recorded" list on the goal |
+| Plan | What's still needed ÷ months left (this month included), **rounded up** so the plan reaches the target | "Plan" section |
+| Projection | Recent pace (contributions in the last three months ÷ 3, rounded down) and the month the goal would be reached at that pace | "Projection, Not a Record" section |
+| Projection | Cash-flow forecast | Its own screen, headed "Projection, not a record" |
+
+Goals and contributions are **not transactions**: income, spending, budgets, reports and reconciliation never read
+them. Money really moved to a savings account is still recorded as a transfer. A withdrawal can't take a goal
+below zero.
+
+**Emergency fund suggestion:** with no emergency fund yet, the goals screen shows the average monthly spending of
+the last six complete months that had spending (at least three), and three and six times that, from records. The
+user chooses the target.
+
+**Cash-flow forecast** (`CashFlowForecastService`, 3, 6 or 12 months): average income and average "everyday"
+spending (expenses not linked to a bill) over the last three complete months with activity, plus each active
+bill's expected amount for every time it falls due in each month (from its schedule). What-if changes: spend up
+to 50% less on everyday things (capped at 90% in the engine), extra income per month, a one-off expense in a chosen
+month, and setting aside what active goals need. Net per month and a running total, which the screen says is not a
+bank balance. Other-currency bills and bills without an amount are counted and left out.
+
+### Schema 11.0.0 additions
+
+- `SavingsGoal`: `id`, `title` (≤ 60), `kindRaw` (goal or emergency fund), `targetMinorUnits` (> 0), `currencyCode`,
+  `targetDate?`, `symbol` (from a fixed list), `createdAt`, `updatedAt`, `archivedAt?`. At most 200.
+- `GoalContribution`: `id`, `goalId`, `amountMinorUnits` (non-zero, signed), `date`, `note` (≤ 120), `createdAt`.
+  At most 20,000.
+
+Deleting a goal deletes its contributions. Backup: optional `goals` section (goals and contributions); the whole
+section is refused if any row is invalid, a contribution points at a goal not in the backup, or ids repeat; restore
+skips what's already there and counts what's over the limits. Delete All Data deletes both tables.
+
+### Tests
+
+`SavingsGoalsTests` (19): progress, withdrawals, plan rounding and months, passed target dates, reached goals, pace
+and projected month, never below zero, emergency-fund suggestion, forecast averages and bills, weekly bills per
+month, what-if limits, no history, 1k/10k/50k timing, save/edit/validation, contributions and overdraw, archive and
+cascade delete, backup round trip, hostile sections, no `goals` key when empty, Delete All. The V10 → V11 update test
+checks the new tables start empty.
+
+## Phase 15: Tally Global
+
+Reached from Reports ("Tally Global" card under Tally Insights). TallySeam stays offline: **no rate is ever
+downloaded, estimated or assumed.** Every rate is one the user typed in.
+
+### What it shows
+
+| Section | What | Rules |
+|---|---|---|
+| By Currency | Income, spending and net for each currency used this month or this year | Each currency totalled on its own; refunds subtract; transfers and adjustments left out, as in every other total |
+| Converted With Your Rates | The same totals added into one chosen currency | Only shown with more than one currency. Lists every rate it used ("1 EUR = 1.1 USD, your rate from Mar 1"), marks a rate worked out from the opposite pair, and **names any currency without a rate and leaves it out** rather than guessing. Labelled an estimate |
+| Money Sent | Transfers abroad (family support, remittances): who, country, date, sent, fee, what arrived | The rate actually received is worked out from the two amounts the user entered (received ÷ sent, fee not included). The fee as a percentage of the amount sent. With the user's own rate for that pair and day, how much less arrived than that rate would give |
+| By Country, By Person | Totals of money sent per country and per recipient | Amounts are only added within the same currency. Names group regardless of case |
+| Your Exchange Rates | Add, edit, delete rates | Plain decimal with a point (no commas, so a rate can't be misread between locales), > 0, at most 12 digits before and 10 after the point. The latest rate on or before a day is used; same date, the one entered last |
+
+"International accounts" are covered by the per-currency view: payment methods keep no currency of their own, and
+changing that would change an existing model, so it was not done.
+
+### Record Money Sent
+
+The user enters who it was for, the country, the date, the amount sent and its currency, an optional fee, and the
+amount that arrived and its currency, from their own receipt. "Also Record as Expenses" (on by default) saves the
+amount sent and the fee as ordinary expenses ("Money sent to …", "Transfer fee") with an optional category and
+payment method, **in the same save as the transfer record**, so either everything is kept or nothing is. With it
+off, only the transfer is noted and totals don't include it. Nothing is ever recorded without the user's Save.
+
+Deleting a transfer asks whether to keep its expenses or delete them too. Expenses are deleted first, so a failure
+leaves the transfer record (and its links) in place to retry. A link to an expense the user already deleted is
+ignored.
+
+### Schema 11.0.0 additions
+
+- `ExchangeRate`: `id`, `fromCurrency`, `toCurrency`, `rateText` (the rate exactly as typed), `effectiveDate`,
+  `createdAt`. At most 2,000.
+- `Remittance`: `id`, `date`, `recipient` (≤ 40), `countryCode` (ISO 3166-1 alpha-2, checked against the system's
+  region list), `sentMinorUnits`, `sentCurrency`, `feeMinorUnits` (≥ 0, in the sent currency), `receivedMinorUnits`,
+  `receivedCurrency`, `transactionId?`, `feeTransactionId?`, `createdAt`. At most 10,000.
+
+Backup: optional `global` section (rates and transfers). The linked expenses travel in the transactions section as
+usual. The whole section is refused if any row is invalid or ids repeat; restore skips what's already there. Delete
+All Data deletes both tables.
+
+### Tests
+
+`TallyGlobalTests` (19): rate parsing, latest rate by day and ties, no rate before the first, inverted pairs,
+conversion rounding per currency (yen, rupees), negative and clamped amounts, per-currency totals (refunds,
+transfers, other months), converted totals with a missing currency, rate received, fee percent and shortfall,
+report grouping by country and person, validation, saving and editing rates, recording with and without expenses
+and fee, nothing saved on an invalid entry or a wrong category kind, deleting with or without expenses, backup
+round trip, hostile sections, no `global` key when empty, Delete All, and 1k/10k/50k timing. The V10 → V11 update
+test checks the new tables start empty; the schema shape, every-field update and backup-section tests include them.
+
+## Phase 16: Apple Watch
+
+A watch app (`TallySeamWatch/`) and complications (`TallySeamWatchWidgets/`), compiled by CI through the
+`TallySeamWatch` scheme, **not embedded yet**: they need App IDs, the App Group and provisioning profiles only the
+maintainer can create (`docs/WATCH_SETUP.md`). This is the safest alternative under the mandate: everything is built
+and tested as far as CI allows, and the iPhone app, archive and TestFlight workflow stay unchanged until the
+maintainer's setup.
+
+| Mandate item | Where | Notes |
+|---|---|---|
+| Daily Tally, Rings, Inbox, allowance | Watch "Today" | From the iPhone's privacy-filtered `TallyGlance`; inbox as a count only |
+| Quick Capture, voice | Watch "Quick Capture" | Keypad amount, expense or income, "what for" by dictation or Scribble (system input; no audio kept by TallySeam) |
+| Complications | `SharedUI/GlanceWidgets.swift` | The iPhone widgets, now shared: on watchOS they offer circular, rectangular, inline and corner shapes |
+| Secure iPhone communication | `Shared/WatchLink.swift`, `Services/WatchBridge.swift` | WatchConnectivity between the paired devices only; strict checks on both sides; size limits (capture ≤ 2 KB, glance ≤ 16 KB) |
+
+**Captures never record anything by themselves.** The iPhone keeps them in memory (at most 20, the same capture
+taken once a day) and saves them as Financial Inbox drafts with the source `watch` only while TallySeam is open and
+unlocked (`TallyTapGate`). `watch` is a new value in an existing String column, so no schema change; an older build
+reads it as an ordinary draft. If TallySeam is closed before it's unlocked, waiting captures are lost (documented,
+as for Tally Tap); the watch shows how many are still on their way.
+
+**Shared widget code:** the widget views moved from `TallySeamWidgets/TallySeamWidgets.swift` to
+`SharedUI/GlanceWidgets.swift` without changes to what iPhone widgets show; the iPhone extension keeps only its
+`@main` bundle.
+
+### Tests
+
+`WatchLinkTests` (13): valid and refused captures (version, currency, amount forms, note length, age and clock
+skew), amount text rules, the keypad, coding and size limits, privacy rules on arrival (app lock, hidden amounts,
+newer versions), the day string, capture to draft (exact amounts, never rounded, JPY and KWD, income), the in-memory
+queue (once per id, limit, failures stay, a day's memory, reset), a processed capture is an inbox draft and not a
+transaction, the inbox wording, preferences, and no sending without a watch app. The watch app's own screens can't
+run in iPhone tests; CI compiles them.
+
+### Device checklist (needs the maintainer's setup and devices)
+
+DEV-WATCH-01 install from TestFlight with the watch app; 02 Today shows status without amounts by default;
+03 turn on amounts; 04 turn on the app lock: watch shows only "locked"; 05 capture with the keypad; 06 capture by
+dictation; 07 capture while the iPhone is out of range, then bring it back; 08 capture arrives only after unlocking
+TallySeam; 09 finish the draft on the iPhone; 10 complications on two faces and the Smart Stack; 11 turn off
+sharing: the watch forgets; 12 Delete All Data: the watch forgets.
+
+## Phase 17: Money Wrapped
+
+Reached from Reports ("Money Wrapped" card). Three stories: **last week** (the last full week, by the user's first
+day of the week), **last month** (the last full month) and **this year so far** (January 1 to today). Each is a few
+full-screen slides with TallySeam's own look: teal with stitched "seam" lines drifting slowly behind (original
+artwork drawn in code; still with Reduce Motion), amounts that count up, a gentle symbol bounce, and a selection
+haptic between slides. VoiceOver reads each slide as one element with the final amount.
+
+Every figure is a count or a sum of recorded entries (`MoneyWrappedService`), in the preferred currency:
+
+| Slide | Figures |
+|---|---|
+| Intro | Entries (income and expenses, every currency), days with an entry out of the days so far |
+| You spent | Spending (refunds subtract); change from the period before in whole percent, only when that period had spending; income and cash flow (labelled "isn't a bank balance"); entries in other currencies counted, not added |
+| Most went to | The category with the most spending, its amount and share (rounded down), categories used |
+| Your biggest day | The day with the most spending and its amount; days with no spending |
+| Your regular | The merchant recorded most often (at least twice). On screen only, never on a share card |
+| Your habits | Days reviewed in Daily Tally and the longest run in a row; net amount put toward goals in this currency |
+| Close | "That's a wrap", or "The year isn't over yet" |
+
+A slide with nothing to say is skipped. A story with no entries and no reviews can't be played.
+
+**Share cards are private by default.** "Share a Card" shows the exact image first. By default it holds habits only:
+entries, days with an entry, days reviewed and no-spend days. The user can add amounts (spending and goal
+contributions) and the top category. Merchants, notes, accounts and transactions are never on it. The image is made
+on the device (`ImageRenderer`) and shared through the system share sheet only when the user chooses.
+
+No schema change.
+
+### Tests
+
+`MoneyWrappedTests` (11): period ranges (week, month, year so far, the periods before), every story figure on a
+synthetic month (refunds, transfers left out, other currencies, top category share, biggest day, regular merchant by
+case, comparison), no comparison or regular without data, negative change, days so far in the year, reviewed days
+and longest run, goal contributions by currency, the share card's default and opt-in lines (no merchant ever),
+titles, skipped slides, and 1k/10k/50k timing.
+
+## Phase 18: Secure Family Sharing
+
+Settings > Data > Family Sharing. Optional, local-first, no account and no server.
+
+**Sharing.** The sender picks a month and what goes in: income and spending totals, spending by category, budgets
+(the one in effect that month for each category, with what was spent), bills due in the next 30 days, and savings
+goals (saved and target). An optional name and message. **Never included:** transactions, merchants, notes,
+accounts, receipts or statements. TallySeam makes a passphrase (5 groups of 4 characters from 31 that can't be
+confused, about 99 bits, from the system's secure random generator) or the user types their own (at least 8
+characters). The snapshot is sealed with **the same established cryptography as backups** (`BackupCrypto`:
+PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, AES-256-GCM, header authenticated) under its own
+format tag `TallySeam-Family`, so a snapshot can't be opened as a backup or a backup as a snapshot. The sealed
+file (at most 256 KB) is written with complete file protection to a temporary folder, shared through the system
+share sheet, and removed when the screen closes. The screen tells the user to pass the passphrase separately.
+
+**Opening.** "Open a Snapshot" picks the file, asks for the passphrase, and opens it off the main thread. The
+contents are checked before anything is shown: version, currency codes, text lengths (no line breaks), at most 200
+lines per section, amounts within the app's limits. A wrong passphrase or a changed byte fails authentication. The
+snapshot is shown read-only ("It isn't added to your own records or totals") and kept on the iPhone in Application
+Support with complete file protection (at most 50; opening the same one again replaces it). Swipe to delete.
+Received snapshots are not in backups (the sender can share again); Delete All Data removes them.
+
+`BackupCrypto.decrypt` gained a `formats` parameter (default: the backup formats, so backups behave exactly as
+before). No schema change.
+
+**Why not live sync or key pairs?** Live sync needs a server or a shared cloud container, which the mandate rules
+out as mandatory. Public-key pairing (for example HPKE with keys exchanged by QR code) would avoid passphrases but
+adds Keychain storage, camera pairing and key loss to handle; it's a possible later step. The passphrase design reuses
+code that already protects every backup.
+
+### Tests
+
+`FamilySharingTests` (8): exactly what was chosen (totals, categories, budgets in effect, bills in the window, active
+goals), nothing chosen refused, private details never in the file, opens only with the passphrase, tampering
+detected, weak passphrase refused, backups and snapshots can't be opened as each other, foreign and oversized files
+refused, invalid contents refused (newer version, bad currency, long name, amounts over the limit, negative budget,
+too many lines, line breaks), generated passphrases, the file name, and keeping, replacing and deleting received
+snapshots (an altered file on disk is ignored).
+
+## Phase 19: Integration, Security and UI Excellence
+
+### Tally Tap background staging (the Phase 10 proposal, Option A)
+
+The Phase 10 proposal asked whether captures could survive TallySeam closing before it is unlocked, without
+bypassing authentication or exposing existing records. Option A meets both, so it is built; Option B (a schema
+change) is not needed.
+
+- The Shortcuts action still requires device authentication. After it accepts a capture it writes **one new file**
+  (`Application Support/TallyTap/Staging/<id>.json`) with the raw fields it was given. It reads nothing: no records,
+  no other staged file, no database. The folder and files use `completeUnlessOpen` protection (writable while the
+  device is locked, unreadable until it is unlocked), are excluded from iCloud and computer backups, and are never
+  overwritten (`.withoutOverwriting`). At most 20 wait.
+- Files are read **only inside the app lock**, by the same gate that turns queued captures into drafts. Every file is
+  untrusted: larger than 4 KB, another version, a name that doesn't match its id, older than 7 days or dated more
+  than 5 minutes ahead means it is deleted unused. Its fields go through the same validation as a fresh capture.
+- A staged capture becomes an unconfirmed `InboxDraft` (source `shortcutsPayment`) with the capture's id, so a file
+  read twice can't make two drafts (`saveNewDraft` returns the existing draft). Its file is removed once the draft is
+  saved or the capture is discarded.
+- Turning Tally Tap off and Delete All Data remove every staged file. No schema change.
+
+Tests: `TallyTapStagingTests` (7): one file per capture holding what was sent, the 20-file limit and clipped fields,
+untrusted files deleted unused (size, version, name, age, future date), captures surviving a restart and becoming one
+draft each, adoption skipping what is already queued, saved or invalid, removal and reset, and the repository never
+making a second draft for one id. File protection classes can't be observed on the simulator; they need the device
+check DEV-TAP-21 (lock the iPhone, run the automation, quit TallySeam, unlock, confirm one draft appears).
+
+### Security review (own review; the external audit is still separate)
+
+The independent pre-release audit was conducted outside GitHub, and its findings are not available in this
+repository, so none of its items can be confirmed fixed here. That remediation stays a separate step before public
+release. This phase reviewed the Momentum Part 2 code and the areas it touches:
+
+| Area | Result |
+|---|---|
+| Logging | No `print`, `NSLog`, `os_log` or `Logger` in app, widget or watch code; test output prints timings only. |
+| App switcher | The existing `PrivacyShield` covers every window (sheets included) when the app leaves the foreground. |
+| App Intents and App Shortcuts | Phase 12 shortcuts only open screens (the app lock applies); none returns data. Tally Tap requires device authentication and answers fixed sentences without amounts. |
+| Notifications | Bill reminders are private by default ("A bill is due tomorrow"); details are opt-in. |
+| Files | Receipts, family snapshots and staged captures use complete (or complete-unless-open) protection. **Fixed:** a sealed family snapshot left in temporary storage when options changed is now removed with its folder. |
+| Imports | Family snapshot and backup files are size-checked before and after reading; key-derivation iterations from a file are bounded; formats are separated so a backup can't open as a snapshot. |
+| Watch and widgets | Not embedded yet. Their glance data re-applies the privacy rules on the receiving side; amounts are hidden unless the user opts in; watch captures become drafts only inside the app lock. |
+| Delete All Data | Covers every Part 2 model (reserves, goals, contributions, rates, money sent), staged captures, family snapshots and every Part 2 preference. |
+| Example copy | Real company names in example text were replaced with generic ones ("debit card, credit card, cash"; "the corner cafe"). |
+
+Nothing here is a claim that TallySeam has completed security validation.
+
+### Home: one compact Today card, money first
+
+The Phase 1–10 UX review found Home 46% longer, money detail pushed down, three overlapping to-do counts and two
+uneven action rows. Phase 19 acts on its recommendations:
+
+- **Today card** (`HomeTodayCard`) replaces "Your Daily Tally" and "Tally Confidence": the rings beside one status line
+  (with today's record count and totals in one line), at most **one** to-do row (catch-up if offered, else the
+  inbox when something waits, else records missing details), the review button, one Tally Confidence line (percentage
+  and "N next steps" for the month chosen on Home) and footer links (Review history, Achievements, Inbox).
+- **Moved a tap away:** the ring legend and this week's days (Tally Rings screen, new "This week" card), Confidence's
+  ring, indicators and next steps (Tally Confidence screen, new "Next steps" section and info button), the streak line
+  (shown on Home only for 3 days after a medal is earned; otherwise in Achievements).
+- **New users** see "Add Your First Transaction" as the card's main action, with the rings and Confidence appearing
+  once there is something to review. "Add your cards and cash" moves above the Today card for them.
+- **Money first:** Tracked Net Worth now sits above the Today card.
+- **Actions:** one even 2 × 2 grid (Add, Receipt, Screenshot, Speak), Add filled; one column at accessibility text
+  sizes. VoiceOver names are unchanged ("Import Receipt", "Import Payment Screenshot", "Speak or Type an Entry").
+- Removed as redundant: `TallyConfidenceSection` and `TallyConfidenceCard` (their logic lives in the Today card and the
+  detail screen). No model, service or test logic changed.
+
+### Phase 19 results
+
+Checkpoint `ee3fa24` compiled in CI and ran 1,336 unit tests: 1,336 passed, 0 failed, 0 skipped. That includes
+`MomentumIntegrityTests` (2): goals, reserves, rates, money sent without expenses and family snapshots never change
+recorded money, and money sent with expenses adds exactly what was typed and deleting it puts the totals back.
+
+## Phase 20: Final QA and Delivery
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit tests (iOS Simulator, Xcode 26.6) | 1,336 passed, 0 failed at Phase 19; the pull request run is the final word |
+| Widget extension and watch app | Compile in CI in their own schemes; not embedded |
+| Unsigned device archive | Built in CI for re-signing |
+| Migration | Tests open version 7, 8, 9 and 10 stores and migrate them to 11.0.0 with every record kept |
+| Backup compatibility | Every Part 2 model round-trips once; backups without the new sections still restore; a newer format fails clearly |
+| Source, workflow and App Store checks | `tools/check_sources.py`, `tools/check_workflows.py`, `tools/check_app_store.py --release` and the tool tests (131) pass locally |
+| CodeQL and dependency review | Run as required checks on the pull request |
+| Simulator screenshots | App Store set (6.9" and 6.3") and 18 Momentum screens (6.3", light and dark) captured by `screenshots.yml` from the compiled Debug build with synthetic demo data; `MomentumShowcaseUITests` passed |
+| Physical device | Not done |
+
+### Performance (CI simulator, `ee3fa24`)
+
+Each figure is one pass over synthetic records, measured inside the unit tests (`PERF` lines in the CI log). Times
+vary between runs and machines; they are a guide, not a benchmark.
+
+| Work | 1,000 records | 10,000 records | 50,000 records |
+|---|---|---|---|
+| Daily Allowance | 0.002 s | 0.033 s | 0.130 s |
+| Cash-flow forecast | 0.004 s | 0.038 s | 0.161 s |
+| Tally Insights | 0.024 s | 0.164 s | 0.812 s |
+| Tally Global | 0.047 s | 0.499 s | 0.401 s |
+| Money Wrapped | 0.009 s | 0.137 s | 0.650 s |
+
+### Screenshot demo
+
+`ScreenshotDemo` (Debug only) now adds Momentum data: five reviewed days, a reserve, two goals with contributions, one
+exchange rate and one transfer abroad. Demo mode turns unlock celebrations off, so screenshots never show one on top
+of the screen. `MomentumShowcaseUITests` walks Home, Tally Rings, Tally Confidence, Daily Allowance, Savings Goals,
+the forecast, Family Sharing, Reports, Insights, Tally Global and Money Wrapped; it runs only from the manual
+screenshots workflow and is not an App Store screenshot.
+
+### Documentation
+
+README, CHANGELOG, privacy policy (`site/privacy.html`), App Store metadata drafts
+(`docs/APP_STORE_METADATA_DRAFT.md`), release readiness, architecture, threat model and the device acceptance tests
+(section 21) were updated for Phases 11–20.
+
+### Release readiness
+
+Not released. Before a release the maintainer still needs to: run the device checks (section 21 of
+`docs/DEVICE_ACCEPTANCE_TESTS.md`, Tally Tap DEV-TAP-01..21), finish the separate audit remediation, decide whether to
+embed the widgets and watch app (App IDs, App Group, profiles), publish the privacy policy (manual Pages workflow) and
+review the App Store drafts. No tag, signed build, TestFlight upload or App Review submission was made.

@@ -475,11 +475,11 @@ final class TallyRingsIntegrationTests: XCTestCase {
     /// schema has 23 models and still no ring model.
     func testRingsAddNoStoredModels() {
         XCTAssertEqual(TallySeamSchemaV8.models.count, 21)
-        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV10.self))
-        XCTAssertEqual(TallySeamCurrentSchema.versionIdentifier, Schema.Version(10, 0, 0))
+        XCTAssertEqual(TallySeamSchemaV10.versionIdentifier, Schema.Version(10, 0, 0))
+        XCTAssertEqual(TallySeamSchemaV10.models.count, 23)
+        XCTAssertEqual(Set(TallySeamSchemaV10.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV8.models.map { String(describing: $0) }),
+                       ["InboxDraft", "TallyAchievementRecord"])
         let names = TallySeamCurrentSchema.models.map { String(describing: $0) }
-        XCTAssertEqual(names.count, 23)
-        XCTAssertEqual(Set(names).subtracting(TallySeamSchemaV8.models.map { String(describing: $0) }), ["InboxDraft", "TallyAchievementRecord"])
         // By word, not by letters: "RecurringBill" contains the letters "ring".
         XCTAssertFalse(names.contains { $0.hasPrefix("Ring") || $0.hasPrefix("TallyRing") || $0.hasSuffix("Ring") || $0.contains("RingProgress") },
                        "rings are derived, never stored")

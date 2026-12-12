@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: io.github.aravindmarri
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -23,6 +24,8 @@ targets:
       # The privacy manifest is listed once, as a resource of the app only.
       - path: TallySeam/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # Code shared with the widget extension (Momentum Phase 12). Foundation only.
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam
@@ -43,6 +46,68 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        CODE_SIGN_STYLE: Automatic
+  # Momentum Phase 12: Home Screen and Lock Screen widgets. Built by CI through its own scheme, but NOT embedded in
+  # the app yet: embedding needs its own App ID, the App Group and a provisioning profile, which only the maintainer
+  # can create (docs/WIDGETS_SETUP.md). Until then the TestFlight build is unchanged.
+  TallySeamWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TallySeamWidgets
+        excludes:
+          - "Info.plist"
+      - path: Shared
+      # The widgets themselves, shared with the Apple Watch complications (Phase 16).
+      - path: SharedUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.widgets
+        INFOPLIST_FILE: TallySeamWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+  # Momentum Phase 16: TallySeam on Apple Watch (today's glance and Quick Capture to the iPhone's inbox) and its
+  # complications. Built by CI through their own scheme, but NOT embedded in the app yet: they need their own App IDs,
+  # the App Group and provisioning profiles, which only the maintainer can create (docs/WATCH_SETUP.md). Until then the
+  # TestFlight build is unchanged.
+  TallySeamWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: TallySeamWatch
+      - path: Shared
+      - path: SharedUI
+    dependencies:
+      - target: TallySeamWatchWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.watchkitapp
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: io.github.aravindmarri.tallyseam
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+  TallySeamWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: TallySeamWatchWidgets
+        excludes:
+          - "Info.plist"
+      - path: Shared
+      - path: SharedUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.watchkitapp.widgets
+        INFOPLIST_FILE: TallySeamWatchWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
+        SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Automatic
   TallySeamTests:
     type: bundle.unit-test
@@ -78,6 +143,17 @@ schemes:
       config: Debug
       targets:
         - TallySeamTests
+  # Builds the widget extension on its own (ios-build.yml). Not part of the app's scheme, so the app's archive and
+  # TestFlight signing are unchanged.
+  TallySeamWidgets:
+    build:
+      targets:
+        TallySeamWidgets: all
+  # Builds the Apple Watch app and its complications on their own (ios-build.yml). Not part of the app's scheme.
+  TallySeamWatch:
+    build:
+      targets:
+        TallySeamWatch: all
   # Used only by .github/workflows/screenshots.yml. The TallySeam scheme above runs the unit tests only.
   TallySeamScreenshots:
     build:

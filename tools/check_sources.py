@@ -95,7 +95,11 @@ def check_offline(path: pathlib.Path, errors: list) -> None:
 
 def main() -> int:
     errors: list = []
+    # The app, the code it shares with the widget extensions and the watch app (Momentum Phases 12 and 16), and those
+    # targets themselves.
     files = sorted(APP.rglob("*.swift"))
+    for extra in ("Shared", "SharedUI", "TallySeamWidgets", "TallySeamWatch", "TallySeamWatchWidgets"):
+        files += sorted((ROOT / extra).rglob("*.swift"))
     decl = re.compile(r"^(?:@\w+\s+)*(?:public |private |fileprivate |internal )?(?:final )?(struct|class|enum|protocol|actor)\s+(\w+)", re.M)
     seen: dict = {}
     for f in files:

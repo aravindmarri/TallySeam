@@ -26,6 +26,12 @@ struct ReportsView: View {
                     ScrollView {
                         VStack(spacing: Theme.spacing) {
                             periodPicker
+                            // Phase 13: computed only when opened.
+                            InsightsEntryCard()
+                            // Phase 15: each currency, the user's own rates and money sent abroad.
+                            TallyGlobalEntryCard()
+                            // Phase 17: a short story of the week, month or year so far.
+                            WrappedEntryCard()
                             summaryCard(snap)
                             if snap.summary.transactionCount == 0 {
                                 Text("No \(currency) transactions in this period.")

@@ -10,6 +10,8 @@ import SwiftData
 /// This whole file is compiled only in Debug builds, so none of it is in a Release build.
 enum ScreenshotDemo {
     static let launchArgument = "--tallyseam-screenshots"
+    /// With the demo argument: show the app in dark mode (Momentum showcase).
+    static let darkArgument = "--tallyseam-screenshots-dark"
 
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -22,17 +24,21 @@ enum ScreenshotDemo {
         let settings = try persistence.settings()
         settings.preferredCurrencyCode = "USD"
         settings.requireBiometricUnlock = false
-        settings.preferredAppearance = .light
+        settings.preferredAppearance = ProcessInfo.processInfo.arguments.contains(darkArgument) ? .dark : .light
         try persistence.context.save()
 
         let receiptsFolder = FileManager.default.temporaryDirectory
             .appending(path: "TallySeamScreenshots", directoryHint: .isDirectory)
         // A separate defaults suite, so demo mode never marks the real guide as finished.
         let defaults: UserDefaults = UserDefaults(suiteName: "TallySeamScreenshots") ?? UserDefaults.standard
+        // Screenshots show the screens themselves, never an unlock celebration on top of them.
+        let achievementPreferences = TallyAchievementPreferences(defaults: defaults)
+        achievementPreferences.setCelebrationsEnabled(false)
         let container = AppContainer(persistence: persistence,
                                      receiptStorage: ReceiptStorageService(rootURL: receiptsFolder),
                                      onboardingStore: OnboardingStore(defaults: defaults),
-                                     notificationScheduler: SilentNotificationScheduler())
+                                     notificationScheduler: SilentNotificationScheduler(),
+                                     achievementPreferences: achievementPreferences)
         let data = ScreenshotDemoData(app: container, calendar: container.finance.calendar, now: now)
         try data.insertAll()
         container.onboarding = nil
@@ -131,6 +137,48 @@ private struct ScreenshotDemoData {
 
         for budget in makeBudgets(records: records, categoryIds: categoryIds) { context.insert(budget) }
         try context.save()
+        insertMomentum()
+    }
+
+    /// Momentum demo data: reviewed days, money set aside, savings goals, an exchange rate and money sent noted
+    /// without expenses (so the App Store figures stay as they were). Each step is optional: a rule that refuses
+    /// one never stops the demo.
+    private func insertMomentum() {
+        let todayKey = DayKey(now, calendar: calendar)
+        for daysAgo in [1, 2, 3, 5, 6] {
+            let day = todayKey.adding(days: -daysAgo)
+            if (try? app.dailyReviews.confirm(.allRecorded, day: day, today: todayKey, calendar: calendar, now: now)) == nil {
+                _ = try? app.dailyReviews.confirm(.noSpending, day: day, today: todayKey, calendar: calendar, now: now)
+            }
+        }
+        _ = try? app.reserves.save(SpendingReserveRecord(title: "Birthday gift", amountMinorUnits: 6_000, currencyCode: "USD",
+                                                         monthKey: SpendingReserveRecord.monthKey(for: now, calendar: calendar),
+                                                         createdAt: now), now: now)
+        let started = date(daysAgo: 80, hour: 9) ?? now
+        if let trip = try? app.goals.save(SavingsGoalRecord(title: "Summer trip", targetMinorUnits: 180_000, currencyCode: "USD",
+                                                            targetDate: calendar.date(byAdding: .month, value: 6, to: today),
+                                                            symbol: "airplane", createdAt: started), now: now) {
+            for (daysAgo, amount) in [(75, Int64(25_000)), (45, 25_000), (15, 30_000)] {
+                _ = try? app.goals.addContribution(GoalContributionRecord(goalId: trip.id, amountMinorUnits: amount,
+                                                                         date: date(daysAgo: daysAgo, hour: 10) ?? now,
+                                                                         createdAt: date(daysAgo: daysAgo, hour: 10) ?? now), now: now)
+            }
+        }
+        if let fund = try? app.goals.save(SavingsGoalRecord(title: "Emergency fund", kind: .emergencyFund, targetMinorUnits: 600_000,
+                                                            currencyCode: "USD", symbol: "shield.lefthalf.filled", createdAt: started),
+                                          now: now) {
+            _ = try? app.goals.addContribution(GoalContributionRecord(goalId: fund.id, amountMinorUnits: 210_000,
+                                                                     date: date(daysAgo: 60, hour: 10) ?? now,
+                                                                     createdAt: date(daysAgo: 60, hour: 10) ?? now), now: now)
+        }
+        _ = try? app.global.saveRate(ExchangeRateRecord(fromCurrency: "USD", toCurrency: "INR", rateText: "84.20",
+                                                        effectiveDate: date(daysAgo: 10, hour: 9) ?? now,
+                                                        createdAt: date(daysAgo: 10, hour: 9) ?? now), now: now)
+        _ = try? app.global.record(RemittanceEntry(date: date(daysAgo: 9, hour: 18) ?? now, recipient: "Family", countryCode: "IN",
+                                                   sentMinorUnits: 30_000, sentCurrency: "USD", feeMinorUnits: 399,
+                                                   receivedMinorUnits: 2_490_000, receivedCurrency: "INR", recordExpenses: false,
+                                                   categoryId: nil),
+                                   categoryKinds: [:], now: now, calendar: calendar)
     }
 
     // MARK: Dates

@@ -377,9 +377,16 @@ final class PhaseDBackupTests: XCTestCase {
         p.drafts = BackupInboxDraftData()
         // Achievement history (schema 10.0.0): an older build skips it and loses only that history, so the version stays 1.
         p.achievements = BackupAchievementData()
+        // Amounts set aside (schema 11.0.0): an older build skips them and loses only reserves, so the version stays 1.
+        p.reserves = BackupReserveData()
+        // Savings goals (schema 11.0.0): the same.
+        p.goals = BackupGoalData()
+        // Exchange rates and transfers abroad (schema 11.0.0): the same.
+        p.global = BackupGlobalData()
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try BackupService.encode(p)) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["achievements", "bills", "budgets", "categories", "dailyReviews", "drafts", "exportedAt", "investments",
-                                          "paymentMethods", "receipts", "reconciliation", "schemaVersion", "splits", "subscriptions", "transactions"])
+        XCTAssertEqual(Set(object.keys), ["achievements", "bills", "budgets", "categories", "dailyReviews", "drafts", "exportedAt", "global", "goals", "investments",
+                                          "paymentMethods", "receipts", "reconciliation", "reserves", "schemaVersion", "splits", "subscriptions",
+                                          "transactions"])
         XCTAssertEqual(BackupPayload.currentSchemaVersion, 1)
         XCTAssertEqual(object["schemaVersion"] as? Int, 1)
     }
@@ -463,6 +470,11 @@ final class PhaseDBackupTests: XCTestCase {
         "SplitLedgerEntry": "amountMinorUnits: Int64, createdAt: Date, currencyCode: String, date: Date, id: UUID, kindRaw: String, linkedTransactionId: UUID?, note: String?, personId: UUID",
         "SplitPerson": "createdAt: Date, id: UUID, isActive: Bool, name: String",
         "StatementTransaction": "amountMinorUnits: Int64, confidenceRaw: Int, currencyCode: String, directionRaw: String, id: UUID, isPending: Bool, kindRaw: String, matchedTransactionId: UUID?, normalizedMerchant: String, originalDescription: String, postingDate: Date?, referenceNumber: String?, runningBalance: Int64?, sourceLine: Int, sourcePage: Int, statementId: UUID, statusRaw: String, transactionDate: Date, wasEditedByUser: Bool",
+        "SpendingReserve": "amountMinorUnits: Int64, createdAt: Date, currencyCode: String, id: UUID, monthKey: Int, title: String, updatedAt: Date",
+        "SavingsGoal": "archivedAt: Date?, createdAt: Date, currencyCode: String, id: UUID, kindRaw: String, symbol: String, targetDate: Date?, targetMinorUnits: Int64, title: String, updatedAt: Date",
+        "GoalContribution": "amountMinorUnits: Int64, createdAt: Date, date: Date, goalId: UUID, id: UUID, note: String",
+        "ExchangeRate": "createdAt: Date, effectiveDate: Date, fromCurrency: String, id: UUID, rateText: String, toCurrency: String",
+        "Remittance": "countryCode: String, createdAt: Date, date: Date, feeMinorUnits: Int64, feeTransactionId: UUID?, id: UUID, receivedCurrency: String, receivedMinorUnits: Int64, recipient: String, sentCurrency: String, sentMinorUnits: Int64, transactionId: UUID?",
         "SubscriptionLink": "createdAt: Date, id: UUID, targetId: UUID, typeId: UUID",
         "SubscriptionType": "createdAt: Date, displayOrder: Int, id: UUID, name: String, symbol: String",
         "TallyAchievementRecord": "achievementId: String?, celebratedAt: Date?, evidenceCount: Int?, evidenceDay: String?, evidenceId: UUID?, id: UUID, key: String, kindRaw: String, occurredAt: Date, originRaw: String, ruleVersion: Int",

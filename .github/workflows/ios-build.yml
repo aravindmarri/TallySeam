@@ -103,6 +103,30 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/logs/test.log
 
+      # The widget extension (Momentum Phase 12) is compiled here but not embedded in the app until its App ID,
+      # App Group and provisioning profile exist (docs/WIDGETS_SETUP.md). Nothing is signed.
+      - name: Build the widget extension (not embedded yet)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" -scheme TallySeamWidgets \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/logs/widgets.log || { python3 tools/ci_annotate.py build/logs/widgets.log; exit 1; }
+
+      # The Apple Watch app and its complications (Momentum Phase 16) are compiled here but not embedded in the app
+      # until their App IDs, App Group and provisioning profiles exist (docs/WATCH_SETUP.md). Nothing is signed.
+      - name: Build the Apple Watch app (not embedded yet)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" -scheme TallySeamWatch \
+            -destination "generic/platform=watchOS Simulator" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/logs/watch.log || { python3 tools/ci_annotate.py build/logs/watch.log; exit 1; }
+
       - name: Annotate errors (1-10)
         if: always()
         env:

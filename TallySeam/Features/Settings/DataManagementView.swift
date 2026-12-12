@@ -185,6 +185,19 @@ struct DataManagementView: View {
                 // Phase 10: Tally Tap's switch, default currency and card names, and anything waiting in memory.
                 TallyTapSettings().removeAll()
                 app.paymentCaptures.reset()
+                // Phase 11: daily allowance choices (carry-over, bills, Home card).
+                AllowancePreferences().reset()
+                // Phase 12: the widgets' copy and the widget choice.
+                TallyGlanceWriter.erase()
+                WidgetPreferences().reset()
+                AppShortcutRouter.shared.reset()
+                // Phase 18: family snapshots shared with this iPhone.
+                FamilySnapshotStore().deleteAll()
+                // Phase 16: Apple Watch choices and captures waiting in memory (the watch was told to forget above).
+                WatchPreferences().reset()
+                WatchCaptureCenter.shared.reset()
+                // Phase 13: the optional summary choice.
+                UserDefaults.standard.removeObject(forKey: InsightExplainer.preferenceKey)
                 return result.message
             } }
         }

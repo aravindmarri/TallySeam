@@ -255,9 +255,9 @@ struct VoiceCaptureScreen: View {
     }
 
     static let examples = [
-        "Spent 12 dollars on lunch at Chipotle",
-        "Paid 1,500 rupees for fuel yesterday with my HDFC card",
-        "Got 40 dollars back from Amazon",
+        "Spent 12 dollars on lunch at the corner cafe",
+        "Paid 1,500 rupees for fuel yesterday with my debit card",
+        "Got 40 dollars back from the bookshop",
         "Moved 500 from checking to savings",
     ]
 
@@ -398,7 +398,7 @@ struct VoiceCaptureScreen: View {
             Text("Type a Sentence").font(.title3.weight(.semibold))
             Text("The same as speaking: write what you paid or received, and review it before anything is saved.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            TextField("For example: spent 12 dollars on lunch at Chipotle", text: $typed, axis: .vertical)
+            TextField("For example: spent 12 dollars on lunch at the corner cafe", text: $typed, axis: .vertical)
                 .lineLimit(3...8)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))

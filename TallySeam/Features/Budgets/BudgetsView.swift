@@ -18,9 +18,14 @@ struct BudgetsView: View {
     var body: some View {
         Group {
             if budgets.isEmpty {
-                EmptyStateView(title: "No Budgets", systemImage: "gauge.with.dots.needle.33percent",
-                               message: "Set a monthly limit overall or per category to track progress.",
-                               actionTitle: "Add Budget") { editing = .new(currencyCode: currency) }
+                List {
+                    Section {
+                        EmptyStateView(title: "No Budgets", systemImage: "gauge.with.dots.needle.33percent",
+                                       message: "Set a monthly limit overall or per category to track progress.",
+                                       actionTitle: "Add Budget") { editing = .new(currencyCode: currency) }
+                    }
+                    planSection
+                }
             } else {
                 list
             }
@@ -53,6 +58,7 @@ struct BudgetsView: View {
                     Button { edit(p.budget.id) } label: { BudgetProgressRow(progress: p, name: Self.name(p.budget, names)) }
                 }
             }
+            planSection
             if !paused.isEmpty {
                 Section("Paused") {
                     ForEach(paused) { b in
@@ -66,6 +72,25 @@ struct BudgetsView: View {
                 Text("Progress counts expenses minus refunds in each budget's currency. Transfers, card repayments and unpaid bills are not counted.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Phase 11 and 14: the allowance, savings goals and the forecast, reachable with or without budgets.
+    private var planSection: some View {
+        Section {
+            NavigationLink { DailyAllowanceView(initialCurrency: currency) } label: {
+                Label("Daily Allowance", systemImage: "calendar.day.timeline.left")
+            }
+            NavigationLink { SavingsGoalsView() } label: {
+                Label("Savings Goals", systemImage: "star.circle")
+            }
+            NavigationLink { CashFlowForecastView() } label: {
+                Label("Cash-Flow Forecast", systemImage: "chart.line.uptrend.xyaxis")
+            }
+        } header: {
+            Text("Plan")
+        } footer: {
+            Text("Today's allowance from your overall budget, goals you're saving toward, and a projection of the months ahead.")
         }
     }
 

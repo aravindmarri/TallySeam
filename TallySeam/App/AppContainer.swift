@@ -42,6 +42,12 @@ final class AppContainer {
     /// Tally Tap (Phase 10): payment captures from the user's Shortcuts automation, waiting in memory until TallySeam
     /// is unlocked, then saved as unconfirmed inbox drafts. The same instance the Shortcuts action reaches.
     let paymentCaptures: PaymentCaptureCenter
+    /// Money set aside from this month's spending (Phase 11, schema 11.0.0). Titles and amounts the person typed.
+    let reserves: SpendingReserveRepository
+    /// Savings goals and their contributions (Phase 14, schema 11.0.0). Never transactions.
+    let goals: SavingsGoalRepository
+    /// Exchange rates the user entered and transfers abroad (Phase 15, schema 11.0.0).
+    let global: TallyGlobalRepository
     let lock: AppLockController
     let diagnostics: DiagnosticsService
     let textRecognizer: any ReceiptTextRecognizing
@@ -60,6 +66,8 @@ final class AppContainer {
     var catchUpRoute: CatchUpRoute?
     /// New Tally Tap captures to review, when showing. Presented by `RootTabView` inside the app lock.
     var tallyTap: TallyTapRoute?
+    /// The Daily Allowance opened from an App Shortcut (Phase 12). Presented by `RootTabView` inside the app lock.
+    var allowanceRoute: DailyAllowanceRoute?
     let onboardingStore: OnboardingStore
     /// The getting-started guide, when it is showing. Shown inside the lock, in place of the tabs.
     var onboarding: OnboardingMode?
@@ -105,6 +113,9 @@ final class AppContainer {
                                                    preferences: achievementPreferences)
         self.screenshots = ScreenshotImportCenter(recognizer: screenshotRecognizer)
         self.paymentCaptures = paymentCaptures ?? .shared
+        self.reserves = SpendingReserveRepository(context: persistence.context)
+        self.goals = SavingsGoalRepository(context: persistence.context)
+        self.global = TallyGlobalRepository(context: persistence.context)
         let lockEnabled = (try? persistence.context.fetch(FetchDescriptor<AppSettings>()).first?.requireBiometricUnlock) ?? false
         self.lock = AppLockController(isEnabled: lockEnabled, authenticator: authenticator)
         self.textRecognizer = textRecognizer

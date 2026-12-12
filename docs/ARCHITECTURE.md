@@ -29,7 +29,7 @@ View ──@Query──▶ SwiftData (read)
 
 - **Enums:** stored as raw `String` values with typed computed accessors.
 - **Snapshots:** each model has a matching `Codable` `*Record` value type where needed. `TransactionRecord` is what calculations use.
-- **Schema versioning:** `TallySeamSchemaV1`–`V4` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
+- **Schema versioning:** `TallySeamSchemaV1`–`V11` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
   version references the live models; an older version keeps a frozen copy of any model that changed after it
   (V1 freezes `MoneyTransaction`, V3 freezes `StatementTransaction`). A model that has shipped is never edited in
   place: add a field in a new version. Every upgrade is tested on a real on-disk store written with the old schema.
@@ -39,6 +39,13 @@ View ──@Query──▶ SwiftData (read)
   | 2.0.0 | `MoneyTransaction.countedMonth` (count in another month) |
   | 3.0.0 | Statement import tables (new models only) |
   | 4.0.0 | `StatementTransaction.runningBalance` |
+  | 5.0.0 | `Investment`, `MonthlySnapshot` (new models only) |
+  | 6.0.0 | Split expenses: `SplitPerson`, `TransactionSplit`, `SplitLedgerEntry` (new models only) |
+  | 7.0.0 | Subscription types (new models only) |
+  | 8.0.0 | Momentum: `DailyFinancialReview` (no amounts) |
+  | 9.0.0 | Momentum: `InboxDraft` (unfinished entries in the Financial Inbox) |
+  | 10.0.0 | Momentum: `TallyAchievementRecord` (facts only, no amounts) |
+  | 11.0.0 | Momentum Part 2: `SpendingReserve`, `SavingsGoal`, `GoalContribution`, `ExchangeRate`, `Remittance` (new models only) |
 - **Fixed identifiers:** bundle ID `io.github.aravindmarri.tallyseam`, store file `Application Support/Store/TallySeam.store`,
   backup tag `TallySeam-Backup` (the tag used by early builds is still read).
 
@@ -161,3 +168,21 @@ diagnostics are off: it applies the 7-day and 5 MB limits and deletes a leftover
 
 A parent transaction holds the total, and child `TransactionSplit` rows (category, amount) add up to it.
 Category totals will come from the children, while cash flow counts the parent once.
+
+## Momentum Part 2 (Phases 11–20)
+
+- **Pure services, thin views.** Each feature has a pure, synchronous service that takes record snapshots and returns
+  a report (`DailyAllowanceService`, `TallyInsightsService`, `SavingsPlanService`, `TallyGlobalService`,
+  `MoneyWrappedService`, `FamilySharingService`), tested with synthetic data and timed at 1k/10k/50k records.
+  Repositories own SwiftData writes and backup sections; views only fetch, call and display.
+- **No invented money.** Every amount is a sum of recorded minor units, a user-typed amount or rate, or a clearly
+  labelled projection (forecasts, conversions). The optional on-device language model receives facts without numbers
+  and its reply is dropped if it contains a digit or currency symbol.
+- **Records stay separate from plans.** Reserves, goals, contributions, rates and family snapshots never create or
+  change a transaction. Only "Record Money Sent" creates expenses, in the same save as its own row.
+- **Extensions.** `Shared/` (glance data, watch link) and `SharedUI/` (widget views) compile into the app, the widget
+  extension, the watch app and its complications. The extensions build in CI as separate schemes but are not embedded
+  until the maintainer's App Group and profiles exist.
+- **Home.** `HomeTodaySection` owns the Daily Tally, Rings, Inbox, Catch-Up and Confidence models and refreshes them
+  on any save; `HomeTodayCard` renders one compact card.
+

@@ -33,8 +33,12 @@ struct SettingsView: View {
                 BillRemindersSection()
                 DailyReminderSettingsSection()
                 SmartSuggestionsSection()
+                // Momentum Phase 16: only once the watch app is installed.
+                WatchSettingsSection()
                 Section("Data") {
                     NavigationLink { DataManagementView() } label: { Label("Backup & Data", systemImage: "externaldrive") }
+                    // Momentum Phase 18: sealed snapshots to share with family, by file and passphrase only.
+                    NavigationLink { FamilySharingView() } label: { Label("Family Sharing", systemImage: "person.2.badge.key") }
                 }
                 Section("Developer Diagnostics") {
                     NavigationLink { DeveloperDiagnosticsView() } label: { Label("Developer Diagnostics", systemImage: "stethoscope") }

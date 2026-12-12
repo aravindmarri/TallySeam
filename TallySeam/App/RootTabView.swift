@@ -56,6 +56,15 @@ struct RootTabView: View {
         // Phase 10: Tally Tap captures are saved here, inside the app lock, and shown once nothing else is on screen.
         .sheet(item: tallyTapBinding, onDismiss: { app.paymentCaptures.markReviewed() }) { TallyTapCapturesSheet(route: $0) }
         .tallyTapCaptureProcessing(mayPresent: sheetsIdle)
+        // Phase 16: payments noted on Apple Watch become inbox drafts here, inside the app lock.
+        .watchCaptureProcessing()
+        .task { WatchBridge.shared.start() }
+        // Phase 12: a screen asked for by Siri, Spotlight, Shortcuts or the Action button opens only once TallySeam is
+        // unlocked, active and nothing else is on screen.
+        .sheet(item: allowanceBinding) { _ in
+            DailyAllowanceSheet(currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode)
+        }
+        .task(id: shortcutToken) { openRequestedShortcut() }
         // Bill reminders follow every change to a bill (paid, edited, paused, deleted, restored from a backup)
         // and are replanned when the app comes back, so dates that have passed roll forward.
         .task(id: billsFingerprint) { app.reminders.refresh() }
@@ -66,6 +75,9 @@ struct RootTabView: View {
                 // (after an update too), skipping days already reviewed.
                 app.dailyReminders.refresh()
             }
+            // Phase 12: the widgets' copy (only once the widget App Group exists; otherwise nothing is written). Phase 16:
+            // the watch's copy too, only when the watch app is installed.
+            if phase == .background || phase == .active { TallyGlanceWriter.refresh(app: app) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in app.dailyReminders.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -80,16 +92,30 @@ struct RootTabView: View {
     /// never interrupts saving, authentication or a warning.
     private var celebrationIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked && !app.lock.isAuthenticating
-            && scenePhase == .active && app.selectedTab == .home
+            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked
+            && !app.lock.isAuthenticating && scenePhase == .active && app.selectedTab == .home
     }
 
     /// Tally Tap (Phase 10) may show new captures: no guide, sheet, editor or celebration from here is showing, and
     /// TallySeam is unlocked and active.
     private var sheetsIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked && !app.lock.isAuthenticating
-            && scenePhase == .active && app.achievements.presented == nil
+            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked
+            && !app.lock.isAuthenticating && scenePhase == .active && app.achievements.presented == nil
+    }
+
+    private var shortcutToken: Int {
+        var h = Hasher()
+        h.combine(AppShortcutRouter.shared.pending)
+        h.combine(AppShortcutRouter.shared.requestedAt)
+        h.combine(sheetsIdle)
+        return h.finalize()
+    }
+
+    private func openRequestedShortcut() {
+        guard sheetsIdle, AppShortcutRouter.shared.pending != nil,
+              let destination = AppShortcutRouter.shared.take(now: .now) else { return }
+        AppShortcutRouting.open(destination, in: app)
     }
 
     private var celebrationToken: Int {
@@ -110,6 +136,10 @@ struct RootTabView: View {
 
     private var inboxBinding: Binding<FinancialInboxRoute?> {
         Binding(get: { app.inbox }, set: { app.inbox = $0 })
+    }
+
+    private var allowanceBinding: Binding<DailyAllowanceRoute?> {
+        Binding(get: { app.allowanceRoute }, set: { app.allowanceRoute = $0 })
     }
 
     private var tallyTapBinding: Binding<TallyTapRoute?> {

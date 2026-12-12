@@ -78,6 +78,16 @@ enum TallyTapGate {
 protocol PaymentCaptureDraftStore: AnyObject {
     func saveDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord
     func draft(id: UUID) throws -> InboxDraftRecord?
+    /// Saves a new draft with this id, or returns the draft that already has it (a capture staged before a restart
+    /// whose draft was saved just before TallySeam ended), so one capture never makes two drafts.
+    func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord
+}
+
+extension PaymentCaptureDraftStore {
+    func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord {
+        if let existing = try self.draft(id: id) { return existing }
+        return try saveDraft(draft, replacing: nil, source: source, now: now)
+    }
 }
 
 extension InboxDraftRepository: PaymentCaptureDraftStore {}
@@ -113,17 +123,20 @@ final class PaymentCaptureCenter {
     /// Event ids seen recently, memory only. Only a real id from the source is used; never merchant plus amount.
     private var eventIds: [String: Date] = [:]
     static let contextLimit = 100
+    /// Where the action also keeps each accepted capture until it's saved (`TallyTapStaging`).
+    let staging: TallyTapStaging
 
-    init() {}
+    init(staging: TallyTapStaging = TallyTapStaging()) { self.staging = staging }
 
     // MARK: The action
 
     /// Called by the Shortcuts action. Validates and queues, nothing else: no store, no account list, no settings
     /// other than the on/off switch. The answer is one of the fixed generic sentences.
-    func receive(_ input: PaymentCaptureInput, settings: TallyTapSettings, now: Date, calendar: Calendar = .current) -> PaymentCaptureResponse {
+    func receive(_ input: PaymentCaptureInput, settings: TallyTapSettings, now: Date, id: UUID = UUID(),
+                 calendar: Calendar = .current) -> PaymentCaptureResponse {
         guard settings.isEnabled else { return .disabled }
         let capture: ValidatedPaymentCapture
-        switch PaymentCaptureValidator.validate(input, now: now, calendar: calendar) {
+        switch PaymentCaptureValidator.validate(input, now: now, id: id, calendar: calendar) {
         case .failure: return .needsMoreInformation
         case .success(let accepted): capture = accepted
         }
@@ -155,7 +168,8 @@ final class PaymentCaptureCenter {
         for var item in waiting {
             let resolved = PaymentCaptureResolver.resolve(item.capture, in: env)
             do {
-                let record = try drafts.saveDraft(resolved.draft, replacing: nil, source: .shortcutsPayment, now: item.capture.capturedAt)
+                // The capture's id becomes the draft's id, so a capture also staged on disk can't make a second draft.
+                let record = try drafts.saveNewDraft(resolved.draft, id: item.capture.id, source: .shortcutsPayment, now: item.capture.capturedAt)
                 guard try drafts.draft(id: record.id) != nil else { throw CaptureActionError.notSaved }
                 contexts[record.id] = resolved.context
                 toReview.append(record.id)
@@ -184,6 +198,24 @@ final class PaymentCaptureCenter {
 
     func context(for draftId: UUID) -> PaymentCaptureSessionContext? { contexts[draftId] }
 
+    /// Inside the app lock: captures staged on disk by the action (see `TallyTapStaging`) join the queue after the same
+    /// validation as a new capture, dated when they were captured. Returns the ids of staged files to delete now:
+    /// invalid ones, and ones already saved in this session.
+    func adopt(_ staged: [StagedPaymentCapture], calendar: Calendar = .current) -> [UUID] {
+        var done: [UUID] = []
+        for s in staged {
+            if waiting.contains(where: { $0.id == s.id }) { continue }
+            if contexts[s.id] != nil { done.append(s.id); continue }
+            guard waiting.count < PaymentCaptureLimits.queue,
+                  case .success(let capture) = PaymentCaptureValidator.validate(s.input, now: s.capturedAt, id: s.id, calendar: calendar) else {
+                done.append(s.id)
+                continue
+            }
+            waiting.append(Waiting(capture: capture))
+        }
+        return done
+    }
+
     /// The list of new captures was shown.
     func markReviewed() { toReview = [] }
 
@@ -196,11 +228,13 @@ final class PaymentCaptureCenter {
     /// The user removed a capture that couldn't be saved. Nothing was ever written for it.
     func removeWaiting(_ id: UUID) {
         waiting.removeAll { $0.id == id }
+        staging.remove(id: id)
         if waiting.isEmpty { lastProblem = nil }
     }
 
     /// Delete All: everything waiting or remembered in memory is forgotten.
     func reset() {
+        staging.removeAll()
         waiting = []
         toReview = []
         contexts = [:]

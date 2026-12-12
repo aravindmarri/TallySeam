@@ -12,6 +12,10 @@ struct DashboardView: View {
     @Query private var statementLines: [StatementTransaction]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @Query private var reserves: [SpendingReserve]
+    @AppStorage(AllowancePreferences.showOnHomeKey) private var showAllowance = true
+    @AppStorage(AllowancePreferences.rolloverKey) private var allowanceRollover: AllowanceRolloverMode = .off
+    @AppStorage(AllowancePreferences.includeBillsKey) private var allowanceIncludesBills = true
     @State private var showAccountSetup = false
     @State private var showCheckIn = false
     @State private var showScreenshots = false
@@ -44,14 +48,18 @@ struct DashboardView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    if let allowance = allowanceReport(records: records) {
+                        DailyAllowanceCard(report: allowance)
+                    }
                     quickActions
-                    DailyTallySection(transactionCount: transactions.count)
-                    // Replaces the former "% of spending verified" card: that figure is part of Tally Confidence now.
-                    TallyConfidenceSection(transactionCount: transactions.count, statementLineCount: statementLines.count,
-                                           period: model.range, periodTitle: model.monthTitle, currencyCode: currency)
+                    // Phase 19: money first. Someone new sets up cards and cash before anything else.
+                    if paymentMethods.isEmpty && transactions.isEmpty { accountSetupPrompt }
                     NetWorthCard(currencyCode: currency) { showCheckIn = true }
+                    // Phase 19: Your Daily Tally, Tally Rings and Tally Confidence in one compact card.
+                    HomeTodaySection(transactionCount: transactions.count, statementLineCount: statementLines.count,
+                                     period: model.range, periodTitle: model.monthTitle)
                     OwedToMeCard(currencyCode: currency)
-                    if paymentMethods.isEmpty { accountSetupPrompt }
+                    if paymentMethods.isEmpty && !transactions.isEmpty { accountSetupPrompt }
                     spendingSection(records: records, categories: categories)
                     cashFlowSection(records: records)
                     budgetsSection(records: records, categoryByID: categoryByID)
@@ -67,6 +75,21 @@ struct DashboardView: View {
             .sheet(isPresented: $showAccountSetup) { AccountSetupView() }
             .sheet(isPresented: $showCheckIn) { MonthlyCheckInView() }
         }
+    }
+
+    /// Today's allowance in the preferred currency, only when there's an overall budget for it and the
+    /// card isn't hidden. Always about today, whichever month is selected above.
+    private func allowanceReport(records: [TransactionRecord]) -> DailyAllowanceReport? {
+        guard showAllowance else { return nil }
+        let calendar = app.finance.calendar
+        let now = Date.now
+        let budgetRecords = budgets.map(\.record)
+        guard DailyAllowanceService.overallBudget(budgetRecords, currencyCode: currency, month: now, calendar: calendar) != nil else { return nil }
+        return DailyAllowanceService.reports(records: records, budgets: budgetRecords, bills: bills.map(\.allowanceInput),
+                                             reserves: reserves.map(\.record), preferredCurrency: currency, now: now, calendar: calendar,
+                                             rollover: allowanceRollover,
+                                             includeBills: allowanceIncludesBills)
+            .first { $0.currencyCode == currency && $0.state == .measured }
     }
 
     private var monthSelector: some View {
@@ -107,7 +130,7 @@ struct DashboardView: View {
     private var accountSetupPrompt: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Add your cards and cash", systemImage: "creditcard.and.123").font(.headline)
-            Text("See spending by Wells Fargo debit, Capital One, Amex, cash, or whatever you use.")
+            Text("See spending by debit card, credit card, cash, or whatever you use.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button { showAccountSetup = true } label: {
                 Text("Set Up Accounts").foregroundStyle(Theme.onBrand)
@@ -118,36 +141,45 @@ struct DashboardView: View {
         .card()
     }
 
+    /// Four ways to record, as an even 2 × 2 grid (one column at accessibility text sizes). Phase 19 replaced two
+    /// uneven rows. Each opens a review before anything is saved.
     private var quickActions: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button { app.presentQuickCapture() } label: {
-                    Label("Add", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
-                }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+        return LazyVGrid(columns: columns, spacing: 12) {
+            quickAction("Add", systemImage: "plus.circle.fill", prominent: true) { app.presentQuickCapture() }
+                .accessibilityLabel("Add")
                 .accessibilityHint("Quick Add: amount, category, save.")
-                Button { app.selectedTab = .scan } label: {
-                    Label("Import Receipt", systemImage: "doc.viewfinder").frame(maxWidth: .infinity)
-                }
-            }
-            .controlSize(.large)
+            quickAction("Receipt", systemImage: "doc.viewfinder") { app.selectedTab = .scan }
+                .accessibilityLabel("Import Receipt")
             // Momentum Phase 8: payment confirmations, read on this iPhone and reviewed before anything is saved.
-            // Momentum Phase 9: Tally Voice shares the row, so Home gets no new row.
-            HStack(spacing: 12) {
-                Button { showScreenshots = true } label: {
-                    Label("Screenshot", systemImage: "rectangle.on.rectangle").frame(maxWidth: .infinity)
-                }
+            quickAction("Screenshot", systemImage: "rectangle.on.rectangle") { showScreenshots = true }
                 .accessibilityLabel("Import Payment Screenshot")
                 .accessibilityHint("Pick screenshots in the photo picker. Nothing is saved until you review each one.")
-                Button { showVoice = true } label: {
-                    Label("Speak", systemImage: "mic.fill").frame(maxWidth: .infinity)
-                }
+            // Momentum Phase 9: Tally Voice.
+            quickAction("Speak", systemImage: "mic.fill") { showVoice = true }
                 .accessibilityLabel("Speak or Type an Entry")
                 .accessibilityHint("Recognized on this iPhone. Nothing is saved until you review it.")
-            }
         }
-        .buttonStyle(.bordered)
         .screenshotImport(isPresented: $showScreenshots, currency: currency)
         .tallyVoice(isPresented: $showVoice, currency: currency)
+    }
+
+    @ViewBuilder
+    private func quickAction(_ title: String, systemImage: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        let label = Label(title, systemImage: systemImage)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, minHeight: 44)
+        if prominent {
+            Button(action: action) { label.foregroundStyle(Theme.onBrand) }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.brand)
+                .controlSize(.large)
+        } else {
+            Button(action: action) { label }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+        }
     }
 
     private func spendingSection(records: [TransactionRecord], categories: [SpendingCategory]) -> some View {

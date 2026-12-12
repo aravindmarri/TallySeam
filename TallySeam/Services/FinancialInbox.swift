@@ -759,6 +759,9 @@ enum FinancialInboxService {
         } else if d.source == .voice {
             detail.append("from voice")
             notes.append("Saved from Tally Voice. Only the values you reviewed were kept, not the recording or what was said.")
+        } else if d.source == .watch {
+            detail.append("from Apple Watch")
+            notes.append("Noted on your Apple Watch. Check it and add anything missing before you finish it.")
         } else if d.source == .shortcutsPayment {
             // Phase 10: captured by the user's own automation and never confirmed. Its state follows from the source.
             detail.append("from Tally Tap")

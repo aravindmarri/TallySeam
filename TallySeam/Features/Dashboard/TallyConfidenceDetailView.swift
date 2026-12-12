@@ -5,10 +5,12 @@ import SwiftData
 struct TallyConfidenceDetailView: View {
     let report: TallyConfidenceReport
     let periodTitle: String
+    @State private var showInfo = false
 
     var body: some View {
         List {
             overviewSection
+            nextStepsSection
             ForEach(report.indicators) { indicatorSection($0) }
             recordsSection
             statementsSection
@@ -21,13 +23,44 @@ struct TallyConfidenceDetailView: View {
         .brandScreen()
         .navigationTitle("Tally Confidence")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { showInfo = true } label: { Image(systemName: "info.circle") }
+                    .accessibilityLabel("How Tally Confidence works")
+            }
+        }
+        .sheet(isPresented: $showInfo) { TallyConfidenceInfoSheet() }
+    }
+
+    /// What to look at next, most important first (on Home's card until Phase 19).
+    @ViewBuilder
+    private var nextStepsSection: some View {
+        if report.state == .allReviewed {
+            Section {
+                Label("Every record this period has its details, and nothing is waiting for review.", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(Theme.income)
+            }
+        } else if !report.recommendations.isEmpty {
+            Section {
+                ForEach(report.recommendations) { ConfidenceRecommendationLink(recommendation: $0) }
+            } header: {
+                Text("Next steps")
+            } footer: {
+                if report.outstandingCount > 0 {
+                    Text(report.outstandingCount == 1 ? "1 item to look at in all." : "\(report.outstandingCount) items to look at in all.")
+                }
+            }
+        }
     }
 
     private var overviewSection: some View {
         Section {
             if let a = report.aggregate {
-                LabeledContent("Overall", value: "\(a.percent)%")
-                    .font(.headline)
+                HStack(spacing: 16) {
+                    ConfidenceRing(aggregate: a).accessibilityHidden(true)
+                    LabeledContent("Overall", value: "\(a.percent)%")
+                        .font(.headline)
+                }
                 Text("The average of the \(a.basedOn.count) of \(a.possibleCount) indicators that could be measured for \(periodTitle), rounded down. Indicators that don't apply, or don't have enough records yet, are left out instead of counting as zero or as complete.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {

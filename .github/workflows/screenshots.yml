@@ -238,6 +238,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Momentum screens for review, in light and dark mode. Started by hand only (workflow_dispatch), on one
+      # size. These are compiled-app simulator screenshots of synthetic demo data, not App Store screenshots.
+      - name: Run the Momentum showcase UI test
+        if: github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Momentum-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/MomentumShowcaseUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/momentum-$FOLDER.log"
+
+      - name: Export the Momentum screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/momentum
+          mkdir -p build/momentum
+          if [ -d "build/Momentum-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/Momentum-$FOLDER.xcresult" \
+              --output-path build/momentum
+          fi
+          ls -la build/momentum
+
+      - name: Upload the Momentum screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: momentum-screens-${{ matrix.folder }}
+          path: build/momentum
+          if-no-files-found: warn
+          retention-days: 14
+
       # After the screenshots are uploaded, so a failure here never holds them back.
       # A normal Debug launch (no demo data): checks the launch animation plays on a cold launch only.
       - name: Run the launch animation UI test

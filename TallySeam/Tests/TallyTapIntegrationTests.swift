@@ -417,8 +417,12 @@ final class TallyTapIntegrationTests: XCTestCase {
         XCTAssertTrue(center.contexts.isEmpty)
     }
 
-    func testTheSchemaIsStill10() {
-        XCTAssertEqual(TallySeamCurrentSchema.versionIdentifier, Schema.Version(10, 0, 0))
+    func testTallyTapAddedNoModel() {
+        // Tally Tap shipped within 10.0.0; later versions add their own models, never a capture table.
+        XCTAssertEqual(TallySeamSchemaV10.versionIdentifier, Schema.Version(10, 0, 0))
+        XCTAssertEqual(Set(TallySeamSchemaV10.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV9.models.map { String(describing: $0) }),
+                       ["TallyAchievementRecord"])
+        XCTAssertFalse(TallySeamCurrentSchema.models.map { String(describing: $0) }.contains { $0.contains("Capture") || $0.contains("Tap") })
     }
 
     // MARK: Performance (bounds catch a pathological regression, not a tuning target)

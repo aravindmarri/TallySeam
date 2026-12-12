@@ -58,7 +58,7 @@ repository.
 | [2.3.14](https://developer.apple.com/app-store/review/guidelines/#2.3.14) Creative assets | Assets relate to the app and suit all audiences | Own icon and screenshots of the app | Done |
 | [2.4.1](https://developer.apple.com/app-store/review/guidelines/#2.4.1) iPhone apps on iPad | iPhone apps should run on iPad where possible | iPhone-only build; App Review may run it on iPad in compatibility mode | **Device** ([DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) section 20; do it before App Store submission) |
 | [2.5.1](https://developer.apple.com/app-store/review/guidelines/#2.5.1), [2.5.2](https://developer.apple.com/app-store/review/guidelines/#2.5.2) Public APIs, self-contained | Public APIs only; no downloaded code | Apple frameworks only, no packages, no network code | Done |
-| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill reminders only. The Tally Tap Shortcuts action opens the app and does no background work | Done; **Device** (Tally Tap) |
+| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill reminders only. The Tally Tap Shortcuts action runs when the user's own automation starts it, writes one protected file and opens the app; it does no other background work | Done; **Device** (Tally Tap) |
 | [2.5.13](https://developer.apple.com/app-store/review/guidelines/#2.5.13) Face ID | Use LocalAuthentication; offer an alternative | `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` falls back to the passcode; lock is off by default | Done; **Device** |
 | [2.5.14](https://developer.apple.com/app-store/review/guidelines/#2.5.14) Recording | Clear consent for camera and microphone use | Camera only on Take Photo; microphone and speech recognition only after tapping the microphone in Tally Voice, with an in-app explanation first and usage strings. A visible timer and waveform while listening; on-device recognition only; the recording is never kept | Written; **Device** |
 | [3.1.1](https://developer.apple.com/app-store/review/guidelines/#3.1.1) In-app purchase | IAP rules | Free, no purchases | Not applicable |
@@ -81,7 +81,7 @@ repository.
 | Deployment target iOS 13 or later (since 9 September 2026) | Done: iOS 17.0 |
 | App icon 1024 x 1024, opaque, no alpha ([HIG](https://developer.apple.com/design/human-interface-guidelines/app-icons)) | Done: RGB, no alpha channel |
 | Privacy manifest with required-reason APIs ([docs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)) | Done: UserDefaults CA92.1, DiskSpace E174.1, FileTimestamp C617.1; no tracking, no collected data |
-| Usage strings for camera, Face ID, microphone and speech recognition | Camera and Face ID done; microphone and speech recognition written (Momentum Phase 9), not yet built |
+| Usage strings for camera, Face ID, microphone and speech recognition | Done: all four compiled and checked in CI (microphone and speech recognition since Momentum, #20); **Device** for the prompts |
 | Launch screen and orientation | Done: generated launch screen, portrait, iPhone only |
 | `ITSAppUsesNonExemptEncryption` | Done: `NO` (see [EXPORT_COMPLIANCE.md](EXPORT_COMPLIANCE.md)) |
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
@@ -191,3 +191,17 @@ on. Local tools passed during the audit: `check_app_store.py`, `check_app_store.
 | Progress indicators for restore and CSV import | Checked on a device (DEV-BAK-08, DEV-ROB-02), not by unit tests |
 | Bank and card issuer names in the app (5.2.1) | Owner decision (blocker 11). App text was not changed |
 | Support contact needs a GitHub account (1.5) | Owner decision (blocker 5). The site checker was not changed |
+
+## Momentum Part 2 (Phases 11–20)
+
+| Item | Status |
+|---|---|
+| Schema 11.0.0 migration (V10 to V11, lightweight) and backups of the new data | Done: CI migration and backup tests |
+| App Shortcuts (Siri, Spotlight, Action button) | Done in the app target; **Device** |
+| Home Screen widgets | Built in CI, **not embedded**: **Maintainer** creates the App Group, App IDs and profiles ([WIDGETS_SETUP.md](WIDGETS_SETUP.md)) |
+| Apple Watch app and complications | Built in CI, **not embedded**: **Maintainer** setup as above ([WATCH_SETUP.md](WATCH_SETUP.md)); App Store screenshots for watchOS would then be needed |
+| Privacy policy updated for Tally Tap staging, Insights summary, Money Wrapped images and Family Sharing | Done in `site/privacy.html` (effective 12 December 2026); **Maintainer** publishes it with the release (manual Pages workflow) |
+| App Privacy answers | Unchanged: Data Not Collected. Family snapshots and Wrapped images leave the device only when the user shares them |
+| Metadata for the Momentum release | Drafts in [APP_STORE_METADATA_DRAFT.md](APP_STORE_METADATA_DRAFT.md); copy after device tests |
+| Independent pre-release security audit remediation | Separate from Momentum and unverified; **Maintainer** before public release |
+

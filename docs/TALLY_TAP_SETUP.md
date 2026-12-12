@@ -68,8 +68,10 @@ draft would look. Nothing is saved, recorded or counted, and nothing reaches you
    - **Discard Draft**: removes the draft; nothing was ever recorded.
 6. If the payment was declined or cancelled, choose that status and discard the draft.
 
-If you close TallySeam before unlocking it, captures that were waiting are lost. Nothing says they were captured, so
-record those payments by hand.
+If TallySeam closes before you unlock it, captures that were waiting are kept in a small protected file on this
+iPhone (never read until you unlock, never in iCloud or computer backups) and become drafts the next time you unlock
+TallySeam. Files older than 7 days are deleted unused; at most 20 wait at a time. Turning Tally Tap off or using
+Delete All Data removes them.
 
 ## What your automation is told
 
@@ -118,7 +120,7 @@ the Shortcuts app. **Delete All Data** also removes Tally Tap's settings, card n
 |---|---|
 | TallySeam didn't open after I paid | Check the automation in Shortcuts: the trigger, the cards, and how it runs. It may not run for every payment, and only on a real iPhone. |
 | The automation ran for a declined payment | Choose Declined in the review and discard the draft. |
-| A capture never appeared | If TallySeam closed before you unlocked it, the capture is gone. Record the payment by hand. |
+| A capture never appeared | Unlock TallySeam: waiting captures become drafts then. One older than 7 days, or beyond the 20 waiting, is not kept. Record the payment by hand. |
 | The same payment appears twice | An automation can run more than once. The review shows the other entry as a possible match: discard the extra draft. Two real payments with the same amount are fine. |
 | The amount differs from my statement | Tips, holds and currency conversion can change the final amount. Correct it before you confirm. |
 | The wrong payment method is suggested | Change it in the review, or fix the name under Card Names. |
