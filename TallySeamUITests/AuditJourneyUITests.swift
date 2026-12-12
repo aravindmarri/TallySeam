@@ -45,7 +45,7 @@ final class AuditJourneyUITests: XCTestCase {
         a.scrollToTop()
 
         // Every tab and Settings screen with no data.
-        let crawler = Crawler(a: a, deadline: Date().addingTimeInterval(12 * 60), maxDepth: 2)
+        let crawler = Crawler(a: a, deadline: Date().addingTimeInterval(16 * 60), maxDepth: 2)
         for tab in ["Home", "Transactions", "Import", "Reports", "Settings"] { crawler.crawlTab(tab) }
         a.log(.info, "Empty-state crawl: \(crawler.visited.count) screens, \(crawler.taps) taps.")
         if !crawler.deadEnds.isEmpty { a.log(.note, "Empty-state taps with no visible result: \(crawler.deadEnds.prefix(40).joined(separator: " | "))") }
@@ -131,14 +131,21 @@ final class AuditJourneyUITests: XCTestCase {
                     for k in ["2", "5", "0", "0"] { key(k) }
                     a.shot("quick-add-income")
                     let saveIncome = a.button(startingWith: "Save")
+                    a.log(.info, "Quick Add income 2,500: '\(saveIncome.label)' enabled=\(saveIncome.isEnabled).")
                     if saveIncome.isEnabled { saveIncome.tap(); a.settle(1.5) }
+                    a.shot("quick-add-income-after-save")
+                    if let s = a.readAndDismissAlert(context: "income-save") { a.log(.info, "Saving income shows: \(s)") }
                     if a.app.buttons["Done"].exists { a.app.buttons["Done"].firstMatch.tap() }
                     a.settle(1)
+                    if a.app.navigationBars["Quick Add"].exists {
+                        a.log(.issue, "Quick Add income did not save or close after tapping Save (no category chosen).")
+                        a.back(); a.confirmDiscard()
+                    }
                 }
                 a.dismissCelebration()
                 add.press(forDuration: 1.2)
                 a.settle(1)
-                if a.tapLabel("Transfer", pages: 0, required: false) {
+                if a.app.buttons["Transfer"].firstMatch.waitForExistence(timeout: 2), a.tapLabel("Transfer", pages: 0, required: false) {
                     a.shot("quick-add-transfer")
                     a.audit(screen: "Quick Add transfer", nodes: a.nodes())
                     for k in ["4", "0"] { key(k) }
@@ -189,7 +196,9 @@ final class AuditJourneyUITests: XCTestCase {
         let amountField = a.app.textFields["0.00"].firstMatch
         let titleField = a.app.textFields["Title"].firstMatch
         for (input, label) in [("abc", "letters"), ("-5", "negative"), ("1e5", "exponent"), ("12.345", "three decimals"),
-                               ("100000000000.01", "above the limit"), ("0", "zero"), ("1,234.56", "grouping comma")] {
+                               ("100000000000.01", "above the limit"), ("0", "zero"), ("1,234.56", "grouping comma"),
+                               ("12,34", "decimal comma"), ("$12.50", "currency symbol"), (" 12.50 ", "spaces"),
+                               ("12.3.4", "two points"), ("0.001", "under a cent")] {
             guard amountField.exists else { a.log(.issue, "No amount field in the full editor."); break }
             a.replaceText(in: amountField, with: input)
             let shown = (amountField.value as? String) ?? "?"
@@ -252,8 +261,8 @@ final class AuditJourneyUITests: XCTestCase {
         }
 
         // Open the long entry, then edit, duplicate and delete it from the context menu.
-        let row = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Edge'")).firstMatch
-        let cellRow = a.app.cells.containing(NSPredicate(format: "label CONTAINS 'Edge'")).firstMatch
+        let row = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic'")).firstMatch
+        let cellRow = a.app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic'")).firstMatch
         let target = row.exists ? row : cellRow
         if target.exists {
             target.tap(); a.settle(1.5)
@@ -274,10 +283,10 @@ final class AuditJourneyUITests: XCTestCase {
                 a.shot("duplicate-form")
                 if save.exists && save.isEnabled { save.tap(); a.settle(1.2) } else { a.back() }
             }
-            let copies = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Edge'")).count
+            let copies = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic'")).count
             a.log(.info, "Rows with the long title after duplicate: \(copies).")
             // Delete with a swipe.
-            let swipeTarget = a.app.cells.containing(NSPredicate(format: "label CONTAINS 'Edge'")).firstMatch
+            let swipeTarget = a.app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic'")).firstMatch
             if swipeTarget.exists {
                 swipeTarget.swipeLeft(); a.settle(0.8)
                 a.shot("swipe-delete")
@@ -286,7 +295,7 @@ final class AuditJourneyUITests: XCTestCase {
                     a.shot("delete-confirmation")
                     let confirm = a.app.buttons.matching(NSPredicate(format: "label == 'Delete'")).allElementsBoundByIndex.last
                     if let confirm, confirm.exists { confirm.tap(); a.settle(1.2) }
-                    let after = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Edge'")).count
+                    let after = a.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic'")).count
                     a.log(after < copies ? .pass : .issue, "Swipe delete: rows \(copies) -> \(after).")
                 }
             }
@@ -482,7 +491,7 @@ final class AuditJourneyUITests: XCTestCase {
             if a.tapLabel("Choose Files", required: false) {
                 a.settle(2)
                 a.shot("document-picker")
-                a.log(.info, "Choose Files opened: \(a.app.navigationBars.allElementsBoundByIndex.map(\.identifier)).")
+                a.log(.info, "Choose Files opened: \(a.signature().key).")
                 a.back()
             }
         }
@@ -566,7 +575,7 @@ final class AuditJourneyUITests: XCTestCase {
             a.audit(screen: "Backup password", nodes: a.nodes())
             let pw = a.app.secureTextFields["Password"].firstMatch
             let confirm = a.app.secureTextFields["Confirm password"].firstMatch
-            let go = a.app.navigationBars.buttons.allElementsBoundByIndex.last
+            let go: XCUIElement? = a.app.navigationBars["Encrypt Backup"].buttons["Export"]
             for (p, c, label) in [("a", "a", "one character"), ("Correct-Horse-42!", "Correct-Horse-43!", "mismatch"),
                                   ("Correct-Horse-42!", "Correct-Horse-42!", "valid")] where pw.exists {
                 a.replaceText(in: pw, with: p)
@@ -577,7 +586,7 @@ final class AuditJourneyUITests: XCTestCase {
                 if label == "valid", enabled, let go {
                     go.tap(); a.settle(4)
                     a.shot("backup-export-ui")
-                    a.log(.info, "After a valid backup password: nav bars \(a.app.navigationBars.allElementsBoundByIndex.map(\.identifier)), alerts \(a.app.alerts.count).")
+                    a.log(.info, "After a valid backup password: screen \(a.signature().key).")
                     if let s = a.readAndDismissAlert(context: "backup") { a.log(.info, "Backup shows: \(s)") }
                     for name in ["Save", "Move", "Cancel"] where a.app.buttons[name].exists {
                         a.app.buttons[name].firstMatch.tap(); a.settle(3)
@@ -595,7 +604,9 @@ final class AuditJourneyUITests: XCTestCase {
             a.shot("delete-all")
             a.audit(screen: "Delete All Data", nodes: a.nodes())
             let field = a.app.textFields["DELETE"].firstMatch
-            let button = a.app.buttons.matching(NSPredicate(format: "label == 'Delete All Data'")).allElementsBoundByIndex.last
+            let button: XCUIElement? = a.app.navigationBars["Delete All Data"].exists
+                ? a.app.buttons.matching(NSPredicate(format: "label == 'Delete All Data'")).allElementsBoundByIndex.first(where: { $0.isHittable })
+                : nil
             if field.exists, let button {
                 a.replaceText(in: field, with: "delete")
                 a.log(button.isEnabled ? .issue : .pass, "Delete All Data with lowercase 'delete': enabled=\(button.isEnabled).")
@@ -614,7 +625,7 @@ final class AuditJourneyUITests: XCTestCase {
                     a.checkAlive(after: "Delete All Data")
                     a.shot("after-delete-all")
                     let welcome = a.app.staticTexts["Welcome to TallySeam"].exists
-                    a.log(.info, "After Delete All Data: welcome guide shown=\(welcome), nav bars \(a.app.navigationBars.allElementsBoundByIndex.map(\.identifier)).")
+                    a.log(.info, "After Delete All Data: welcome guide shown=\(welcome), screen \(a.signature().key).")
                     if a.app.tabBars.firstMatch.exists, a.openTab("Transactions") {
                         a.log(a.app.cells.count == 0 ? .pass : .issue, "Transactions after Delete All Data: \(a.app.cells.count) rows.")
                         a.shot("transactions-after-delete-all")

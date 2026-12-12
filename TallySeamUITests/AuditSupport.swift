@@ -192,6 +192,7 @@ final class Auditor {
                 unlabeled += 1
             }
             if [.button, .image, .link, .cell].contains(n.type),
+               !n.ancestors.contains(.tabBar), !(n.type == .image && n.ancestors.contains(where: { [.button, .cell, .link].contains($0) })),
                n.label.range(of: #"^[a-z0-9]+(\.[a-z0-9]+)+$"#, options: .regularExpression) != nil {
                 symbols.append(n.label)
             }

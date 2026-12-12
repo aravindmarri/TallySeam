@@ -161,6 +161,7 @@ final class Crawler {
                 return
             }
             guard let target = locate(label) else { continue }
+            let tabBefore = selectedTab()
             taps += 1
             a.tap(target)
             a.settle(1.4)
@@ -176,6 +177,11 @@ final class Crawler {
                 a.log(.info, "\(path.joined(separator: " > ")) > '\(label)' opens a menu: \(items.joined(separator: ", "))")
                 a.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
                 a.settle(0.8)
+                continue
+            }
+            if let tabAfter = selectedTab(), let tabBefore, tabAfter != tabBefore {
+                a.log(.info, "\(path.joined(separator: " > ")) > '\(label)' switches to the \(tabAfter) tab.")
+                _ = a.openTab(tabBefore)
                 continue
             }
             let after = a.signature()
@@ -205,10 +211,23 @@ final class Crawler {
         return nil
     }
 
-    /// Returns to the screen at the end of the path: back taps first, then a relaunch and the same taps again.
+    private func selectedTab() -> String? {
+        a.app.tabBars.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.label.nilIfEmpty
+    }
+
+    /// Returns to the screen at the end of the path: back taps, then the tab tapped twice (back to its root),
+    /// then a relaunch, each followed by the same taps again.
     private func recover(path: [String], key: String) {
         for _ in 0..<3 where a.signature().key != key { a.back() }
         if a.signature().key == key { return }
+        if a.app.tabBars.firstMatch.exists, a.openTab(path[0]), a.openTab(path[0]) {
+            for label in path.dropFirst() {
+                guard let f = locate(label) else { break }
+                a.tap(f)
+                a.settle(1.4)
+            }
+            if a.signature().key == key { return }
+        }
         a.app.terminate()
         a.launch()
         guard a.openTab(path[0]) else { return }
@@ -218,4 +237,8 @@ final class Crawler {
             a.settle(1.4)
         }
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

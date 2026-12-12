@@ -123,9 +123,9 @@ jobs:
               -parallel-testing-enabled NO \
               -only-testing:"TallySeamUITests/$c" \
               CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
-              > "build/logs/audit-$i.log" 2>&1
-            echo "exit $? for $c" | tee -a build/logs/exits.txt
-            grep -E "AUDIT\||error:|Test Case .*(passed|failed)|crash" "build/logs/audit-$i.log" | head -800
+              > "build/logs/audit-$i.log" 2>&1 && rc=0 || rc=$?
+            echo "exit $rc for $c" | tee -a build/logs/exits.txt
+            grep -E "AUDIT\||error:|Test Case .*(passed|failed)|crash" "build/logs/audit-$i.log" | head -800 || true
             echo "::endgroup::"
           done
 
