@@ -9,6 +9,25 @@ struct ReceiptReviewState: Identifiable {
     var parsed: ParsedReceipt?
     var ocrFailed: Bool
     var suggestion: CategorySuggestion?
+    /// Set when the receipt is already stored as pending (saved for later in the Financial Inbox).
+    /// Saving then records that stored receipt instead of writing a new image.
+    var storedReceiptId: UUID?
+}
+
+extension ReceiptReviewState {
+    /// Rebuilds the review for a stored receipt. Its stored text is parsed again on this iPhone, so the
+    /// fields and their confidence come back; OCR isn't run again and nothing is written. Values read
+    /// from a receipt stay suggestions the user checks.
+    static func stored(id: UUID, jpegData: Data, fingerprint: String?, text: String?, currencyCode: String?, defaultCurrency: String,
+                       suggester: any CategorySuggesting, categories: [CategoryOption], history: [TransactionRecord]) -> ReceiptReviewState {
+        let lines = (text ?? "").components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let parsed = lines.isEmpty ? nil : ReceiptParserService().parse(lines: lines, defaultCurrency: currencyCode ?? defaultCurrency)
+        var draft = ReceiptScannerViewModel.makeDraft(from: parsed, defaultCurrency: currencyCode ?? defaultCurrency)
+        let suggestion = suggester.suggest(merchant: parsed?.merchant?.value, receiptText: text, kind: .expense, categories: categories, history: history)
+        draft.categoryId = suggestion?.categoryId
+        return ReceiptReviewState(receipt: ReceiptImport(jpegData: jpegData, fingerprint: fingerprint, recognizedText: text, parsed: parsed),
+                                  draft: draft, parsed: parsed, ocrFailed: lines.isEmpty, suggestion: suggestion, storedReceiptId: id)
+    }
 }
 
 /// Builds a pre-filled, *unsaved* transaction draft from an image. Saving only happens after the

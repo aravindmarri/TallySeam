@@ -85,9 +85,12 @@ struct DataManagementView: View {
     @State private var showCSVImporter = false
     @State private var csvImport: CSVImportRequest?
 
+    /// Reviewed receipts no transaction points to. Receipts saved for later are Financial Inbox items and
+    /// are never counted or deleted here (the same rule as `BackupService.unattachedReceipts`).
     private var unattachedCount: Int {
         let used = Set(transactions.compactMap(\.receiptId))
-        return receipts.filter { !used.contains($0.id) }.count
+        let pending = ReceiptReviewStatus.pending.rawValue
+        return receipts.filter { !used.contains($0.id) && $0.reviewStatusRaw != pending }.count
     }
 
     var body: some View {
@@ -132,6 +135,8 @@ struct DataManagementView: View {
                       document: exportDocument, contentType: .data, defaultFilename: Self.defaultFilename()) { result in
             if case .failure(let error) = result { resultMessage = error.localizedDescription }
             else {
+                // Only a saved encrypted backup counts toward Data Guardian (never a cancelled export or a CSV).
+                app.achievements.didExportEncryptedBackup(now: .now, calendar: app.finance.calendar)
                 var message = "Backup saved. Keep the password safe: without it the backup can't be opened."
                 if exportMissingImages > 0 {
                     message += "\n\n\(exportMissingImages) receipt image(s) couldn't be found on this iPhone, so they aren't in the backup."
@@ -170,7 +175,18 @@ struct DataManagementView: View {
             } }
         } message: { Text("This can't be undone. Transactions are not affected.") }
         .sheet(isPresented: $showDeleteAll) {
-            DeleteAllDataView { run { try app.backup.deleteAllData(); return "All data was deleted." } }
+            DeleteAllDataView { run {
+                let result = try app.backup.deleteAllData()
+                app.importCenter.clear()
+                app.inboxDismissals.removeAll()
+                app.catchUp.reset()
+                app.achievements.reset()
+                app.screenshots.clear()
+                // Phase 10: Tally Tap's switch, default currency and card names, and anything waiting in memory.
+                TallyTapSettings().removeAll()
+                app.paymentCaptures.reset()
+                return result.message
+            } }
         }
         .alert("Amounts Above the Limit", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
                presenting: pendingRestore) { pending in
@@ -355,6 +371,8 @@ struct DataManagementView: View {
         defer { working = false }
         try? await Task.sleep(for: .milliseconds(50))
         do {
+            // Achievements found from restored records are saved as restored, without celebrations.
+            app.achievements.prepareForRestore()
             let summary = try app.backup.restore(payload, allowingLimitedAmounts: allowingLimitedAmounts)
             resultMessage = Self.summaryMessage(summary)
         } catch {

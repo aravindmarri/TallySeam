@@ -6,6 +6,12 @@ enum CurrencyMath {
     static let defaultCode = "USD"
     static let supportedCodes = ["USD", "EUR", "GBP", "CAD", "AUD", "INR", "JPY"]
 
+    /// The picker list, plus `code` when it isn't one of them (a KWD amount read from a screenshot, for
+    /// example), so an entry never shows a blank currency or loses it.
+    static func choices(including code: String) -> [String] {
+        supportedCodes.contains(code) || code.isEmpty ? supportedCodes : supportedCodes + [code]
+    }
+
     /// ISO 4217 minor-unit exponents that differ from 2.
     private static let exponents: [String: Int] = [
         "JPY": 0, "KRW": 0, "VND": 0, "CLP": 0, "ISK": 0, "UGX": 0,

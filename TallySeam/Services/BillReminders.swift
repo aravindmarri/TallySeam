@@ -73,8 +73,9 @@ struct PlannedReminder: Equatable, Sendable {
 /// Pure rules: which reminders to schedule, when, and what they say.
 enum BillReminderPlanner {
     static let idPrefix = "bill-reminder."
-    /// iOS keeps at most 64 pending notifications per app; stay below that.
-    static let maxPending = 60
+    /// iOS keeps at most 64 pending notifications per app; stay below that, leaving room for the
+    /// Daily Tally reminders (`DailyReminderPlanner.maxPending`).
+    static let maxPending = 56
     static let occurrencesPerBill = 3
     static let horizonDays = 120
 

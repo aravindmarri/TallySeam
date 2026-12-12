@@ -2,7 +2,10 @@ import SwiftUI
 import SwiftData
 
 /// Side-by-side review of the receipt image and the extracted fields. Every value is editable,
-/// uncertain values are flagged, and nothing is stored until the user taps Save.
+/// uncertain values are flagged, and nothing is stored until the user taps Save, or Save for Later
+/// (which keeps the receipt as a pending Financial Inbox item and creates no transaction). A receipt
+/// already saved for later opens here from the inbox: Save records it, Leave for Later closes, and
+/// Discard (confirmed) removes only the receipt.
 struct ReceiptReviewView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -16,7 +19,10 @@ struct ReceiptReviewView: View {
     @State private var image: UIImage?
     @State private var showFullImage = false
     @State private var confirmDuplicate = false
+    @State private var confirmDiscard = false
     @State private var errorMessage: String?
+    /// Set once a save, link, save-for-later or discard has completed, so a second tap does nothing.
+    @State private var finished = false
 
     init(state: ReceiptReviewState) {
         self.state = state
@@ -31,7 +37,8 @@ struct ReceiptReviewView: View {
         DuplicateDetectionService.findDuplicates(
             fingerprint: state.receipt.fingerprint, amountMinorUnits: draft.amountMinorUnits, date: draft.date,
             merchant: draft.merchant,
-            receipts: receipts.map { ReceiptFingerprintEntry(id: $0.id, fingerprint: $0.imageFingerprint) },
+            // A stored receipt is never its own duplicate.
+            receipts: receipts.filter { $0.id != state.storedReceiptId }.map { ReceiptFingerprintEntry(id: $0.id, fingerprint: $0.imageFingerprint) },
             transactions: Self.duplicateCandidates(transactions, amountMinorUnits: draft.amountMinorUnits), calendar: .current)
     }
 
@@ -55,6 +62,7 @@ struct ReceiptReviewView: View {
                 categorySection
                 paymentSection
                 recognizedTextSection
+                laterSection
             }
             .brandScreen()
             .navigationTitle("Review Receipt")
@@ -66,6 +74,12 @@ struct ReceiptReviewView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(matches.first?.message ?? "")
+            }
+            .confirmationDialog("Discard this receipt?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Receipt", role: .destructive) { discardStored() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The receipt image and what was read from it are deleted. No transaction is changed.")
             }
             .alert("Can't Save", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
@@ -210,6 +224,26 @@ struct ReceiptReviewView: View {
         }
     }
 
+    /// Capture now, review later.
+    private var laterSection: some View {
+        Section {
+            if state.storedReceiptId == nil {
+                Button { saveForLater() } label: { Label("Save for Later", systemImage: "tray.and.arrow.down") }
+                    .disabled(finished)
+            } else {
+                Button { dismiss() } label: { Label("Leave for Later", systemImage: "tray") }
+                Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard Receipt", systemImage: "trash") }
+                    .disabled(finished)
+            }
+        } header: {
+            Text("Not Ready?")
+        } footer: {
+            Text(state.storedReceiptId == nil
+                 ? "Keeps the receipt in the Financial Inbox, protected on this iPhone, without creating a transaction."
+                 : "It stays in the Financial Inbox until you save, attach or discard it.")
+        }
+    }
+
     private var fullImage: some View {
         NavigationStack {
             ScrollView([.vertical, .horizontal]) {
@@ -228,13 +262,14 @@ struct ReceiptReviewView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Discard") { dismiss() }
+            // Nothing is stored for a new import until Save or Save for Later; a stored receipt stays pending.
+            Button(state.storedReceiptId == nil ? "Discard" : "Close") { dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Save") {
                 if duplicates.isEmpty { save() } else { confirmDuplicate = true }
             }
-            .disabled(draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(finished || draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
@@ -249,8 +284,14 @@ struct ReceiptReviewView: View {
     }
 
     private func save() {
+        guard !finished else { return }
         do {
-            try app.receipts.saveNewTransaction(from: draft, receipt: state.receipt, categoryKinds: categoryKinds)
+            if let stored = state.storedReceiptId {
+                try app.receipts.record(receiptId: stored, from: draft, categoryKinds: categoryKinds)
+            } else {
+                try app.receipts.saveNewTransaction(from: draft, receipt: state.receipt, categoryKinds: categoryKinds)
+            }
+            finished = true
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
@@ -258,8 +299,36 @@ struct ReceiptReviewView: View {
     }
 
     private func link(to transactionId: UUID) {
+        guard !finished else { return }
         do {
-            try app.receipts.link(receipt: state.receipt, toTransaction: transactionId)
+            if let stored = state.storedReceiptId {
+                try app.receipts.attach(receiptId: stored, toTransaction: transactionId)
+            } else {
+                try app.receipts.link(receipt: state.receipt, toTransaction: transactionId)
+            }
+            finished = true
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveForLater() {
+        guard !finished, state.storedReceiptId == nil else { return }
+        do {
+            try app.receipts.savePending(state.receipt)
+            finished = true
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func discardStored() {
+        guard !finished, let stored = state.storedReceiptId else { return }
+        do {
+            try app.receipts.discardUnattached(receiptId: stored)
+            finished = true
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

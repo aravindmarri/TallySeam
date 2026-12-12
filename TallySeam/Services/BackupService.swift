@@ -53,6 +53,17 @@ struct BackupPayload: Codable, Equatable, Sendable {
     var splits: BackupSplitData?
     /// Subscription types and links. Absent in backups made before subscription types.
     var subscriptions: BackupSubscriptionData?
+    /// Tally Daily review history (days and what the user declared; no amounts). Absent in backups
+    /// made before Tally Daily. An older build skips it, which loses only review history, so the
+    /// payload version stays 1 and older builds keep restoring everything else.
+    var dailyReviews: BackupDailyReviewData?
+    /// Unfinished Quick Capture entries saved to the Financial Inbox (schema 9.0.0). Absent in backups
+    /// made before drafts. An older build skips it, which loses only drafts, so the payload version stays 1.
+    var drafts: BackupInboxDraftData?
+    /// Achievement history (schema 10.0.0): ids, days, dates and small counts, never amounts. Absent in
+    /// backups made before it. An older build skips it, which loses only achievement history, so the
+    /// payload version stays 1.
+    var achievements: BackupAchievementData?
 
     /// Rejects data the app could never have produced. Nothing is imported if this fails.
     /// A backup from a newer payload version throws `unsupportedVersion`.
@@ -82,6 +93,9 @@ struct BackupPayload: Codable, Equatable, Sendable {
         try investments?.validate()
         try splits?.validate()
         try subscriptions?.validate()
+        try dailyReviews?.validate(exportedAt: exportedAt)
+        try drafts?.validate()
+        try achievements?.validate(exportedAt: exportedAt)
     }
 }
 
@@ -293,6 +307,20 @@ struct BackupRestorePreflight: Equatable, Sendable {
     var needsConfirmation: Bool { limitedAmounts > 0 }
 }
 
+/// What Delete All Data finished. Records are always all gone when it returns; image files are
+/// removed after that, and can fail separately (for example a locked or damaged folder).
+struct DeleteAllDataResult: Equatable, Sendable {
+    /// Receipt image files still on this iPhone; nil when the folder couldn't be read.
+    var remainingImageFiles: Int?
+
+    var isComplete: Bool { remainingImageFiles == 0 }
+
+    var message: String {
+        isComplete ? "All data was deleted."
+            : "Your records were deleted, but some receipt image files couldn't be removed yet. TallySeam will try again the next time it opens."
+    }
+}
+
 /// What an import added and skipped.
 struct ImportSummary: Equatable, Sendable {
     var transactionsAdded = 0
@@ -315,6 +343,13 @@ struct ImportSummary: Equatable, Sendable {
     var splitSharesAdded = 0
     var settleUpEntriesAdded = 0
     var subscriptionTypesAdded = 0
+    var dailyReviewsAdded = 0
+    var draftsAdded = 0
+    /// Drafts not added because this iPhone already holds the most drafts it keeps.
+    var draftsSkipped = 0
+    /// Achievement facts added (earned achievements and the habits they count). Already earned here, or
+    /// unknown to this build, they are skipped.
+    var achievementFactsAdded = 0
     /// Receipts restored without their image because it wasn't a JPEG or was too large.
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
@@ -453,6 +488,12 @@ final class BackupService {
         let subscriptions = try BackupSubscriptionData.make(from: context)
         // Types alone count too: a custom or renamed type with nothing linked yet is kept.
         p.subscriptions = subscriptions.isEmpty ? nil : subscriptions
+        let dailyReviews = try BackupDailyReviewData.make(from: context)
+        p.dailyReviews = dailyReviews.isEmpty ? nil : dailyReviews
+        let drafts = try BackupInboxDraftData.make(from: context)
+        p.drafts = drafts.isEmpty ? nil : drafts
+        let achievements = try BackupAchievementData.make(from: context)
+        p.achievements = achievements.isEmpty ? nil : achievements
         return BackupExportJob(payload: p, imagePaths: imagePaths, storage: storage)
     }
 
@@ -594,6 +635,24 @@ final class BackupService {
                 try subscriptions.restore(into: context)
                 summary.subscriptionTypesAdded = pendingInserts(of: SubscriptionType.self) - typesBefore
             }
+            if let dailyReviews = payload.dailyReviews {
+                // Review rows only. A restored review never changes, deletes or reconciles a transaction.
+                let before = pendingInserts(of: DailyFinancialReview.self)
+                try dailyReviews.restore(into: context)
+                summary.dailyReviewsAdded = pendingInserts(of: DailyFinancialReview.self) - before
+            }
+            if let drafts = payload.drafts {
+                // Draft rows only. A restored draft is never counted and never becomes a transaction by itself.
+                let knownMethods = existingMethods.union(payload.paymentMethods.map(\.id))
+                let r = try drafts.restore(into: context, categoryMap: categoryMap, knownPaymentMethodIds: knownMethods)
+                summary.draftsAdded = r.added
+                summary.draftsSkipped = r.skipped
+            }
+            if let achievements = payload.achievements {
+                // Achievement facts only, marked restored and celebrated. They never change, add or
+                // remove a transaction, review, statement or balance, and are never evidence for anything else.
+                summary.achievementFactsAdded = try achievements.restore(into: context)
+            }
             try context.save()
         } catch {
             context.rollback()
@@ -631,11 +690,14 @@ final class BackupService {
 
     // MARK: Delete all data
 
-    /// Permanently deletes every transaction, receipt (records and image files), bill, budget, payment method
-    /// and custom category, then restores the default categories. The user must confirm first.
+    /// Permanently deletes every transaction, receipt (records and image files), bill, budget, payment method,
+    /// custom category, review, inbox draft and achievement record, then restores the default categories. The user must confirm first.
     /// Settings are reset to defaults, except the app lock, which stays as it was: turning it off
-    /// needs authentication. Everything is removed in one save; if it fails, nothing is deleted.
-    func deleteAllData() throws {
+    /// needs authentication. Every record is removed in one save; if it fails, nothing is deleted.
+    /// Receipt image files are removed after that save. The result says whether that finished, so the
+    /// app never reports a complete deletion while files remain.
+    @discardableResult
+    func deleteAllData() throws -> DeleteAllDataResult {
         do {
             let keepLock = try context.fetch(FetchDescriptor<AppSettings>()).contains { $0.requireBiometricUnlock }
             try context.fetch(FetchDescriptor<MoneyTransaction>()).forEach { context.delete($0) }
@@ -658,6 +720,9 @@ final class BackupService {
             try context.fetch(FetchDescriptor<SplitPerson>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<SubscriptionLink>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<SubscriptionType>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<DailyFinancialReview>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<InboxDraft>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<TallyAchievementRecord>()).forEach { context.delete($0) }
             DefaultCategories.makeAll().forEach { context.insert($0) }
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
             let settings = AppSettings()
@@ -668,16 +733,26 @@ final class BackupService {
             context.rollback()
             throw error
         }
-        // Image files go after the records are gone. Any left over are removed at the next launch.
-        _ = try? storage.removeOrphans(referenced: [])
+        // Image files go after the records are gone. Any left over are removed at the next launch, and
+        // the result says so.
+        return DeleteAllDataResult(remainingImageFiles: Self.removeAllImages(storage))
+    }
+
+    /// Deletes every receipt image file and returns how many remain; nil when the folder couldn't be read.
+    nonisolated static func removeAllImages(_ storage: ReceiptStorageService) -> Int? {
+        guard let paths = try? storage.orphanedPaths(referenced: []) else { return nil }
+        for path in paths { try? storage.delete(relativePath: path) }
+        return (try? storage.orphanedPaths(referenced: []))?.count
     }
 
     // MARK: Unattached receipts
 
-    /// Receipts that no transaction points to (for example after their transaction was deleted).
+    /// Reviewed receipts that no transaction points to (for example after their transaction was deleted).
+    /// Receipts saved for later review (pending) are inbox items, not leftovers, so they are never included.
     func unattachedReceipts() throws -> [Receipt] {
         let used = Set(try context.fetch(FetchDescriptor<MoneyTransaction>()).compactMap(\.receiptId))
-        return try context.fetch(FetchDescriptor<Receipt>()).filter { !used.contains($0.id) }
+        let pending = ReceiptReviewStatus.pending.rawValue
+        return try context.fetch(FetchDescriptor<Receipt>()).filter { !used.contains($0.id) && $0.reviewStatusRaw != pending }
     }
 
     /// Deletes unattached receipt records and their images. The user must confirm first.

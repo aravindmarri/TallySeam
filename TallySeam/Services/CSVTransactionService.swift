@@ -472,7 +472,8 @@ enum CSVTransactionImporter {
             for r in existing.sorted(by: { $0.createdAt < $1.createdAt }) {
                 // Either the merchant or the title can match.
                 let names = [r.merchant, r.title].compactMap { $0 }.map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
-                let entry = Entry(id: r.id, names: names, allowsWindow: r.source == .manual || r.source == .receiptOCR)
+                let entry = Entry(id: r.id, names: names, allowsWindow: r.source == .manual || r.source == .receiptOCR || r.source == .screenshot
+                                  || r.source == .shortcutsPayment)
                 entries[Self.key(r, day: calendar.startOfDay(for: r.transactionDate)), default: []].append(entry)
             }
         }

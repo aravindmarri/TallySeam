@@ -10,7 +10,8 @@ struct ReceiptImport: Sendable {
 }
 
 /// Saves receipts and links them to transactions. The image file and the database rows are
-/// written together; if the database save fails, the file is removed again.
+/// written together; if the database save fails, the file is removed again. Receipts saved for later
+/// review are stored as pending rows (Phase 5) and become reviewed only with a verified save or link.
 @MainActor
 final class ReceiptRepository {
     private let context: ModelContext
@@ -37,15 +38,17 @@ final class ReceiptRepository {
     }
 
     /// Creates a new verified transaction with the receipt attached. The draft is validated
-    /// before anything is written to disk.
+    /// before anything is written to disk. `source` is `.screenshot` when a reviewed screenshot is kept
+    /// with its transaction (Momentum Phase 8).
     @discardableResult
     func saveNewTransaction(from draft: TransactionDraft, receipt: ReceiptImport,
-                            categoryKinds: [UUID: CategoryKind], now: Date = .now) throws -> TransactionRecord {
+                            categoryKinds: [UUID: CategoryKind], now: Date = .now,
+                            source: TransactionSource = .receiptOCR) throws -> TransactionRecord {
         let receiptId = UUID()
         var d = draft
         d.editingId = nil
         d.receiptId = receiptId
-        d.source = .receiptOCR
+        d.source = source
         let record = try d.makeRecord(categoryKinds: categoryKinds, now: now)
 
         let path = try storage.save(jpegData: receipt.jpegData, id: receiptId)
@@ -69,6 +72,87 @@ final class ReceiptRepository {
         transaction.receiptId = receiptId
         transaction.updatedAt = now
         try saveOrRollBack(removing: path)
+    }
+
+    // MARK: Capture now, review later (Momentum Phase 5)
+
+    /// Saves a receipt for later review: the image goes to protected storage and a pending `Receipt`
+    /// row records what was read. No transaction is created, so nothing is counted until it's reviewed.
+    @discardableResult
+    func savePending(_ receipt: ReceiptImport, now: Date = .now) throws -> UUID {
+        let receiptId = UUID()
+        let path = try storage.save(jpegData: receipt.jpegData, id: receiptId)
+        let r = makeReceipt(id: receiptId, path: path, receipt: receipt, now: now)
+        r.reviewStatus = .pending
+        context.insert(r)
+        try saveOrRollBack(removing: path)
+        return receiptId
+    }
+
+    /// True when a transaction points to this receipt.
+    func isAttached(_ receiptId: UUID) throws -> Bool {
+        let target: UUID? = receiptId
+        return try context.fetchCount(FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.receiptId == target })) > 0
+    }
+
+    /// Records a stored receipt that no transaction points to (saved for later, or left behind when its
+    /// transaction was deleted) as a new expense. The transaction and the receipt's reviewed status are
+    /// saved together. Refused when a transaction already carries it, so it is never recorded twice.
+    @discardableResult
+    func record(receiptId: UUID, from draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], now: Date = .now) throws -> TransactionRecord {
+        guard let receipt = try fetch(id: receiptId) else { throw RepositoryError.notFound }
+        guard try !isAttached(receiptId) else { throw RepositoryError.receiptAlreadyRecorded }
+        var d = draft
+        d.editingId = nil
+        d.receiptId = receiptId
+        d.source = .receiptOCR
+        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now)
+        do {
+            context.insert(MoneyTransaction(record: record))
+            receipt.reviewStatus = .reviewed
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        return record
+    }
+
+    /// Attaches a stored, unattached receipt to an existing transaction that has no receipt. The
+    /// transaction's amount, date and every other field stay exactly as the user entered them.
+    func attach(receiptId: UUID, toTransaction transactionId: UUID, now: Date = .now) throws {
+        guard let receipt = try fetch(id: receiptId) else { throw RepositoryError.notFound }
+        guard try !isAttached(receiptId) else { throw RepositoryError.receiptAlreadyRecorded }
+        var d = FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.id == transactionId })
+        d.fetchLimit = 1
+        guard let transaction = try context.fetch(d).first else { throw RepositoryError.notFound }
+        guard transaction.receiptId == nil else { throw RepositoryError.receiptAlreadyAttached }
+        do {
+            transaction.receiptId = receiptId
+            transaction.updatedAt = now
+            receipt.reviewStatus = .reviewed
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// Discards a stored receipt that no transaction points to: the row first, then its image file.
+    /// Refused for an attached receipt, so discarding can never affect a transaction. The user confirms first.
+    func discardUnattached(receiptId: UUID) throws {
+        guard let receipt = try fetch(id: receiptId) else { throw RepositoryError.notFound }
+        guard try !isAttached(receiptId) else { throw RepositoryError.receiptAlreadyRecorded }
+        let path = receipt.imageRelativePath
+        do {
+            context.delete(receipt)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        // If the file can't be removed now, it is an orphan and goes at the next launch.
+        try? storage.delete(relativePath: path)
     }
 
     /// Deletes image files that no receipt references (left by an interrupted save).

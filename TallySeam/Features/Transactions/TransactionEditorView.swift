@@ -6,12 +6,15 @@ enum TransactionEditorRoute: Identifiable {
     case new(currencyCode: String)
     case edit(TransactionRecord)
     case duplicate(TransactionRecord)
+    /// A new transaction started in Quick Capture and continued in the full editor.
+    case draft(TransactionDraft)
 
     var id: String {
         switch self {
         case .new: "new"
         case .edit(let r): "edit-\(r.id)"
         case .duplicate(let r): "dup-\(r.id)"
+        case .draft: "draft"
         }
     }
     var title: String {
@@ -19,6 +22,7 @@ enum TransactionEditorRoute: Identifiable {
         case .new: "New Transaction"
         case .edit: "Edit Transaction"
         case .duplicate: "Duplicate"
+        case .draft: "New Transaction"
         }
     }
     var draft: TransactionDraft {
@@ -26,6 +30,7 @@ enum TransactionEditorRoute: Identifiable {
         case .new(let code): TransactionDraft(currencyCode: code)
         case .edit(let r): TransactionDraft(editing: r)
         case .duplicate(let r): TransactionDraft.duplicating(r)
+        case .draft(let d): d
         }
     }
 }
@@ -131,7 +136,7 @@ struct TransactionEditorView: View {
                     .focused($amountFocused)
                     .accessibilityLabel("Amount")
                 Picker("Currency", selection: $draft.currencyCode) {
-                    ForEach(CurrencyMath.supportedCodes, id: \.self) { code in
+                    ForEach(CurrencyMath.choices(including: draft.currencyCode), id: \.self) { code in
                         Text(code).tag(code)
                     }
                 }

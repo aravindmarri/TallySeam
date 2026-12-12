@@ -23,6 +23,10 @@ enum Theme {
     static let net = brand
     /// Warning text and fills: a deep orange in light mode (4.5:1 on white), system orange in dark mode.
     static let warning = dynamic(light: (160, 80, 0), dark: (255, 159, 10))
+    /// Tally Rings: teal (daily review, `brand`), lavender (statement reconciliation) and gold (balance review).
+    /// Light values keep 3:1 against white for the ring strokes; text never relies on these colours alone.
+    static let ringStatement = dynamic(light: (112, 82, 196), dark: (178, 156, 255))
+    static let ringBalance = dynamic(light: (176, 120, 0), dark: (255, 196, 64))
     /// Label colour on a filled brand or warning button: white in light mode, near-black on the bright dark-mode fill.
     static let onBrand = dynamic(light: (255, 255, 255), dark: (8, 14, 13))
 

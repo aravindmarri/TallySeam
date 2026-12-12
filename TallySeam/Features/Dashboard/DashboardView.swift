@@ -14,6 +14,8 @@ struct DashboardView: View {
     @Query private var splitLedger: [SplitLedgerEntry]
     @State private var showAccountSetup = false
     @State private var showCheckIn = false
+    @State private var showScreenshots = false
+    @State private var showVoice = false
     @State private var model = DashboardViewModel()
     @State private var editorRoute: TransactionEditorRoute?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -43,10 +45,13 @@ struct DashboardView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     quickActions
+                    DailyTallySection(transactionCount: transactions.count)
+                    // Replaces the former "% of spending verified" card: that figure is part of Tally Confidence now.
+                    TallyConfidenceSection(transactionCount: transactions.count, statementLineCount: statementLines.count,
+                                           period: model.range, periodTitle: model.monthTitle, currencyCode: currency)
                     NetWorthCard(currencyCode: currency) { showCheckIn = true }
                     OwedToMeCard(currencyCode: currency)
                     if paymentMethods.isEmpty { accountSetupPrompt }
-                    if !statementLines.isEmpty { verifiedSpendingCard(allRecords) }
                     spendingSection(records: records, categories: categories)
                     cashFlowSection(records: records)
                     budgetsSection(records: records, categoryByID: categoryByID)
@@ -99,22 +104,6 @@ struct DashboardView: View {
         }
     }
 
-    private func verifiedSpendingCard(_ records: [TransactionRecord]) -> some View {
-        let verified = Set(statementLines.filter { $0.status == .matched || $0.status == .created }.compactMap(\.matchedTransactionId))
-        let c = ReconciliationSummaryService.coverage(records: records, verifiedIds: verified, range: model.range,
-                                                      currencyCode: currency, calendar: app.finance.calendar)
-        return NavigationLink { ReconciliationOverviewView() } label: {
-            HStack {
-                Label("\(c.percentVerified)% of this month's spending verified", systemImage: "checkmark.seal")
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
-        }
-        .buttonStyle(.plain)
-    }
-
     private var accountSetupPrompt: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Add your cards and cash", systemImage: "creditcard.and.123").font(.headline)
@@ -130,16 +119,35 @@ struct DashboardView: View {
     }
 
     private var quickActions: some View {
-        HStack(spacing: 12) {
-            Button { editorRoute = .new(currencyCode: currency) } label: {
-                Label("Add", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Button { app.presentQuickCapture() } label: {
+                    Label("Add", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
+                }
+                .accessibilityHint("Quick Add: amount, category, save.")
+                Button { app.selectedTab = .scan } label: {
+                    Label("Import Receipt", systemImage: "doc.viewfinder").frame(maxWidth: .infinity)
+                }
             }
-            Button { app.selectedTab = .scan } label: {
-                Label("Import Receipt", systemImage: "doc.viewfinder").frame(maxWidth: .infinity)
+            .controlSize(.large)
+            // Momentum Phase 8: payment confirmations, read on this iPhone and reviewed before anything is saved.
+            // Momentum Phase 9: Tally Voice shares the row, so Home gets no new row.
+            HStack(spacing: 12) {
+                Button { showScreenshots = true } label: {
+                    Label("Screenshot", systemImage: "rectangle.on.rectangle").frame(maxWidth: .infinity)
+                }
+                .accessibilityLabel("Import Payment Screenshot")
+                .accessibilityHint("Pick screenshots in the photo picker. Nothing is saved until you review each one.")
+                Button { showVoice = true } label: {
+                    Label("Speak", systemImage: "mic.fill").frame(maxWidth: .infinity)
+                }
+                .accessibilityLabel("Speak or Type an Entry")
+                .accessibilityHint("Recognized on this iPhone. Nothing is saved until you review it.")
             }
         }
         .buttonStyle(.bordered)
-        .controlSize(.large)
+        .screenshotImport(isPresented: $showScreenshots, currency: currency)
+        .tallyVoice(isPresented: $showVoice, currency: currency)
     }
 
     private func spendingSection(records: [TransactionRecord], categories: [SpendingCategory]) -> some View {

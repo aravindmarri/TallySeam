@@ -17,6 +17,13 @@ struct SettingsView: View {
                     NavigationLink { SplitsView() } label: { Label("Splits", systemImage: "person.2") }
                     NavigationLink { SubscriptionsView() } label: { Label("Subscriptions", systemImage: "repeat.circle") }
                 }
+                Section("Capture") {
+                    // Momentum Phase 10: payment drafts from the user's own Shortcuts automation. Off until turned on.
+                    NavigationLink { TallyTapSettingsView() } label: { Label("Tally Tap", systemImage: "wave.3.right.circle") }
+                }
+                Section("Progress") {
+                    NavigationLink { TallyAchievementsView() } label: { Label("Achievements", systemImage: "rosette") }
+                }
                 if let s = settings.first {
                     PreferencesSection(settings: s)
                 }
@@ -24,6 +31,7 @@ struct SettingsView: View {
                     SecuritySection(settings: s)
                 }
                 BillRemindersSection()
+                DailyReminderSettingsSection()
                 SmartSuggestionsSection()
                 Section("Data") {
                     NavigationLink { DataManagementView() } label: { Label("Backup & Data", systemImage: "externaldrive") }

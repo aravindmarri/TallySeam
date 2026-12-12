@@ -36,6 +36,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         INFOPLIST_KEY_NSCameraUsageDescription: "TallySeam uses the camera to photograph receipts. Images stay on this iPhone."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "TallySeam uses Face ID to lock your financial data."
+        # Momentum Phase 9 (Tally Voice): asked only after the user chooses to speak an entry.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "TallySeam uses your microphone to prepare financial entries from your speech. Audio is processed on your device."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "TallySeam recognizes your speech on this iPhone to prepare financial entries you review. Nothing is sent to a server or kept."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64

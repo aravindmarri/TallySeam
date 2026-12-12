@@ -138,12 +138,41 @@ enum TallySeamSchemaV7: VersionedSchema {
     }
 }
 
+/// 8.0.0: Tally Daily review history (one `DailyFinancialReview` row per reviewed calendar day).
+/// New model only, so a lightweight stage adds the table and every existing record is kept as it is.
+enum TallySeamSchemaV8: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(8, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        TallySeamSchemaV7.models + [DailyFinancialReview.self]
+    }
+}
+
+/// 9.0.0: unfinished Quick Capture entries saved to the Financial Inbox (`InboxDraft`). Approved
+/// 2026-12-10. New model only, so a lightweight stage adds the table and every existing record is kept.
+/// A draft is never a transaction: nothing that totals money reads it.
+enum TallySeamSchemaV9: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(9, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        TallySeamSchemaV8.models + [InboxDraft.self]
+    }
+}
+
+/// 10.0.0: achievement history for Tally Achievements (`TallyAchievementRecord`). Approved 2026-12-11.
+/// New model only, so a lightweight stage adds the table and every existing record is kept. Rows hold
+/// ids, days, dates and small counts, never amounts, and nothing that totals money reads them.
+enum TallySeamSchemaV10: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(10, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        TallySeamSchemaV9.models + [TallyAchievementRecord.self]
+    }
+}
+
 /// The schema every container opens with.
-typealias TallySeamCurrentSchema = TallySeamSchemaV7
+typealias TallySeamCurrentSchema = TallySeamSchemaV10
 
 enum TallySeamMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self]
+        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: TallySeamSchemaV1.self, toVersion: TallySeamSchemaV2.self),
@@ -151,6 +180,9 @@ enum TallySeamMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: TallySeamSchemaV3.self, toVersion: TallySeamSchemaV4.self),
          .lightweight(fromVersion: TallySeamSchemaV4.self, toVersion: TallySeamSchemaV5.self),
          .lightweight(fromVersion: TallySeamSchemaV5.self, toVersion: TallySeamSchemaV6.self),
-         .lightweight(fromVersion: TallySeamSchemaV6.self, toVersion: TallySeamSchemaV7.self)]
+         .lightweight(fromVersion: TallySeamSchemaV6.self, toVersion: TallySeamSchemaV7.self),
+         .lightweight(fromVersion: TallySeamSchemaV7.self, toVersion: TallySeamSchemaV8.self),
+         .lightweight(fromVersion: TallySeamSchemaV8.self, toVersion: TallySeamSchemaV9.self),
+         .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self)]
     }
 }
