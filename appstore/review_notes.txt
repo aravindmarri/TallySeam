@@ -16,11 +16,14 @@ HOW TO TRY EACH FEATURE
 8. Encrypted backup: Settings > Backup & Data > Export Encrypted Backup, choose a password of 8 or more characters, save to Files. Import Backup with the same password. Restore only adds items that are not already on the device.
 9. Apple Intelligence suggestions: optional and off by default. Only on iOS 26 devices where Apple Intelligence is available and turned on: Settings > Smart Suggestions > Use Apple Intelligence. Suggestions appear when adding a transaction from a statement line (Import tab > Saved Statements > a statement > a line > Add as New Transaction). The on-device model suggests a merchant name, a category and a one-sentence explanation. It never changes amounts, and a suggestion applies only when tapped. On other devices the toggle is disabled and built-in rules give the suggestions.
 10. Developer Diagnostics: Settings > Developer Diagnostics. Off by default. Technical logs stay on the device; a report leaves the device only if the user exports and shares it.
+11. Tally Voice: Home > Speak. Say "spent 12 dollars on lunch" or tap Type Instead. On-device only; review, then Record.
+12. Tally Tap: off by default. Settings > Tally Tap > Test Capture saves nothing. Real captures need the user's own Shortcuts payment automation.
 
 PERMISSIONS
 - Camera: only when tapping Take Photo.
 - Face ID: only when turning on the app lock.
 - Notifications: only when turning on bill reminders.
+- Microphone and Speech Recognition: only after tapping the microphone in Tally Voice.
 - Photos: system photo picker only, no library access.
 
 DATA

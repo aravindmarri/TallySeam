@@ -8,6 +8,8 @@ enum RepositoryError: Error, Equatable, LocalizedError {
     case paymentMethodInUse(transactions: Int)
     case invalidName
     case receiptAlreadyAttached
+    /// The receipt is already carried by a transaction (Financial Inbox).
+    case receiptAlreadyRecorded
     case billPaymentMustBeExpense
     case transactionAlreadyLinkedToBill
     case billCurrencyMismatch
@@ -17,6 +19,7 @@ enum RepositoryError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .receiptAlreadyAttached: "That transaction already has a receipt."
+        case .receiptAlreadyRecorded: "This receipt is already attached to a transaction."
         case .billPaymentMustBeExpense: "Only an expense can be recorded as a bill payment."
         case .transactionAlreadyLinkedToBill: "That transaction is already recorded as a bill payment."
         case .billCurrencyMismatch: "The transaction is in a different currency from the bill."

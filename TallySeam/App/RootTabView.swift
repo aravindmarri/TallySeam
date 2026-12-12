@@ -25,19 +25,106 @@ struct RootTabView: View {
                     .transition(.opacity)
             } else {
                 tabs
+                // Phase 7: unlocks waiting to be shown appear over Home once nothing else is on screen.
+                if let digest = app.achievements.presented {
+                    TallyCelebrationView(digest: digest, haptics: app.achievements.hapticsEnabled, onSeeAll: {
+                        app.achievements.finishCelebration(now: .now)
+                        app.selectedTab = .home
+                        app.achievements.showGallery = true
+                    }, onContinue: { app.achievements.finishCelebration(now: .now) })
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
             }
+        }
+        .task(id: celebrationToken) {
+            // A short pause lets a closing sheet finish first; then it's checked again.
+            guard celebrationIdle, !app.achievements.pending.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            app.achievements.presentIfReady(isIdle: celebrationIdle)
         }
         .preferredColorScheme(colorScheme)
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
+        .sheet(item: quickCaptureBinding, onDismiss: openPendingEditor) { route in
+            QuickCaptureView(route: route, currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode,
+                             saver: app.transactions, drafts: app.inboxDrafts)
+        }
+        .sheet(item: inboxBinding) { FinancialInboxSheet(route: $0) }
+        // Closing Catch-Up pauses a session in progress, so Home can offer to pick it up again.
+        .sheet(item: catchUpBinding, onDismiss: { app.catchUp.pause(now: .now) }) { CatchUpSheet(route: $0) }
+        .sheet(item: dailyReviewBinding) { DailyReviewView(route: $0) }
+        // Phase 10: Tally Tap captures are saved here, inside the app lock, and shown once nothing else is on screen.
+        .sheet(item: tallyTapBinding, onDismiss: { app.paymentCaptures.markReviewed() }) { TallyTapCapturesSheet(route: $0) }
+        .tallyTapCaptureProcessing(mayPresent: sheetsIdle)
         // Bill reminders follow every change to a bill (paid, edited, paused, deleted, restored from a backup)
         // and are replanned when the app comes back, so dates that have passed roll forward.
         .task(id: billsFingerprint) { app.reminders.refresh() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { app.reminders.refresh() }
+            if phase == .active {
+                app.reminders.refresh()
+                // Daily reminders are one-off and dated, so they are replanned whenever the app comes back
+                // (after an update too), skipping days already reviewed.
+                app.dailyReminders.refresh()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in app.dailyReminders.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            app.dailyReminders.refresh()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             app.diagnostics.log(.memoryWarning)
         }
+    }
+
+    /// Nothing else on screen: no guide, sheet or editor, unlocked, active, and on Home. A celebration
+    /// never interrupts saving, authentication or a warning.
+    private var celebrationIdle: Bool {
+        app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
+            && app.tallyTap == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked && !app.lock.isAuthenticating
+            && scenePhase == .active && app.selectedTab == .home
+    }
+
+    /// Tally Tap (Phase 10) may show new captures: no guide, sheet, editor or celebration from here is showing, and
+    /// TallySeam is unlocked and active.
+    private var sheetsIdle: Bool {
+        app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
+            && app.tallyTap == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked && !app.lock.isAuthenticating
+            && scenePhase == .active && app.achievements.presented == nil
+    }
+
+    private var celebrationToken: Int {
+        var h = Hasher()
+        h.combine(celebrationIdle)
+        h.combine(app.achievements.pending)
+        h.combine(app.achievements.presented?.id)
+        return h.finalize()
+    }
+
+    private var quickCaptureBinding: Binding<QuickCaptureRoute?> {
+        Binding(get: { app.quickCapture }, set: { app.quickCapture = $0 })
+    }
+
+    private var dailyReviewBinding: Binding<DailyReviewRoute?> {
+        Binding(get: { app.dailyReview }, set: { app.dailyReview = $0 })
+    }
+
+    private var inboxBinding: Binding<FinancialInboxRoute?> {
+        Binding(get: { app.inbox }, set: { app.inbox = $0 })
+    }
+
+    private var tallyTapBinding: Binding<TallyTapRoute?> {
+        Binding(get: { app.tallyTap }, set: { app.tallyTap = $0 })
+    }
+
+    private var catchUpBinding: Binding<CatchUpRoute?> {
+        Binding(get: { app.catchUpRoute }, set: { app.catchUpRoute = $0 })
+    }
+
+    /// "Open Full Editor" and "Review" in Quick Capture continue in the editor once the sheet has gone.
+    private func openPendingEditor() {
+        guard let route = app.pendingEditorRoute else { return }
+        app.pendingEditorRoute = nil
+        editorRoute = route
     }
 
     private var billsFingerprint: Int {

@@ -58,9 +58,9 @@ repository.
 | [2.3.14](https://developer.apple.com/app-store/review/guidelines/#2.3.14) Creative assets | Assets relate to the app and suit all audiences | Own icon and screenshots of the app | Done |
 | [2.4.1](https://developer.apple.com/app-store/review/guidelines/#2.4.1) iPhone apps on iPad | iPhone apps should run on iPad where possible | iPhone-only build; App Review may run it on iPad in compatibility mode | **Device** ([DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) section 20; do it before App Store submission) |
 | [2.5.1](https://developer.apple.com/app-store/review/guidelines/#2.5.1), [2.5.2](https://developer.apple.com/app-store/review/guidelines/#2.5.2) Public APIs, self-contained | Public APIs only; no downloaded code | Apple frameworks only, no packages, no network code | Done |
-| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill reminders only | Done |
+| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill reminders only. The Tally Tap Shortcuts action opens the app and does no background work | Done; **Device** (Tally Tap) |
 | [2.5.13](https://developer.apple.com/app-store/review/guidelines/#2.5.13) Face ID | Use LocalAuthentication; offer an alternative | `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` falls back to the passcode; lock is off by default | Done; **Device** |
-| [2.5.14](https://developer.apple.com/app-store/review/guidelines/#2.5.14) Recording | Clear consent for camera use | Camera only on Take Photo, with a usage string | Done |
+| [2.5.14](https://developer.apple.com/app-store/review/guidelines/#2.5.14) Recording | Clear consent for camera and microphone use | Camera only on Take Photo; microphone and speech recognition only after tapping the microphone in Tally Voice, with an in-app explanation first and usage strings. A visible timer and waveform while listening; on-device recognition only; the recording is never kept | Written; **Device** |
 | [3.1.1](https://developer.apple.com/app-store/review/guidelines/#3.1.1) In-app purchase | IAP rules | Free, no purchases | Not applicable |
 | [3.2.1(viii)](https://developer.apple.com/app-store/review/guidelines/#3.2.1) Financial services | Trading, investing or money management apps from the institution | Record-keeping only: no bank connection, money movement, trading, lending or advice. Stated in the description and reviewer notes | Done; residual review risk |
 | [4.2](https://developer.apple.com/app-store/review/guidelines/#4.2) Minimum functionality | More than a repackaged website | Native app with full offline features | Done |
@@ -81,7 +81,7 @@ repository.
 | Deployment target iOS 13 or later (since 9 September 2026) | Done: iOS 17.0 |
 | App icon 1024 x 1024, opaque, no alpha ([HIG](https://developer.apple.com/design/human-interface-guidelines/app-icons)) | Done: RGB, no alpha channel |
 | Privacy manifest with required-reason APIs ([docs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)) | Done: UserDefaults CA92.1, DiskSpace E174.1, FileTimestamp C617.1; no tracking, no collected data |
-| Usage strings for camera and Face ID | Done |
+| Usage strings for camera, Face ID, microphone and speech recognition | Camera and Face ID done; microphone and speech recognition written (Momentum Phase 9), not yet built |
 | Launch screen and orientation | Done: generated launch screen, portrait, iPhone only |
 | `ITSAppUsesNonExemptEncryption` | Done: `NO` (see [EXPORT_COMPLIANCE.md](EXPORT_COMPLIANCE.md)) |
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
@@ -137,7 +137,7 @@ change, and no weaker security control. CI for the Phase F changes is pending; s
 | Signing workflow | Tag and manual triggers only; secrets only in the `app-store` environment with a required reviewer; actions pinned by SHA; temporary keychain removed in an always-run cleanup; only the dSYM is uploaded; nothing submits for review |
 | Acceptance checklist | Every DEV test was compared with the code. Wrong steps were corrected and missing tests added (below) |
 
-Other checks: only camera and Face ID usage strings are needed; no `fatalError` in production code; debug-only code is
+Other checks: only camera, Face ID, microphone and speech recognition usage strings are needed; no `fatalError` in production code; debug-only code is
 behind `#if DEBUG`; the icon has no alpha channel; notification permission is asked only when Bill Reminders is turned
 on. Local tools passed during the audit: `check_app_store.py`, `check_app_store.py --release`, `check_sources.py`,
 `check_workflows.py` and the 131 `tools/tests`.

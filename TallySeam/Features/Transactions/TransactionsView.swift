@@ -38,7 +38,7 @@ struct TransactionsView: View {
                     EmptyStateView(title: "No Transactions",
                                    systemImage: "list.bullet.rectangle",
                                    message: "Record income and expenses to see them here. Everything stays on this iPhone.",
-                                   actionTitle: "Add Transaction") { editorRoute = .new(currencyCode: currency) }
+                                   actionTitle: "Add Transaction") { app.presentQuickCapture() }
                 } else if items.isEmpty {
                     if filter.hasActiveFilters {
                         EmptyStateView(title: "No Matches", systemImage: "line.3.horizontal.decrease.circle",
@@ -71,8 +71,19 @@ struct TransactionsView: View {
                     .accessibilityLabel(filter.hasActiveFilters ? "Filters, active" : "Filters")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { editorRoute = .new(currencyCode: currency) } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Add transaction")
+                    Menu {
+                        Button { app.presentQuickCapture(.new(.expense)) } label: { Label("Quick Add Expense", systemImage: "bolt.fill") }
+                        Button { app.presentQuickCapture(.new(.income)) } label: { Label("Quick Add Income", systemImage: "arrow.down.circle") }
+                        Button { app.presentQuickCapture(.new(.transfer)) } label: { Label("Transfer", systemImage: "arrow.left.arrow.right") }
+                        Button { editorRoute = .new(currencyCode: currency) } label: { Label("Full Editor", systemImage: "square.and.pencil") }
+                        Button { app.selectedTab = .scan } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
+                    } label: {
+                        Image(systemName: "plus")
+                    } primaryAction: {
+                        app.presentQuickCapture()
+                    }
+                    .accessibilityLabel("Add transaction")
+                    .accessibilityHint("Opens Quick Add. Touch and hold for more options.")
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -101,10 +112,13 @@ struct TransactionsView: View {
             Button(role: .destructive) { pendingDelete = record } label: { Label("Delete", systemImage: "trash") }
         }
         .swipeActions(edge: .leading) {
+            Button { app.presentQuickCapture(.repeating(record)) } label: { Label("Repeat", systemImage: "arrow.clockwise") }
+                .tint(Theme.brand)
             Button { editorRoute = .duplicate(record) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                 .tint(.indigo)
         }
         .contextMenu {
+            Button { app.presentQuickCapture(.repeating(record)) } label: { Label("Repeat Today", systemImage: "arrow.clockwise") }
             Button { editorRoute = .edit(record) } label: { Label("Edit", systemImage: "pencil") }
             Button { editorRoute = .duplicate(record) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
             Button(role: .destructive) { pendingDelete = record } label: { Label("Delete", systemImage: "trash") }

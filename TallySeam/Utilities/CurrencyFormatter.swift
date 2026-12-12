@@ -6,6 +6,12 @@ enum CurrencyMath {
     static let defaultCode = "USD"
     static let supportedCodes = ["USD", "EUR", "GBP", "CAD", "AUD", "INR", "JPY"]
 
+    /// The picker list, plus `code` when it isn't one of them (a KWD amount read from a screenshot, for
+    /// example), so an entry never shows a blank currency or loses it.
+    static func choices(including code: String) -> [String] {
+        supportedCodes.contains(code) || code.isEmpty ? supportedCodes : supportedCodes + [code]
+    }
+
     /// ISO 4217 minor-unit exponents that differ from 2.
     private static let exponents: [String: Int] = [
         "JPY": 0, "KRW": 0, "VND": 0, "CLP": 0, "ISK": 0, "UGX": 0,
@@ -64,6 +70,10 @@ enum CurrencyMath {
         // Keep digits; convert only the final decimal separator to "."; drop grouping separators.
         var normalized = ""
         let decimalIndex = decimalSeparator.flatMap { s.lastIndex(of: $0) }
+        // Separators before the decimal point must be real digit grouping ("1,234,567" or the Indian
+        // "1,23,456"), so a slip such as "6.1.0" is rejected instead of being read as 610.00.
+        let integerPart = decimalIndex.map { s[s.startIndex..<$0] } ?? s[...]
+        if integerPart.contains(where: { $0 == "." || $0 == "," }) && !isWellFormedGrouping(integerPart) { return nil }
         for i in s.indices {
             if i == decimalIndex { normalized.append(".") }
             else if s[i].isNumber { normalized.append(s[i]) }
@@ -76,6 +86,18 @@ enum CurrencyMath {
         guard !normalized.isEmpty,
               let value = Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
         return minorUnits(from: value, currencyCode: currencyCode)
+    }
+
+    /// Digit groups split by one kind of separator: a first group of 1 to 3 digits, then groups of exactly
+    /// 3 ("12,345,678"), or the Indian form with groups of 2 and a final group of 3 ("1,23,45,678").
+    private static func isWellFormedGrouping(_ part: Substring) -> Bool {
+        let separators = Set(part.filter { $0 == "." || $0 == "," })
+        guard separators.count == 1, let separator = separators.first else { return false }
+        let groups = part.split(separator: separator, omittingEmptySubsequences: false).map(\.count)
+        guard groups.count > 1, let first = groups.first, (1...3).contains(first) else { return false }
+        let rest = groups.dropFirst()
+        if rest.allSatisfy({ $0 == 3 }) { return true }
+        return first <= 2 && rest.last == 3 && rest.dropLast().allSatisfy { $0 == 2 }
     }
 
     /// Double for chart plotting ONLY. Never use for arithmetic or stored values.

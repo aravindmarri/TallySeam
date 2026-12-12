@@ -10,7 +10,6 @@ struct ReceiptScannerView: View {
     @Query private var settings: [AppSettings]
 
     @State private var model = ReceiptScannerViewModel()
-    @State private var importCenter = ImportCenterModel()
     @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
 
@@ -20,7 +19,7 @@ struct ReceiptScannerView: View {
     var body: some View {
         NavigationStack {
             List {
-                ImportCenterSection(model: importCenter, currency: currency) { data in Task { await process(data) } }
+                ImportCenterSection(model: app.importCenter, currency: currency) { data in Task { await process(data) } }
                 SavedStatementsSection()
                 importSection
                 recentSection

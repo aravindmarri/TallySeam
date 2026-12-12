@@ -36,6 +36,13 @@ enum TransactionType: String, Codable, CaseIterable, Identifiable, Sendable {
 
 enum TransactionSource: String, Codable, Sendable {
     case manual, receiptOCR, csvImport, statementImport
+    /// Recorded from a reviewed financial screenshot (Momentum Phase 8). A String column, so no schema change.
+    case screenshot
+    /// Recorded from a reviewed spoken or typed sentence (Momentum Phase 9, Tally Voice). No schema change.
+    case voice
+    /// Recorded from a payment draft that a Shortcuts payment automation captured and the user then
+    /// confirmed (Momentum Phase 10, Tally Tap). No schema change.
+    case shortcutsPayment
 
     /// Unknown values (from a newer app version's backup) read as `.manual` instead of failing the import.
     var displayName: String {
@@ -44,6 +51,9 @@ enum TransactionSource: String, Codable, Sendable {
         case .receiptOCR: "Receipt"
         case .csvImport: "CSV import"
         case .statementImport: "Statement import"
+        case .screenshot: "Screenshot"
+        case .voice: "Voice"
+        case .shortcutsPayment: "Shortcuts payment capture"
         }
     }
 

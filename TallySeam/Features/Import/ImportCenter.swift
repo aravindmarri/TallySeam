@@ -4,6 +4,8 @@ import Observation
 
 /// Files imported in this session and their reading state. Files are read from the picker's
 /// security-scoped URLs into memory; nothing is copied to storage or saved to the database here.
+/// One instance lives in `AppContainer` (Phase 5), so the Import tab and the Financial Inbox show the
+/// same files. It is still memory only: everything here is gone when TallySeam closes.
 @MainActor
 @Observable
 final class ImportCenterModel {
@@ -81,6 +83,15 @@ final class ImportCenterModel {
 
     func remove(_ id: UUID) { documents.removeAll { $0.id == id } }
 
+    /// Forgets every file read this session (Delete All Data). Stops a running import first.
+    func clear() {
+        importTask?.cancel()
+        importTask = nil
+        documents = []
+        readingMessage = nil
+        errorMessage = nil
+    }
+
     private static func readFile(_ url: URL) -> Data? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -99,7 +110,10 @@ struct ImportCenterSection: View {
     let onImage: (Data) -> Void
 
     @State private var showPicker = false
+    @State private var showScreenshots = false
+    @State private var showVoice = false
     @State private var csvRequest: CSVImportRequest?
+    @State private var csvFileId: UUID?
     @State private var passwordFor: ImportedDocument?
     @State private var resultMessage: String?
 
@@ -114,6 +128,10 @@ struct ImportCenterSection: View {
             .padding(.vertical, 6)
             Button { showPicker = true } label: { Label("Choose Files", systemImage: "folder") }
                 .disabled(model.isReading)
+            // Momentum Phase 8: payment confirmations, read and reviewed one by one before anything is saved.
+            Button { showScreenshots = true } label: { Label("Import Financial Screenshot", systemImage: "rectangle.on.rectangle") }
+            // Momentum Phase 9: a spoken or typed sentence, reviewed before anything is saved.
+            Button { showVoice = true } label: { Label("Speak or Type an Entry", systemImage: "mic") }
             if let message = model.readingMessage {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -133,6 +151,8 @@ struct ImportCenterSection: View {
                 model.errorMessage = error.localizedDescription
             }
         }
+        .screenshotImport(isPresented: $showScreenshots, currency: currency)
+        .tallyVoice(isPresented: $showVoice, currency: currency)
         if !model.documents.isEmpty {
             Section {
                 ForEach($model.documents) { $doc in
@@ -145,7 +165,11 @@ struct ImportCenterSection: View {
                 Text("Open a statement to check what was read, then save it to find matching transactions. Swipe to remove a file from this list.")
             }
             .sheet(item: $csvRequest) { request in
-                CSVImportView(table: request.table) { message in resultMessage = message }
+                CSVImportView(table: request.table) { message in
+                    // Imported: the file leaves the list (and the Financial Inbox) so it isn't imported twice by accident.
+                    if let id = csvFileId { model.remove(id) }
+                    resultMessage = message
+                }
             }
             .sheet(item: $passwordFor) { doc in
                 PDFPasswordView(filename: doc.filename) { password in
@@ -173,7 +197,10 @@ struct ImportCenterSection: View {
                 fileLabel(d, detail: statementDetail(d), symbol: "doc.text.magnifyingglass", tint: .accentColor)
             }
         case .csv(let table):
-            Button { csvRequest = CSVImportRequest(table: table) } label: {
+            Button {
+                csvFileId = d.id
+                csvRequest = CSVImportRequest(table: table)
+            } label: {
                 fileLabel(d, detail: "Transaction export · \(max(0, table.rows.count - 1)) rows · Tap to map columns", symbol: "tablecells", tint: .accentColor)
             }
         case .image(let data):

@@ -371,9 +371,15 @@ final class PhaseDBackupTests: XCTestCase {
         p.investments = BackupInvestmentData()
         p.splits = BackupSplitData()
         p.subscriptions = BackupSubscriptionData()
+        // Tally Daily history: an older build skips it and loses only review history, so the version stays 1.
+        p.dailyReviews = BackupDailyReviewData()
+        // Inbox drafts (schema 9.0.0): an older build skips them and loses only unfinished drafts, so the version stays 1.
+        p.drafts = BackupInboxDraftData()
+        // Achievement history (schema 10.0.0): an older build skips it and loses only that history, so the version stays 1.
+        p.achievements = BackupAchievementData()
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try BackupService.encode(p)) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["bills", "budgets", "categories", "exportedAt", "investments", "paymentMethods", "receipts",
-                                          "reconciliation", "schemaVersion", "splits", "subscriptions", "transactions"])
+        XCTAssertEqual(Set(object.keys), ["achievements", "bills", "budgets", "categories", "dailyReviews", "drafts", "exportedAt", "investments",
+                                          "paymentMethods", "receipts", "reconciliation", "schemaVersion", "splits", "subscriptions", "transactions"])
         XCTAssertEqual(BackupPayload.currentSchemaVersion, 1)
         XCTAssertEqual(object["schemaVersion"] as? Int, 1)
     }
@@ -440,9 +446,11 @@ final class PhaseDBackupTests: XCTestCase {
     static let expectedSchemaShape: [String: String] = [
         "AppSettings": "firstDayOfWeek: Int, preferredAppearanceRaw: String, preferredCurrencyCode: String, requireBiometricUnlock: Bool, selectedDashboardPeriodRaw: String",
         "Budget": "amountMinorUnits: Int64, categoryId: UUID?, currencyCode: String, effectiveStartMonth: Date, id: UUID, isActive: Bool, periodRaw: String",
+        "DailyFinancialReview": "activityFingerprint: String, dayKey: String, declarationRaw: String?, firstReviewedAt: Date?, id: UUID, reviewedAt: Date?, reviewedRecordCount: Int, revision: Int, statusRaw: String, timeZoneIdentifier: String, updatedAt: Date",
         "FinancialAccount": "accountTypeRaw: String, createdAt: Date, currencyCode: String, id: UUID, institutionName: String, isActive: Bool, lastFourDigits: String?, linkedPaymentMethodId: UUID?, nickname: String",
         "ImportSession": "confirmedMatchCount: Int, documentCount: Int, finishedAt: Date?, id: UUID, newTransactionCount: Int, parseIssueCount: Int, rejectedSuggestionCount: Int, startedAt: Date, statusRaw: String",
         "ImportedStatement": "accountId: UUID, closingBalance: Int64?, currencyCode: String, documentKindRaw: String, fingerprint: String, id: UUID, importedAt: Date, institutionName: String?, lastFourDigits: String?, localDocumentPath: String?, minimumPayment: Int64?, openingBalance: Int64?, originalFilename: String, pageCount: Int, paymentDueDate: Date?, periodEnd: Date?, periodStart: Date?, processingStatusRaw: String, reconciliationStatusRaw: String, sessionId: UUID, totalDeposits: Int64?, totalFees: Int64?, totalInterest: Int64?, totalPaymentsAndCredits: Int64?, totalPurchases: Int64?, totalWithdrawals: Int64?, unreadLineCount: Int",
+        "InboxDraft": "amountMinorUnits: Int64?, categoryId: UUID?, createdAt: Date, currencyCode: String, date: Date?, id: UUID, isRefund: Bool, merchant: String, notes: String, paymentMethodId: UUID?, sourceRaw: String, title: String, typeRaw: String, updatedAt: Date",
         "Investment": "createdAt: Date, currencyCode: String, currentPriceMinorUnits: Int64, id: UUID, kindRaw: String, name: String, notes: String?, priceUpdatedAt: Date, purchasePriceMinorUnits: Int64, shareMicros: Int64, ticker: String",
         "MerchantAlias": "aliasKey: String, confirmations: Int, createdAt: Date, id: UUID, merchantKey: String",
         "MoneyTransaction": "amountMinorUnits: Int64, categoryId: UUID?, countedMonth: Int?, createdAt: Date, currencyCode: String, id: UUID, isRefund: Bool, isVerified: Bool, merchant: String?, notes: String?, paymentMethodId: UUID?, receiptId: UUID?, recurringBillId: UUID?, sourceRaw: String, title: String, transactionDate: Date, transactionTypeRaw: String, transferDestinationPaymentMethodId: UUID?, transferGroupId: UUID?, updatedAt: Date",
@@ -457,6 +465,7 @@ final class PhaseDBackupTests: XCTestCase {
         "StatementTransaction": "amountMinorUnits: Int64, confidenceRaw: Int, currencyCode: String, directionRaw: String, id: UUID, isPending: Bool, kindRaw: String, matchedTransactionId: UUID?, normalizedMerchant: String, originalDescription: String, postingDate: Date?, referenceNumber: String?, runningBalance: Int64?, sourceLine: Int, sourcePage: Int, statementId: UUID, statusRaw: String, transactionDate: Date, wasEditedByUser: Bool",
         "SubscriptionLink": "createdAt: Date, id: UUID, targetId: UUID, typeId: UUID",
         "SubscriptionType": "createdAt: Date, displayOrder: Int, id: UUID, name: String, symbol: String",
+        "TallyAchievementRecord": "achievementId: String?, celebratedAt: Date?, evidenceCount: Int?, evidenceDay: String?, evidenceId: UUID?, id: UUID, key: String, kindRaw: String, occurredAt: Date, originRaw: String, ruleVersion: Int",
         "TransactionSplit": "createdAt: Date, id: UUID, personId: UUID, shareMinorUnits: Int64, transactionId: UUID",
     ]
 

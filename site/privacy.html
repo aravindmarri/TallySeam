@@ -83,6 +83,8 @@
       <li><strong>Face ID:</strong> only if you turn on the app lock in Settings &gt; Security. iOS checks your face, Touch
         ID or device passcode. TallySeam only learns whether the check succeeded and never receives face or fingerprint
         data.</li>
+      <li><strong>Microphone and Speech Recognition:</strong> only when you tap the microphone in Tally Voice to speak an
+        entry. Speech is recognized on your iPhone, never by a server, and the recording is not kept.</li>
       <li><strong>Notifications:</strong> only if you turn on bill reminders. Reminders are scheduled on your iPhone. By
         default a reminder says only that a bill is due, without its name or amount.</li>
     </ul>
@@ -99,6 +101,26 @@
       This is off by default. It uses Apple's on-device model to suggest a merchant name and category for a statement line.
       The text is processed on your iPhone and TallySeam sends nothing anywhere. A suggestion is applied only when you tap
       it. Built-in rules are used when this is off or not available.</p>
+
+    <h2 id="voice">Tally Voice</h2>
+    <p>Tally Voice turns a sentence you say or type, such as “spent 12 dollars on lunch”, into entries you review before
+      anything is saved. It listens only after you tap the microphone, for up to 30 seconds, and stops when you leave the
+      app. Speech is recognized on your iPhone with Apple's on-device speech recognition; TallySeam never uses server
+      recognition and sends nothing anywhere. The recording is not saved, and the words are kept only until you close the
+      screen or the app locks. Only the values you review and save become part of your records.</p>
+    <p>On iOS 26, if the on-device files for your language are not installed yet, iOS can download them from Apple, but
+      only after you tap Download from Apple. Where on-device recognition is not available, you can type the sentence
+      instead.</p>
+
+    <h2 id="tally-tap">Tally Tap</h2>
+    <p>Tally Tap is off by default. If you turn it on and set up your own automation in Apple's Shortcuts app, the
+      automation can pass a payment's amount, merchant and card name to TallySeam when you pay by tapping a card in
+      Wallet. TallySeam does not read Apple Wallet or Apple Pay; it receives only what your automation passes, and never
+      asks for card numbers, security codes, passwords or one-time codes. The action needs your iPhone to be unlocked, and
+      TallySeam's own lock still applies. Nothing is sent anywhere: the payment waits in memory until you unlock TallySeam,
+      then becomes an unconfirmed draft that you review, and it is recorded only after you confirm it went through. Other
+      actions you add to the same automation, such as a notification or a message, are run by iOS, not TallySeam, and can
+      show or send what they are given.</p>
 
     <h2 id="exports">Exports and backups</h2>
     <p>You can export an encrypted backup, a CSV file of your transactions, or a diagnostic report. A file goes only where

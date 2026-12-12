@@ -22,6 +22,8 @@ struct ImportedDocument: Identifiable, Sendable {
     /// SHA-256 of the file, used to recognise the same document imported twice.
     var fingerprint: String
     var content: Content
+    /// When it was picked, for the Financial Inbox's order. Session only, like the document itself.
+    var addedAt = Date()
 }
 
 /// A statement read from a PDF or text file, ready for the user to check and correct.

@@ -63,19 +63,24 @@ struct VisionReceiptOCRService: ReceiptTextRecognizing {
 
     private func readLines(in image: CGImage) async throws -> [String] {
         let lines = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
-            try handler.perform([request])
-            let fragments = (request.results ?? []).compactMap { observation -> OCRFragment? in
-                guard let candidate = observation.topCandidates(1).first else { return nil }
-                let box = observation.boundingBox
-                return OCRFragment(text: candidate.string, minX: Double(box.minX), midY: Double(box.midY), height: Double(box.height))
-            }
-            return OCRLineAssembler.lines(from: fragments)
+            OCRLineAssembler.lines(from: try Self.fragments(in: image))
         }.value
         guard !lines.isEmpty else { throw ReceiptOCRError.noTextFound }
         return lines
+    }
+
+    /// Runs Vision once on the calling thread and returns every piece of text with its box. Receipts
+    /// (lines only) and screenshots (lines with positions, Momentum Phase 8) share this one OCR pass.
+    static func fragments(in image: CGImage) throws -> [OCRFragment] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
+        try handler.perform([request])
+        return (request.results ?? []).compactMap { observation -> OCRFragment? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let box = observation.boundingBox
+            return OCRFragment(text: candidate.string, minX: Double(box.minX), midY: Double(box.midY), height: Double(box.height))
+        }
     }
 }

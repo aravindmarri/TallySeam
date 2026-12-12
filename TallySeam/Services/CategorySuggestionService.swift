@@ -28,11 +28,14 @@ struct CategoryOption: Sendable, Hashable {
 struct CategorySuggestion: Equatable, Sendable {
     enum Source: String, Sendable {
         case history, merchantDirectory, keyword
+        /// Words said or typed in Tally Voice ("on groceries"), matched to one of the user's own categories (Phase 9).
+        case spokenWords
         var explanation: String {
             switch self {
             case .history: "Based on how you categorized this merchant before"
             case .merchantDirectory: "Based on the merchant name"
             case .keyword: "Based on words on the receipt"
+            case .spokenWords: "Based on the words you said"
             }
         }
     }

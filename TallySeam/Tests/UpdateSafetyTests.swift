@@ -227,6 +227,23 @@ final class UpdateSafetyTests: XCTestCase {
 
         context.insert(SubscriptionType(id: typeId, name: "Synthetic Club", symbol: "star", displayOrder: 50, createdAt: day))
         context.insert(SubscriptionLink(id: UUID(), targetId: billId, typeId: typeId, createdAt: day))
+
+        let reviewDay = DayKey(year: 2026, month: 9, day: 21) ?? DayKey(day, calendar: DayKey.arithmetic)
+        context.insert(DailyFinancialReview(record: DailyReviewRecord(
+            id: UUID(), dayKey: reviewDay, status: .reviewed, declaration: .noSpending, timeZoneIdentifier: "Asia/Tokyo",
+            firstReviewedAt: day, reviewedAt: later, updatedAt: later, revision: 3,
+            activityFingerprint: DailyActivityFingerprint.make([]), reviewedRecordCount: 2)))
+
+        context.insert(InboxDraft(record: InboxDraftRecord(
+            id: UUID(), createdAt: day, updatedAt: later, type: .expense, amountMinorUnits: 549, currencyCode: "EUR",
+            title: "Synthetic draft", merchant: "Synthetic Cafe", notes: "Finish later", date: day, categoryId: categoryId,
+            paymentMethodId: methodId, isRefund: true, source: .quickCapture)))
+
+        // Every column set, even ones a real week fact leaves empty, so each one is compared after reopening.
+        context.insert(TallyAchievementRecord(fact: TallyAchievementFact(
+            id: UUID(), key: TallyAchievementKeys.week(reviewDay), kind: .qualifyingWeek, achievementId: "weekly-rhythm",
+            occurredAt: day, ruleVersion: 1, celebratedAt: later, origin: .existingHistory, evidenceDay: reviewDay,
+            evidenceId: UUID(), evidenceCount: 4)))
     }
 
     /// The text form of a stored value. nil stays "nil", so an unset optional is easy to spot.
@@ -418,6 +435,33 @@ final class UpdateSafetyTests: XCTestCase {
             "id": text(li.id), "targetId": text(li.targetId), "typeId": text(li.typeId), "createdAt": text(li.createdAt),
         ]
         all["SubscriptionLink"] = link
+
+        let dr = try only(DailyFinancialReview.self, in: context)
+        let review: [String: String] = [
+            "id": text(dr.id), "dayKey": text(dr.dayKey), "statusRaw": text(dr.statusRaw), "declarationRaw": text(dr.declarationRaw),
+            "timeZoneIdentifier": text(dr.timeZoneIdentifier), "firstReviewedAt": text(dr.firstReviewedAt), "reviewedAt": text(dr.reviewedAt),
+            "updatedAt": text(dr.updatedAt), "revision": text(dr.revision), "activityFingerprint": text(dr.activityFingerprint),
+            "reviewedRecordCount": text(dr.reviewedRecordCount),
+        ]
+        all["DailyFinancialReview"] = review
+
+        let dd = try only(InboxDraft.self, in: context)
+        let draft: [String: String] = [
+            "id": text(dd.id), "createdAt": text(dd.createdAt), "updatedAt": text(dd.updatedAt), "typeRaw": text(dd.typeRaw),
+            "amountMinorUnits": text(dd.amountMinorUnits), "currencyCode": text(dd.currencyCode), "title": text(dd.title),
+            "merchant": text(dd.merchant), "notes": text(dd.notes), "date": text(dd.date), "categoryId": text(dd.categoryId),
+            "paymentMethodId": text(dd.paymentMethodId), "isRefund": text(dd.isRefund), "sourceRaw": text(dd.sourceRaw),
+        ]
+        all["InboxDraft"] = draft
+
+        let ar = try only(TallyAchievementRecord.self, in: context)
+        let achievement: [String: String] = [
+            "id": text(ar.id), "key": text(ar.key), "kindRaw": text(ar.kindRaw), "achievementId": text(ar.achievementId),
+            "occurredAt": text(ar.occurredAt), "ruleVersion": text(ar.ruleVersion), "celebratedAt": text(ar.celebratedAt),
+            "originRaw": text(ar.originRaw), "evidenceDay": text(ar.evidenceDay), "evidenceId": text(ar.evidenceId),
+            "evidenceCount": text(ar.evidenceCount),
+        ]
+        all["TallyAchievementRecord"] = achievement
 
         return all
     }

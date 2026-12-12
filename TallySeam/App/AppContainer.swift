@@ -24,11 +24,42 @@ final class AppContainer {
     let splits: SplitRepository
     let subscriptions: SubscriptionRepository
     let reminders: BillReminderService
+    let dailyReviews: DailyReviewRepository
+    let dailyReminders: DailyReminderService
+    /// Unfinished Quick Capture entries saved to the Financial Inbox (schema 9.0.0).
+    let inboxDrafts: InboxDraftRepository
+    /// "Not a duplicate" decisions made in the Financial Inbox (pairs of ids only, no amounts).
+    let inboxDismissals: FinancialInboxDismissals
+    /// Files picked this session (Import tab and Financial Inbox). Memory only.
+    let importCenter: ImportCenterModel
+    /// The Catch-Up session, if any. Only navigation is stored, in device preferences.
+    let catchUp: CatchUpSessionController
+    /// Tally Achievements and flexible streaks, and the unlock celebrations waiting to be shown.
+    let achievements: TallyAchievementCenter
+    /// Financial screenshots picked this session and what was read from them. Memory only: nothing is
+    /// kept until the person saves a transaction or an inbox draft.
+    let screenshots: ScreenshotImportCenter
+    /// Tally Tap (Phase 10): payment captures from the user's Shortcuts automation, waiting in memory until TallySeam
+    /// is unlocked, then saved as unconfirmed inbox drafts. The same instance the Shortcuts action reaches.
+    let paymentCaptures: PaymentCaptureCenter
     let lock: AppLockController
     let diagnostics: DiagnosticsService
     let textRecognizer: any ReceiptTextRecognizing
     let categorySuggester: any CategorySuggesting
     var selectedTab: AppTab = .home
+    /// Quick Capture, when it is showing. Every entry point (Home, Transactions, and later widgets,
+    /// Siri or Shortcuts) opens it by setting this; `RootTabView` presents it inside the app lock.
+    var quickCapture: QuickCaptureRoute?
+    /// The full editor to open once Quick Capture has closed ("Open Full Editor", "Review").
+    var pendingEditorRoute: TransactionEditorRoute?
+    /// The Daily Tally review, when it is showing, for this day. Presented by `RootTabView` inside the app lock.
+    var dailyReview: DailyReviewRoute?
+    /// The Financial Inbox, when it is showing. Presented by `RootTabView` inside the app lock.
+    var inbox: FinancialInboxRoute?
+    /// Catch-Up, when it is showing. Presented by `RootTabView` inside the app lock.
+    var catchUpRoute: CatchUpRoute?
+    /// New Tally Tap captures to review, when showing. Presented by `RootTabView` inside the app lock.
+    var tallyTap: TallyTapRoute?
     let onboardingStore: OnboardingStore
     /// The getting-started guide, when it is showing. Shown inside the lock, in place of the tabs.
     var onboarding: OnboardingMode?
@@ -41,7 +72,12 @@ final class AppContainer {
          authenticator: any DeviceAuthenticating = LocalDeviceAuthenticator(),
          diagnostics: DiagnosticsService = .shared,
          onboardingStore: OnboardingStore = OnboardingStore(),
-         notificationScheduler: any NotificationScheduling = SystemNotificationScheduler()) {
+         notificationScheduler: any NotificationScheduling = SystemNotificationScheduler(),
+         inboxDismissals: FinancialInboxDismissals = FinancialInboxDismissals(),
+         catchUpPreferences: CatchUpPreferences = CatchUpPreferences(),
+         achievementPreferences: TallyAchievementPreferences = TallyAchievementPreferences(),
+         screenshotRecognizer: any ScreenshotTextRecognizing = VisionReceiptOCRService(),
+         paymentCaptures: PaymentCaptureCenter? = nil) {
         self.persistence = persistence
         self.diagnostics = diagnostics
         self.onboardingStore = onboardingStore
@@ -58,10 +94,45 @@ final class AppContainer {
         self.splits = SplitRepository(context: persistence.context)
         self.subscriptions = SubscriptionRepository(context: persistence.context)
         self.reminders = BillReminderService(context: persistence.context, scheduler: notificationScheduler)
+        self.dailyReviews = DailyReviewRepository(context: persistence.context)
+        self.dailyReminders = DailyReminderService(reviews: dailyReviews, scheduler: notificationScheduler)
+        self.inboxDrafts = InboxDraftRepository(context: persistence.context, logger: diagnostics)
+        self.inboxDismissals = inboxDismissals
+        self.importCenter = ImportCenterModel()
+        self.catchUp = CatchUpSessionController(preferences: catchUpPreferences)
+        // Achievement history lives in the store (schema 10.0.0), so it is durable, backed up and deleted with everything else.
+        self.achievements = TallyAchievementCenter(store: SwiftDataAchievementRecordStore(context: persistence.context),
+                                                   preferences: achievementPreferences)
+        self.screenshots = ScreenshotImportCenter(recognizer: screenshotRecognizer)
+        self.paymentCaptures = paymentCaptures ?? .shared
         let lockEnabled = (try? persistence.context.fetch(FetchDescriptor<AppSettings>()).first?.requireBiometricUnlock) ?? false
         self.lock = AppLockController(isEnabled: lockEnabled, authenticator: authenticator)
         self.textRecognizer = textRecognizer
         self.categorySuggester = categorySuggester
+    }
+
+    /// Opens Quick Capture. Ignored while the getting-started guide is showing.
+    func presentQuickCapture(_ route: QuickCaptureRoute = .new(.expense)) {
+        guard onboarding == nil else { return }
+        quickCapture = route
+    }
+
+    /// Opens the Daily Tally review for `day` (today when nil). Ignored while the getting-started guide is showing.
+    func presentDailyReview(_ day: DayKey? = nil) {
+        guard onboarding == nil else { return }
+        dailyReview = DailyReviewRoute(day: day ?? DayKey(.now, calendar: finance.calendar))
+    }
+
+    /// Opens the Financial Inbox. Ignored while the getting-started guide is showing. Opening it only reads.
+    func presentInbox(_ route: FinancialInboxRoute = FinancialInboxRoute()) {
+        guard onboarding == nil else { return }
+        inbox = route
+    }
+
+    /// Opens Catch-Up. Ignored while the getting-started guide is showing. Opening it only reads.
+    func presentCatchUp(_ route: CatchUpRoute = CatchUpRoute()) {
+        guard onboarding == nil else { return }
+        catchUpRoute = route
     }
 
     static func live() throws -> AppContainer {
