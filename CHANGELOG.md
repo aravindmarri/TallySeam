@@ -12,7 +12,8 @@ of the app, or contributors, would notice are listed.
 ## [Unreleased]
 
 Open-source project files, repository security, security hardening of the app, App Store
-readiness, and the fixes from the production validation. The next version is 1.6.
+readiness, the fixes from the production validation (version 1.6),
+and Momentum (Phases 1–20). The next version is 2.0.
 
 ### Added
 
@@ -74,6 +75,7 @@ readiness, and the fixes from the production validation. The next version is 1.6
   saved statements that were skipped.
 - Settings > Privacy links to the privacy policy, and About links to the support website. Both
   open in Safari; the app itself still makes no network requests.
+- Version 2.0, the first version with Momentum.
 - Version 1.6. Backups made by 1.6 use the new file format; releases 1.5 and earlier cannot open
   them. Update every device before restoring a backup on it.
 - For contributors: an App Store listing folder (`appstore/`), a public website (`site/`, deployed
