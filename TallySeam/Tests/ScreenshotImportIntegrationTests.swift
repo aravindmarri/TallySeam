@@ -72,7 +72,7 @@ final class ScreenshotImportIntegrationTests: XCTestCase {
         var transactions: TransactionRepository
         var backup: BackupService
         var statements: StatementRepository
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned store for the whole test: a context traps once its container is released.

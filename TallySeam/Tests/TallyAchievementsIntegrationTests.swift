@@ -44,7 +44,7 @@ final class TallyAchievementsIntegrationTests: XCTestCase {
         var records: any TallyAchievementRecordStore
         var center: TallyAchievementCenter
         var preferences: TallyAchievementPreferences
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned store for the whole test: a context traps once its container is released.

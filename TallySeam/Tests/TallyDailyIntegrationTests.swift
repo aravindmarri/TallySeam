@@ -32,7 +32,7 @@ final class TallyDailyIntegrationTests: XCTestCase {
         var persistence: PersistenceService
         var transactions: TransactionRepository
         var reviews: DailyReviewRepository
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned store for the whole test: a context traps once its container is released.

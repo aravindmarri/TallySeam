@@ -47,7 +47,7 @@ final class TallyTapIntegrationTests: XCTestCase {
         var backup: BackupService
         var statements: StatementRepository
         var visa: UUID
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned store for the whole test: a context traps once its container is released.
@@ -90,7 +90,7 @@ final class TallyTapIntegrationTests: XCTestCase {
     }
 
     /// The automation runs, then the user unlocks TallySeam.
-    private func capture(_ input: PaymentCaptureInput? = nil, _ s: Store, center: PaymentCaptureCenter? = nil,
+    private func capture(_ s: Store, _ input: PaymentCaptureInput? = nil, center: PaymentCaptureCenter? = nil,
                          mappings: [PaymentCardMapping] = [], file: StaticString = #filePath, line: UInt = #line) throws -> InboxDraftRecord {
         let center = center ?? PaymentCaptureCenter()
         XCTAssertEqual(center.receive(input ?? coffee, settings: settings(), now: now, calendar: cal), .queued, file: file, line: line)
@@ -145,7 +145,7 @@ final class TallyTapIntegrationTests: XCTestCase {
         XCTAssertEqual(try inbox(noCard).items.first?.status, .needsConfirmation, "no payment method yet")
 
         let noAmount = try makeStore()
-        _ = try capture(PaymentCaptureInput(merchant: "Synthetic Coffee"), noAmount)
+        _ = try capture(noAmount, PaymentCaptureInput(merchant: "Synthetic Coffee"))
         XCTAssertEqual(try inbox(noAmount).items.first?.status, .missingInformation)
     }
 
@@ -351,9 +351,9 @@ final class TallyTapIntegrationTests: XCTestCase {
     func testCapturesSurviveBackupAndRestoreStillUnconfirmed() throws {
         let s = try makeStore()
         let mappings = [PaymentCardMapping(label: "Work Card", paymentMethodId: s.visa)]
-        let draft = try capture(PaymentCaptureInput(amountText: "$5.49", merchant: "Synthetic Coffee", cardLabel: "Work Card"), s, mappings: mappings)
+        let draft = try capture(s, PaymentCaptureInput(amountText: "$5.49", merchant: "Synthetic Coffee", cardLabel: "Work Card"), mappings: mappings)
         XCTAssertEqual(draft.paymentMethodId, s.visa)
-        var t = try review(try capture(PaymentCaptureInput(amountText: "$12.00", merchant: "Synthetic Books"), s), s)
+        var t = try review(try capture(s, PaymentCaptureInput(amountText: "$12.00", merchant: "Synthetic Books")), s)
         t.confirmWentThrough()
         let recorded = try record(&t, s)
 
@@ -399,7 +399,7 @@ final class TallyTapIntegrationTests: XCTestCase {
         let tapSettings = settings()
         try tapSettings.remember(label: "Work Card", paymentMethodId: s.visa)
         _ = try capture(s, center: center)
-        var t = try review(try capture(PaymentCaptureInput(amountText: "$12.00", merchant: "Synthetic Books"), s, center: center), s)
+        var t = try review(try capture(s, PaymentCaptureInput(amountText: "$12.00", merchant: "Synthetic Books"), center: center), s)
         t.confirmWentThrough()
         _ = try record(&t, s)
         XCTAssertEqual(center.receive(coffee, settings: tapSettings, now: now, calendar: cal), .queued)

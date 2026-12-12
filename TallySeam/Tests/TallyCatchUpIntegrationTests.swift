@@ -49,7 +49,7 @@ final class TallyCatchUpIntegrationTests: XCTestCase {
         var statements: StatementRepository
         var backup: BackupService
         var preferences: CatchUpPreferences
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned store for the whole test: a context traps once its container is released.

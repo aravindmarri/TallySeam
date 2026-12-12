@@ -40,7 +40,7 @@ final class TallyAchievementHistoryTests: XCTestCase {
         var center: TallyAchievementCenter
         var preferences: TallyAchievementPreferences
         var backup: BackupService
-        var context: ModelContext { persistence.context }
+        @MainActor var context: ModelContext { persistence.context }
     }
 
     /// Keep the returned value for the whole test: a context traps once its container is released.
