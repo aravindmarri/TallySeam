@@ -4,11 +4,6 @@ name: UI audit
 # (light, dark, largest text size) and a new person's journey on a fresh install with edge-case input.
 # Screenshots and findings are uploaded as artifacts. Debug build, ad-hoc signing, no secrets.
 on:
-  push:
-    branches: [claude/project-thread-rju82m]
-    paths:
-      - "TallySeamUITests/**"
-      - ".github/workflows/ui-audit.yml"
   workflow_dispatch:
 
 concurrency:
