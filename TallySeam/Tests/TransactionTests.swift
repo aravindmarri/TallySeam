@@ -26,10 +26,13 @@ import Testing
         var d = TransactionDraft(currencyCode: "USD")
         d.title = "x"
         d.amountText = text
-        if text == "1.234" {
-            // "1.234" is read as thousands grouping for USD, not $1.23
+        if text == "1.234" && Locale.current.decimalSeparator != "." {
+            // Where "." is not the decimal separator, "1.234" is plain
+            // thousands grouping, so it still reads as 1,234.
             #expect(d.amountMinorUnits == 123_400)
         } else {
+            // Where "." is the decimal separator, "1.234" could be a slip
+            // for 1.23 or a grouped 1,234, so typed input refuses it.
             #expect(d.validationErrors(categoryKinds: [:]).contains(.invalidAmount))
         }
     }
