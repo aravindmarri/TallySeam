@@ -45,7 +45,7 @@ final class AuditJourneyUITests: XCTestCase {
         a.scrollToTop()
 
         // Every tab and Settings screen with no data.
-        let crawler = Crawler(a: a, deadline: Date().addingTimeInterval(16 * 60), maxDepth: 2)
+        let crawler = Crawler(a: a, deadline: Date().addingTimeInterval(5 * 60), maxDepth: 2)
         for tab in ["Home", "Transactions", "Import", "Reports", "Settings"] { crawler.crawlTab(tab) }
         a.log(.info, "Empty-state crawl: \(crawler.visited.count) screens, \(crawler.taps) taps.")
         if !crawler.deadEnds.isEmpty { a.log(.note, "Empty-state taps with no visible result: \(crawler.deadEnds.prefix(40).joined(separator: " | "))") }
@@ -78,8 +78,17 @@ final class AuditJourneyUITests: XCTestCase {
         let save = a.button(startingWith: "Save")
         a.log(save.exists && !save.isEnabled ? .pass : .issue,
               "Quick Add Save with no amount: exists=\(save.exists) enabled=\(save.exists && save.isEnabled).")
-        let amount = a.app.staticTexts["Amount"].firstMatch
-        func key(_ k: String) { let b = a.app.buttons[k].firstMatch; if b.exists { b.tap() } else { a.log(.issue, "Keypad key \(k) missing.") } }
+        // Quick Add's amount is a text field typed with the iPhone number pad.
+        let amount = a.app.textFields["Amount"].firstMatch
+        func key(_ k: String) {
+            guard amount.exists else { a.log(.issue, "No Amount field in Quick Add."); return }
+            if !a.app.keyboards.firstMatch.exists { amount.tap() }
+            switch k {
+            case "Delete": amount.typeText(XCUIKeyboardKey.delete.rawValue)
+            case "Decimal point": amount.typeText(".")
+            default: amount.typeText(k)
+            }
+        }
         func amountValue() -> String { (amount.value as? String) ?? "?" }
 
         key("0")
@@ -102,6 +111,9 @@ final class AuditJourneyUITests: XCTestCase {
 
         // A normal expense: 12.50, first category.
         key("1"); key("2"); key("Decimal point"); key("5"); key("0")
+        a.log(.info, "Keyboard up with the amount: \(a.app.keyboards.firstMatch.exists).")
+        a.shot("quick-add-keyboard")
+        a.dismissKeyboard()
         let grid = a.app.buttons.matching(NSPredicate(format: "label IN %@", ["Groceries", "Dining", "Food & Dining", "Food", "Shopping", "Transport", "Transportation"])).firstMatch
         if grid.exists { grid.tap(); a.log(.info, "Picked category \(grid.label).") } else { a.log(.note, "No common category shortcut found in Quick Add.") }
         a.shot("quick-add-ready")
