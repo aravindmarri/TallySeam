@@ -54,7 +54,7 @@ struct CatchUpCalendarView: View {
             }
             .accessibilityLabel("Previous month")
             Spacer()
-            Text(monthTitle).font(.headline)
+            Text(monthTitle).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
             Spacer()
             Button { month = month.addingMonths(1) } label: {
                 Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())

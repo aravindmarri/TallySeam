@@ -396,6 +396,9 @@ struct LaunchSplashHost<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentAppeared = false
     @State private var revealFinished = false
+    /// Set as the dissolve starts: the fading splash no longer takes taps, so a tap on the screen underneath
+    /// (such as "Get started") is never swallowed while the splash fades out.
+    @State private var isDismissing = false
 
     init(isPresented: Binding<Bool>, slowStart: Bool = false, @ViewBuilder content: () -> Content) {
         _isPresented = isPresented
@@ -414,6 +417,7 @@ struct LaunchSplashHost<Content: View>: View {
                 LaunchSplashView(timeline: timeline,
                                  onRevealFinished: { revealFinished = true },
                                  onSkip: { if contentAppeared { dismiss() } })
+                    .allowsHitTesting(!isDismissing)
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -428,7 +432,8 @@ struct LaunchSplashHost<Content: View>: View {
     }
 
     private func dismiss() {
-        guard isPresented else { return }
+        guard isPresented, !isDismissing else { return }
+        isDismissing = true
         withAnimation(.easeInOut(duration: timeline.dissolve)) { isPresented = false }
     }
 }

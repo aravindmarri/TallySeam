@@ -138,7 +138,7 @@ struct PaymentMethodEditorView: View {
                     Picker("Type", selection: $type) {
                         ForEach(PaymentMethodType.allCases) { Label($0.displayName, systemImage: $0.symbol).tag($0) }
                     }
-                    TextField("Name (e.g. Wells Fargo Debit)", text: $name)
+                    TextField("Name (e.g. Everyday Debit)", text: $name)
                     if editingId == nil, !AccountPresets.suggestions(for: type).isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {

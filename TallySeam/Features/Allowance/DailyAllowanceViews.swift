@@ -513,7 +513,7 @@ struct ReserveEditorView: View {
     private var isNew: Bool { if case .new = route { true } else { false } }
 
     private func submit() {
-        guard let amount = CurrencyMath.parse(amountText, currencyCode: base.currencyCode), amount > 0 else {
+        guard let amount = CurrencyMath.parseTyped(amountText, currencyCode: base.currencyCode), amount > 0 else {
             message = SpendingReserveError.invalidAmount.errorDescription
             return
         }

@@ -456,10 +456,10 @@ struct RemittanceEditorView: View {
         _receivedCurrency = State(initialValue: preferredCurrency == "INR" ? "USD" : "INR")
     }
 
-    private var sent: Int64? { CurrencyMath.parse(sentText, currencyCode: sentCurrency) }
-    private var received: Int64? { CurrencyMath.parse(receivedText, currencyCode: receivedCurrency) }
+    private var sent: Int64? { CurrencyMath.parseTyped(sentText, currencyCode: sentCurrency) }
+    private var received: Int64? { CurrencyMath.parseTyped(receivedText, currencyCode: receivedCurrency) }
     private var fee: Int64? {
-        feeText.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parse(feeText, currencyCode: sentCurrency)
+        feeText.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parseTyped(feeText, currencyCode: sentCurrency)
     }
 
     private var entry: RemittanceEntry? {

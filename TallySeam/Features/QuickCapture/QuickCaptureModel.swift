@@ -305,6 +305,17 @@ final class QuickCaptureModel {
         return true
     }
 
+    /// Text typed in the amount field (system decimal pad). Applied only when the whole text is an
+    /// amount the currency allows; otherwise the amount stays as it was and false is returned.
+    @discardableResult
+    func setAmountInput(_ typed: String, decimalSeparator: String) -> Bool {
+        guard phase == .editing,
+              let next = AmountEntry(typed: typed, currencyCode: draft.currencyCode, decimalSeparator: decimalSeparator) else { return false }
+        entry = next
+        draft.amountText = entry.text
+        return true
+    }
+
     func setType(_ type: TransactionType) {
         guard phase == .editing, type != draft.type, type != .adjustment else { return }
         draft.type = type
@@ -431,7 +442,13 @@ final class QuickCaptureModel {
     func save(now: Date = .now) {
         guard phase == .editing else { return }
         phase = .saving
-        let toSave = draftForSaving
+        var toSave = draftForSaving
+        // With no title, merchant or category, the type names it ("Income"), as "Transfer" does, so Save never
+        // stops at a title field Quick Add doesn't show. The merchant is never made up. The full editor isn't
+        // given this title: there the person can type one.
+        if toSave.resolvedTitle.isEmpty {
+            toSave.title = toSave.type == .income ? "Income" : (toSave.isRefund ? "Refund" : "Expense")
+        }
         do {
             let record: TransactionRecord
             if let resuming = resumingDraft, let drafts {

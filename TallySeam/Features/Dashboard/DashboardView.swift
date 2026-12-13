@@ -41,6 +41,8 @@ struct DashboardView: View {
             ScrollView {
                 VStack(spacing: Theme.spacing) {
                     monthSelector
+                    // Someone with no transactions yet sees how to add the first one before four $0.00 tiles.
+                    if transactions.isEmpty { todaySection }
                     summaryGrid(summary)
                     if summary.excludedOtherCurrencyCount > 0 {
                         Label("\(summary.excludedOtherCurrencyCount) transactions in other currencies are not included.",
@@ -56,8 +58,7 @@ struct DashboardView: View {
                     if paymentMethods.isEmpty && transactions.isEmpty { accountSetupPrompt }
                     NetWorthCard(currencyCode: currency) { showCheckIn = true }
                     // Phase 19: Your Daily Tally, Tally Rings and Tally Confidence in one compact card.
-                    HomeTodaySection(transactionCount: transactions.count, statementLineCount: statementLines.count,
-                                     period: model.range, periodTitle: model.monthTitle)
+                    if !transactions.isEmpty { todaySection }
                     OwedToMeCard(currencyCode: currency)
                     if paymentMethods.isEmpty && !transactions.isEmpty { accountSetupPrompt }
                     spendingSection(records: records, categories: categories)
@@ -92,6 +93,11 @@ struct DashboardView: View {
             .first { $0.currencyCode == currency && $0.state == .measured }
     }
 
+    private var todaySection: some View {
+        HomeTodaySection(transactionCount: transactions.count, statementLineCount: statementLines.count,
+                         period: model.range, periodTitle: model.monthTitle)
+    }
+
     private var monthSelector: some View {
         HStack {
             Button { withAnimation { model.moveMonth(by: -1) } } label: {
@@ -101,7 +107,8 @@ struct DashboardView: View {
             }
             .accessibilityLabel("Previous month")
             Spacer()
-            Text(model.monthTitle).font(.headline)
+            // One line at every text size: at the largest sizes it shrinks rather than hyphenating ("Decem-ber").
+            Text(model.monthTitle).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
             Spacer()
             Button { withAnimation { model.moveMonth(by: 1) } } label: {
                 Image(systemName: "chevron.right")
@@ -234,7 +241,8 @@ struct DashboardView: View {
             HStack {
                 Text("Upcoming Bills").font(.headline)
                 Spacer()
-                NavigationLink("All") { BillsView() }.font(.subheadline)
+                NavigationLink { BillsView() } label: { AllLinkLabel() }
+                    .accessibilityLabel("All bills")
             }
             if bills.isEmpty {
                 Text("No recurring bills. Unpaid bills are tracked separately and never counted as spending.")
@@ -257,7 +265,8 @@ struct DashboardView: View {
                 HStack {
                     Text("Budgets").font(.headline)
                     Spacer()
-                    NavigationLink("All") { BudgetsView() }.font(.subheadline)
+                    NavigationLink { BudgetsView() } label: { AllLinkLabel() }
+                        .accessibilityLabel("All budgets")
                 }
                 ForEach(progress.prefix(3)) { p in
                     BudgetProgressRow(progress: p, name: BudgetsView.name(p.budget, categoryByID.mapValues(\.name)))
@@ -265,5 +274,15 @@ struct DashboardView: View {
             }
             .card()
         }
+    }
+}
+
+/// "All" at the end of a Home section header, with a 44-point tap area (the bare text was 17 × 18 points).
+struct AllLinkLabel: View {
+    var body: some View {
+        Text("All")
+            .font(.subheadline)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
     }
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Add cash, debit cards and credit cards in one go, e.g. Cash, Wells Fargo Debit, Capital One
-/// Credit and American Express Credit. Only names and optional last four digits are stored.
+/// Add cash, debit cards and credit cards in one go, e.g. Cash, Everyday Debit and Rewards Card.
+/// Only names and optional last four digits are stored.
 struct AccountSetupView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss

@@ -172,7 +172,7 @@ final class AccountSetupTests: XCTestCase {
         XCTAssertEqual(AccountPresets.defaultName("American Express", type: .creditCard), "American Express Credit")
         XCTAssertEqual(AccountPresets.defaultName("Apple Card", type: .creditCard), "Apple Card")
         XCTAssertEqual(AccountPresets.defaultName("Chase", type: .bankTransfer), "Chase Checking")
-        XCTAssertEqual(AccountPresets.suggestions(for: .creditCard).first, "Capital One")
+        XCTAssertEqual(AccountPresets.suggestions(for: .creditCard).first, "Rewards Card")
     }
 
     func testItemsToCreateTrimsAndSkipsDuplicates() throws {

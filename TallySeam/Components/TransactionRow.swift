@@ -23,7 +23,14 @@ struct TransactionRow: View {
 
     /// Category, plus the month it counts in when that differs from its date (e.g. "Salary · Counts in Nov").
     private var subtitle: String {
-        let base = category?.name ?? transaction.transactionType.displayName
+        var base = category?.name ?? transaction.transactionType.displayName
+        // With a merchant on the first line, a title the person typed shows here too, so it's never hidden.
+        let title = transaction.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let merchant = transaction.merchant?.trimmingCharacters(in: .whitespacesAndNewlines), !merchant.isEmpty,
+           !title.isEmpty, title.caseInsensitiveCompare(merchant) != .orderedSame,
+           title.caseInsensitiveCompare(base) != .orderedSame {
+            base = title + " · " + base
+        }
         let r = transaction.record
         guard r.isCountedInOtherMonth(calendar: .current) else { return base }
         return base + " · Counts in " + r.reportingDate(in: .current).formatted(.dateTime.month(.abbreviated))
@@ -40,7 +47,7 @@ struct TransactionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(transaction.merchant ?? transaction.title).font(.body).lineLimit(1)
                 Text(subtitle)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Text(amountText)

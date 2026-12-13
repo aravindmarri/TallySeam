@@ -32,6 +32,7 @@ final class ReferenceDataRepository {
     func createCategory(name: String, symbol: String, colorIdentifier: String, kind: CategoryKind) throws -> SpendingCategory {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { throw RepositoryError.invalidName }
+        if let existing = try categoryNamed(n, kind: kind, excluding: nil) { throw RepositoryError.duplicateCategoryName(existing.name) }
         let order = (try context.fetch(FetchDescriptor<SpendingCategory>()).filter { $0.kind == kind }.map(\.displayOrder).max() ?? -1) + 1
         let c = SpendingCategory(name: n, symbol: symbol, colorIdentifier: colorIdentifier, kind: kind,
                                  isSystemCategory: false, displayOrder: order)
@@ -44,8 +45,17 @@ final class ReferenceDataRepository {
     func updateCategory(_ c: SpendingCategory, name: String, symbol: String, colorIdentifier: String) throws {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { throw RepositoryError.invalidName }
+        if let existing = try categoryNamed(n, kind: c.kind, excluding: c.id) { throw RepositoryError.duplicateCategoryName(existing.name) }
         c.name = n; c.symbol = symbol; c.colorIdentifier = colorIdentifier
         try context.save()
+    }
+
+    /// A category of the same kind whose name matches, ignoring case and spaces around it.
+    private func categoryNamed(_ name: String, kind: CategoryKind, excluding id: UUID?) throws -> SpendingCategory? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return try context.fetch(FetchDescriptor<SpendingCategory>()).first {
+            $0.kind == kind && $0.id != id && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
     }
 
     func usage(ofCategory id: UUID) throws -> CategoryUsage {

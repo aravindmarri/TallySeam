@@ -15,6 +15,8 @@ enum RepositoryError: Error, Equatable, LocalizedError {
     case billCurrencyMismatch
     case invalidBillSchedule
     case splitNoLongerFits
+    /// Another category of the same kind already has this name (case and spacing ignored).
+    case duplicateCategoryName(String)
 
     var errorDescription: String? {
         switch self {
@@ -30,6 +32,7 @@ enum RepositoryError: Error, Equatable, LocalizedError {
         case .invalidReassignmentTarget: "Choose a different category of the same type."
         case .paymentMethodInUse(let n): "This payment method is used by \(n) transaction(s). Deactivate it instead to keep history intact."
         case .invalidName: "Enter a name."
+        case .duplicateCategoryName(let name): "There is already a category named “\(name)”. Choose another name."
         }
     }
 }

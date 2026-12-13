@@ -126,7 +126,7 @@ struct TallySingleRing: View {
                 .stroke(progress.kind.tint, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 2) {
-                Image(systemName: progress.kind.systemImage).foregroundStyle(progress.kind.tint)
+                Image(systemName: progress.kind.systemImage).foregroundStyle(progress.kind.tint).accessibilityHidden(true)
                 if progress.availability.isMeasured {
                     Text("\(progress.completed) of \(progress.total)").font(.headline.monospacedDigit())
                 } else {

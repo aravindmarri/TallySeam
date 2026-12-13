@@ -1,0 +1,150 @@
+name: UI audit
+
+# Full-app UI audit on the iPhone simulator: a crawl of every reachable screen with synthetic demo data
+# (light, dark, largest text size) and a new person's journey on a fresh install with edge-case input.
+# Screenshots and findings are uploaded as artifacts. Debug build, ad-hoc signing, no secrets.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ui-audit-${{ github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: TallySeam.xcodeproj
+  SCHEME: TallySeamScreenshots
+  BUNDLE_ID: io.github.aravindmarri.tallyseam
+  XCODE_VERSION: "26.6"
+
+jobs:
+  audit:
+    name: UI audit (${{ matrix.label }})
+    runs-on: macos-26
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: large
+            pattern: "^iPhone 1[0-9] Pro$"
+            classes: "AuditJourneyUITests AuditTourUITests/testTourLight AuditTourUITests/testTourLargestText"
+          - label: small
+            pattern: "^iPhone (SE|1[0-9]e|1[0-9] mini)"
+            classes: "AuditJourneyUITests/test01_FirstLaunchAndEmptyStates AuditJourneyUITests/test02_QuickAddEdges AuditTourUITests/testTourLargestText"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick the simulator
+        id: sim
+        env:
+          PATTERN: ${{ matrix.pattern }}
+        run: |
+          mkdir -p build
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          xcrun simctl list devices available --json > build/simulators.json
+          SDK="$SDK" python3 - <<'PY'
+          import json, os, re, sys
+          data = json.load(open("build/simulators.json"))["devices"]
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          pat = re.compile(os.environ["PATTERN"])
+          def version(key):
+              return [int(p) for p in key.rsplit("iOS-", 1)[-1].split("-")]
+          runtimes = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
+          names = sorted({d["name"] for r in runtimes for d in data[r]})
+          print("Available:", ", ".join(names))
+          chosen = None
+          for r in runtimes:
+              hits = sorted((d for d in data[r] if pat.search(d["name"])), key=lambda d: d["name"], reverse=True)
+              if hits:
+                  chosen = hits[0]; break
+          if chosen is None:
+              sys.exit("No simulator matches " + os.environ["PATTERN"])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"udid={chosen['udid']}\nname={chosen['name']}\n")
+          print("Using", chosen["name"], chosen["udid"])
+          PY
+
+      - name: Boot the simulator
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          mkdir -p build/logs
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/build.log | grep -E "error:|warning: .*TallySeamUITests|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build/logs/build.log
+
+      - name: Run the audit
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          CLASSES: ${{ matrix.classes }}
+        run: |
+          i=0
+          for c in $CLASSES; do
+            i=$((i+1))
+            case "$c" in
+              AuditJourneyUITests|AuditJourneyUITests/test01*) xcrun simctl uninstall "$UDID" "$BUNDLE_ID" || true ;;
+            esac
+            echo "::group::$c"
+            xcodebuild test-without-building \
+              -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath build/DerivedData \
+              -resultBundlePath "build/Audit-$i.xcresult" \
+              -parallel-testing-enabled NO \
+              -only-testing:"TallySeamUITests/$c" \
+              CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+              > "build/logs/audit-$i.log" 2>&1 && rc=0 || rc=$?
+            echo "exit $rc for $c" | tee -a build/logs/exits.txt
+            grep -E "AUDIT\||error:|Test Case .*(passed|failed)|crash" "build/logs/audit-$i.log" | head -800 || true
+            echo "::endgroup::"
+          done
+
+      - name: Export screenshots and logs
+        if: always()
+        run: |
+          mkdir -p build/out
+          for r in build/Audit-*.xcresult; do
+            [ -d "$r" ] || continue
+            n=$(basename "$r" .xcresult)
+            mkdir -p "build/out/$n"
+            xcrun xcresulttool export attachments --path "$r" --output-path "build/out/$n" || true
+            xcrun xcresulttool get test-results summary --path "$r" > "build/out/$n/summary.json" 2>/dev/null || true
+          done
+          grep -h "AUDIT|" build/logs/audit-*.log > build/out/audit-lines.txt || true
+          cp build/logs/*.log build/logs/exits.txt build/out/ 2>/dev/null || true
+          { echo "## UI audit findings"; echo; grep -h "AUDIT|ISSUE" build/logs/audit-*.log | sed 's/^.*AUDIT|/- /' | head -300; } >> "$GITHUB_STEP_SUMMARY"
+          du -sh build/out
+
+      - name: Upload the audit output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-audit-${{ matrix.label }}
+          path: build/out
+          if-no-files-found: warn
+          retention-days: 14

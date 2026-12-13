@@ -88,6 +88,29 @@ enum CurrencyMath {
         return minorUnits(from: value, currencyCode: currencyCode)
     }
 
+    /// Parses an amount a person typed into an amount field. Stricter than `parse`, which also reads imported
+    /// text: any letter is refused (so "1e5" is never read as 15), and one separator followed by exactly three
+    /// digits is refused when that separator is the locale's decimal separator, because it is a typing slip
+    /// as likely as digit grouping ("12.345" in the US is never saved as 12,345.00). In a locale whose decimal
+    /// separator is a comma, "1.234" is still 1,234. Currencies with three decimals (KWD) read it as decimals.
+    static func parseTyped(_ text: String, currencyCode: String, locale: Locale = .current) -> Int64? {
+        guard !text.contains(where: { $0.isLetter }) else { return nil }
+        if isAmbiguousThreeDigitDecimal(text, currencyCode: currencyCode, locale: locale) { return nil }
+        return parse(text, currencyCode: currencyCode)
+    }
+
+    /// True for typed text such as "12.345" (US) or "12,345" (Germany): a single separator that is the locale's
+    /// decimal separator, followed by exactly three digits, in a currency without three decimals.
+    static func isAmbiguousThreeDigitDecimal(_ text: String, currencyCode: String, locale: Locale = .current) -> Bool {
+        guard exponent(for: currencyCode) != 3, let decimal = locale.decimalSeparator?.first else { return false }
+        let s = text.filter { ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "," }
+        let separators = s.filter { $0 == "." || $0 == "," }
+        guard separators.count == 1, separators.first == decimal, let index = s.firstIndex(of: decimal) else { return false }
+        let fraction = s[s.index(after: index)...]
+        let whole = s[..<index]
+        return fraction.count == 3 && (1...3).contains(whole.count) && whole.first != "0"
+    }
+
     /// Digit groups split by one kind of separator: a first group of 1 to 3 digits, then groups of exactly
     /// 3 ("12,345,678"), or the Indian form with groups of 2 and a final group of 3 ("1,23,45,678").
     private static func isWellFormedGrouping(_ part: Substring) -> Bool {

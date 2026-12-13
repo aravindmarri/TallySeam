@@ -11,10 +11,9 @@ struct AccountSetupItem: Identifiable, Equatable, Sendable {
 /// Ready-made names for common accounts. These are suggestions the user taps, never sample data:
 /// nothing is created until the user saves.
 enum AccountPresets {
-    static let debitBanks = ["Wells Fargo", "Chase", "Bank of America", "Citi", "U.S. Bank", "PNC",
-                             "Capital One", "Ally", "Discover", "Truist", "TD Bank"]
-    static let creditIssuers = ["Capital One", "American Express", "Chase", "Discover", "Citi",
-                                "Bank of America", "Wells Fargo", "Apple Card", "U.S. Bank", "Barclays"]
+    /// Generic names only: no bank or card brand appears as a suggestion (people type their own bank's name).
+    static let debitBanks = ["Everyday Debit", "Checking", "Savings", "Joint Account", "Credit Union Debit", "Online Bank Debit"]
+    static let creditIssuers = ["Rewards Card", "Cash Back Card", "Travel Card", "Store Card", "Business Card", "Student Card"]
 
     /// "Wells Fargo" + debit → "Wells Fargo Debit", "American Express" + credit → "American Express Credit".
     /// Names that already end in "Card", "Debit", "Credit", "Checking" or "Savings" are left as they are.

@@ -70,10 +70,13 @@ private struct OnboardingPaymentStep: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
+                    // Wraps instead of being cut off ("How do you usually p…" on a 6.3-inch iPhone).
                     Text("How do you usually pay?")
                         .font(.largeTitle.bold())
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text("Choose any that apply, or none. You can add bank names later in Settings → Payment Methods.")
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(.secondary)
                 }
                 .listRowBackground(Color.clear)
