@@ -488,8 +488,10 @@ struct NetWorthCard: View {
                 HStack {
                     Label("Tracked Net Worth", systemImage: "chart.line.uptrend.xyaxis").font(.headline)
                     Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             Text(CurrencyMath.format(n.netWorthMinorUnits, currencyCode: currencyCode))

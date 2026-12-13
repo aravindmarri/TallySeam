@@ -55,7 +55,10 @@ struct BudgetsView: View {
                     Text("No active budgets apply to this month.").foregroundStyle(.secondary)
                 }
                 ForEach(progress) { p in
+                    // Plain style: the row keeps its own colours instead of the button tint, which made the
+                    // "spent of budget" line low-contrast teal in dark mode.
                     Button { edit(p.budget.id) } label: { BudgetProgressRow(progress: p, name: Self.name(p.budget, names)) }
+                        .buttonStyle(.plain)
                 }
             }
             planSection
@@ -157,6 +160,7 @@ struct BudgetProgressRow: View {
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) budget")
         .accessibilityValue("\(progress.percentUsed) percent used, \(remainingText)")

@@ -19,9 +19,13 @@ struct SummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(tint)
+            // The icon is decoration: VoiceOver reads the card's title and value, never a symbol name.
+            HStack(spacing: 6) {
+                Image(systemName: systemImage).accessibilityHidden(true)
+                Text(title)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(tint)
             Text(value)
                 .font(.title3.weight(.semibold).monospacedDigit())
                 .minimumScaleFactor(0.6)
