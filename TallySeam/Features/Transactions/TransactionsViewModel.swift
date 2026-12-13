@@ -8,7 +8,7 @@ struct TransactionDraft: Equatable, Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .invalidAmount: "Enter a valid amount, such as 12.50."
+            case .invalidAmount: "Enter a valid amount using digits only, such as 12.50. For thousands, leave out the separator (1234.50)."
             case .zeroAmount: "The amount must be greater than zero."
             case .missingTitle: "Enter a title or merchant."
             case .categoryKindMismatch: "The selected category doesn't match the transaction type."
@@ -89,7 +89,7 @@ struct TransactionDraft: Equatable, Sendable {
         return value.formatted(.number.precision(.fractionLength(exp)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 
-    var amountMinorUnits: Int64? { CurrencyMath.parse(amountText, currencyCode: currencyCode) }
+    var amountMinorUnits: Int64? { CurrencyMath.parseTyped(amountText, currencyCode: currencyCode) }
 
     var resolvedTitle: String {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)

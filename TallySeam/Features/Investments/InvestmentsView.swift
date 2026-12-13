@@ -82,8 +82,12 @@ struct InvestmentsView: View {
             HStack {
                 Text("Holdings").font(.headline)
                 Spacer()
-                Button { editorRoute = .new(currencyCode: currency) } label: { Label("Add Investment", systemImage: "plus.circle.fill") }
-                    .font(.subheadline.weight(.semibold))
+                Button { editorRoute = .new(currencyCode: currency) } label: {
+                    Label("Add Investment", systemImage: "plus.circle.fill")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .font(.subheadline.weight(.semibold))
             }
             if items.isEmpty {
                 Text("Add your stocks and ETFs to see their value and gain or loss.")
@@ -272,8 +276,8 @@ struct InvestmentEditorView: View {
     }
 
     private var shares: Int64? { InvestmentMath.parseShares(sharesText) }
-    private var purchase: Int64? { CurrencyMath.parse(purchaseText, currencyCode: currencyCode) }
-    private var current: Int64? { CurrencyMath.parse(currentText, currencyCode: currencyCode) }
+    private var purchase: Int64? { CurrencyMath.parseTyped(purchaseText, currencyCode: currencyCode) }
+    private var current: Int64? { CurrencyMath.parseTyped(currentText, currencyCode: currencyCode) }
     private var canSave: Bool { !InvestmentRepository.cleanTicker(ticker).isEmpty && shares != nil && purchase != nil && current != nil }
 
     var body: some View {
@@ -381,7 +385,7 @@ struct MonthlyCheckInView: View {
     private var month: Int { SnapshotMonth.key(for: .now, calendar: app.finance.calendar) }
 
     private func amount(_ s: String) -> Int64? {
-        s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parse(s, currencyCode: currency)
+        s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parseTyped(s, currencyCode: currency)
     }
     private var values: NetWorth? {
         guard let c = amount(cashText), let b = amount(bankText), let i = amount(investmentsText), let d = amount(debtText) else { return nil }
@@ -494,8 +498,10 @@ struct NetWorthCard: View {
                 .minimumScaleFactor(0.6).lineLimit(SummaryCard.valueLineLimit(for: dynamicTypeSize))
             VStack(spacing: 6) {
                 row("Cash and bank", n.cashMinorUnits.addingClamped(n.bankMinorUnits), color: .primary)
-                row("Investments", n.investmentsMinorUnits, color: Theme.brand)
-                row("Credit card debt", Int64(0).subtractingClamped(n.creditCardDebtMinorUnits), color: Theme.expense)
+                row("Investments", n.investmentsMinorUnits, color: n.investmentsMinorUnits == 0 ? .primary : Theme.brand)
+                // No debt isn't a warning: red only when there is some.
+                row("Credit card debt", Int64(0).subtractingClamped(n.creditCardDebtMinorUnits),
+                    color: n.creditCardDebtMinorUnits == 0 ? .primary : Theme.expense)
             }
             .font(.subheadline)
             if let l = latest {

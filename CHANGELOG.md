@@ -57,6 +57,12 @@ and Momentum (Phases 1–20). The next version is 2.0.
 
 ### Changed
 
+- Quick Add takes the amount with the iPhone number pad instead of its own keypad. The same rules
+  apply as you type: no third decimal, one decimal point, nothing over the limit.
+- The full editor lists the types in the same order as Quick Add: Expense, Income, Transfer, then
+  Adjustment.
+- Account name suggestions are generic (Everyday Debit, Rewards Card) instead of bank and card brands.
+- A new person's Home shows how to add the first transaction above the money tiles.
 - Home is shorter and puts money first: one compact Today card replaces the separate Daily Tally and Tally Confidence
   cards (one to-do row, one button, details a tap away), Tracked Net Worth comes before it, new users are asked for a
   first transaction before any review, and the four ways to record sit in an even grid.
@@ -108,6 +114,18 @@ and Momentum (Phases 1–20). The next version is 2.0.
 
 ### Fixed
 
+- An amount typed as "12.345" in a currency with two decimals is refused instead of being saved as
+  12,345.00, and typed amounts with letters (such as "1e5") are refused instead of losing the letters.
+  Imported statements keep their own rules.
+- Quick Add saves an income or expense with no category or merchant, titled "Income" or "Expense",
+  instead of asking for a title it has no field for.
+- Quick Add's Save button stays visible, saying "Enter an Amount", before an amount is typed.
+- Two categories of the same kind can no longer have the same name.
+- The getting-started title wraps instead of being cut off; month headers stay on one line at the
+  largest text sizes; no credit card debt is no longer shown in red.
+- Larger tap areas for "All", "Add Investment", "Add a Goal", "Review today" and "Show data", and the
+  Tally Rings symbols are hidden from VoiceOver.
+- A tap while the launch animation fades out reaches the screen underneath.
 - Statement lines with Indian digit grouping, such as 1,25,000.00, are read correctly, and the
   amount and the running balance on a line are no longer mixed up. Amounts written with a decimal
   comma, such as 1.234,56, are no longer misread on statements.

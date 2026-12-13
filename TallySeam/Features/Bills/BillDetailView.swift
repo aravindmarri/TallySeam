@@ -116,7 +116,7 @@ struct BillPaymentView: View {
     }
 
     private var amount: Int64? {
-        guard let v = CurrencyMath.parse(amountText, currencyCode: bill.currencyCode), v > 0 else { return nil }
+        guard let v = CurrencyMath.parseTyped(amountText, currencyCode: bill.currencyCode), v > 0 else { return nil }
         return v
     }
 

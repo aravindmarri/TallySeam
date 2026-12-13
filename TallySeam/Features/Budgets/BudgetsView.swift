@@ -103,7 +103,7 @@ struct BudgetsView: View {
             }
             .accessibilityLabel("Previous month")
             Spacer()
-            Text(month, format: .dateTime.month(.wide).year()).font(.headline)
+            Text(month, format: .dateTime.month(.wide).year()).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
             Spacer()
             Button { month = Calendar.current.addingMonths(1, to: month) } label: {
                 Image(systemName: "chevron.right")

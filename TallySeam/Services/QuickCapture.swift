@@ -49,6 +49,28 @@ struct AmountEntry: Equatable, Sendable {
         if minorUnits == nil && !isEmpty { return nil }
     }
 
+    /// Text typed with the system decimal pad, replayed key by key under the same rules as `press`.
+    /// Digits are kept; ".", "," or the given locale separator is the decimal point; spaces are ignored.
+    /// Anything else, a second decimal point, too many decimals or an amount over the limit gives nil, so
+    /// a slip such as "12.345" is refused as it is typed instead of being read as 12,345.
+    init?(typed: String, currencyCode: String, decimalSeparator: String) {
+        self.init(currencyCode: currencyCode)
+        for ch in typed {
+            if ch.isWhitespace { continue }
+            let ok: Bool
+            if let d = ch.wholeNumberValue, ch.isASCII { ok = press(.digit(d)) }
+            else if ch == "." || ch == "," || String(ch) == decimalSeparator { ok = press(.decimalPoint) }
+            else { ok = false }
+            if !ok { return nil }
+        }
+    }
+
+    /// The entry as editable text for the system decimal pad, with the locale's decimal separator.
+    func inputText(decimalSeparator: String) -> String {
+        guard !isEmpty else { return "" }
+        return integerDigits + (hasDecimalPoint ? decimalSeparator + fractionDigits : "")
+    }
+
     var exponent: Int { CurrencyMath.exponent(for: currencyCode) }
     var allowsDecimalPoint: Bool { exponent > 0 }
     var isEmpty: Bool { integerDigits.isEmpty && !hasDecimalPoint }

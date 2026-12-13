@@ -69,6 +69,9 @@ struct SavingsGoalsView: View {
                         Text("Set a target, such as a trip or an emergency fund, and note what you put toward it.")
                     } actions: {
                         Button("Add a Goal") { editing = .new(currencyCode: currency, kind: .goal) }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .tint(Theme.brand)
                     }
                 }
             }
@@ -391,7 +394,7 @@ struct GoalEditorView: View {
 
     private func submit() {
         let code = currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard let target = CurrencyMath.parse(targetText, currencyCode: code), target > 0 else {
+        guard let target = CurrencyMath.parseTyped(targetText, currencyCode: code), target > 0 else {
             message = SavingsGoalError.invalidTarget.errorDescription
             return
         }
@@ -463,7 +466,7 @@ struct ContributionEditorView: View {
     }
 
     private func submit() {
-        guard let amount = CurrencyMath.parse(amountText, currencyCode: currency), amount > 0 else {
+        guard let amount = CurrencyMath.parseTyped(amountText, currencyCode: currency), amount > 0 else {
             message = SavingsGoalError.invalidAmount.errorDescription
             return
         }
@@ -500,8 +503,8 @@ struct CashFlowForecastView: View {
     private var calendar: Calendar { app.finance.calendar }
 
     private var scenario: ForecastScenario {
-        ForecastScenario(spendLessPercent: Int(spendLess), extraIncomePerMonthMinorUnits: CurrencyMath.parse(extraIncomeText, currencyCode: currency) ?? 0,
-                         oneOffExpenseMinorUnits: CurrencyMath.parse(oneOffText, currencyCode: currency) ?? 0, oneOffMonthIndex: oneOffMonth,
+        ForecastScenario(spendLessPercent: Int(spendLess), extraIncomePerMonthMinorUnits: CurrencyMath.parseTyped(extraIncomeText, currencyCode: currency) ?? 0,
+                         oneOffExpenseMinorUnits: CurrencyMath.parseTyped(oneOffText, currencyCode: currency) ?? 0, oneOffMonthIndex: oneOffMonth,
                          includeGoalPlans: includeGoals)
     }
 

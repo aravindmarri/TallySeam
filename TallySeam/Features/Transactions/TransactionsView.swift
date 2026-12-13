@@ -182,7 +182,7 @@ struct TransactionFilterView: View {
         NavigationStack {
             Form {
                 Section("Type") {
-                    ForEach(TransactionType.allCases) { type in
+                    ForEach([TransactionType.expense, .income, .transfer, .adjustment]) { type in
                         Toggle(isOn: Binding(get: { filter.types.contains(type) },
                                              set: { on in if on { filter.types.insert(type) } else { filter.types.remove(type) } })) {
                             Label(type.displayName, systemImage: type.symbol)

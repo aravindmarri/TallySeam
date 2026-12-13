@@ -126,7 +126,7 @@ struct BillDraft: Equatable, Sendable {
     var expectedAmount: Int64?? {
         let t = amountText.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { return .some(nil) }
-        guard let v = CurrencyMath.parse(t, currencyCode: currencyCode), v > 0 else { return nil }
+        guard let v = CurrencyMath.parseTyped(t, currencyCode: currencyCode), v > 0 else { return nil }
         return .some(v)
     }
 
@@ -163,7 +163,7 @@ struct BudgetDraft: Equatable, Sendable {
     init(currencyCode: String) { self.currencyCode = currencyCode }
 
     var amountMinorUnits: Int64? {
-        guard let v = CurrencyMath.parse(amountText, currencyCode: currencyCode), v > 0 else { return nil }
+        guard let v = CurrencyMath.parseTyped(amountText, currencyCode: currencyCode), v > 0 else { return nil }
         return v
     }
 }

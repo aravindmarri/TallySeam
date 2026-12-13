@@ -140,15 +140,24 @@ final class QuickCaptureIntegrationTests: XCTestCase {
         }
     }
 
-    func testMissingTitleAndCategoryKeepsTheFormEditable() throws {
+    func testNoTitleMerchantOrCategorySavesWithTheTypeAsTitle() throws {
         let s = try makeStore()
         let m = try model(s)
         type(m, "12")
         m.save(now: now)
-        XCTAssertEqual(m.phase, .editing)
-        XCTAssertEqual(m.errorMessage, TransactionDraft.ValidationError.missingTitle.errorDescription)
-        XCTAssertEqual(m.entry.text, "12", "The amount is kept after a failed save.")
-        XCTAssertEqual(try all(s), [])
+        XCTAssertNil(m.errorMessage, "Quick Add has no title field, so it never stops at the title rule.")
+        let saved = try all(s)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.title, "Expense")
+        XCTAssertNil(saved.first?.merchant, "A merchant is never made up.")
+        XCTAssertNil(saved.first?.categoryId)
+
+        let income = try model(s)
+        income.setType(.income)
+        type(income, "2500")
+        income.save(now: now)
+        XCTAssertNil(income.errorMessage)
+        XCTAssertEqual(try all(s).filter { $0.transactionType == .income }.map(\.title), ["Income"])
     }
 
     func testCurrencyDecimalsAreStoredExactly() throws {

@@ -264,7 +264,7 @@ struct SplitPaymentView: View {
     }
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
-    private var amount: Int64? { CurrencyMath.parse(amountText, currencyCode: currency) }
+    private var amount: Int64? { CurrencyMath.parseTyped(amountText, currencyCode: currency) }
 
     /// Transactions this payment could be: money in for "they paid me", money out for "I paid them".
     private var linkCandidates: [MoneyTransaction] {
@@ -372,7 +372,7 @@ struct SplitEditorView: View {
         }
         var out: [UUID: Int64] = [:]
         for p in chosen {
-            guard let v = CurrencyMath.parse(customText[p.id] ?? "", currencyCode: code) else { return nil }
+            guard let v = CurrencyMath.parseTyped(customText[p.id] ?? "", currencyCode: code) else { return nil }
             out[p.id] = v
         }
         return SplitMath.sharesFit(Array(out.values), within: transaction.amountMinorUnits) ? out : nil

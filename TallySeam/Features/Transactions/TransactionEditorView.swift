@@ -117,7 +117,8 @@ struct TransactionEditorView: View {
     private var typeSection: some View {
         Section {
             Picker("Type", selection: $draft.type) {
-                ForEach(TransactionType.allCases) { type in
+                // Same order as Quick Add (Expense, Income, Transfer), with Adjustment last.
+                ForEach([TransactionType.expense, .income, .transfer, .adjustment]) { type in
                     Text(type.displayName).tag(type)
                 }
             }

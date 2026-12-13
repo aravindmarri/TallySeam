@@ -17,6 +17,9 @@ struct QuickCaptureView: View {
     @State private var showScreenshots = false
     @State private var showVoice = false
     @FocusState private var textFocused: Bool
+    /// The amount field. Typed with the system decimal pad; every change goes through `AmountEntry`'s rules.
+    @FocusState private var amountFocused: Bool
+    @State private var amountInput = ""
 
     init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil) {
         _model = State(initialValue: QuickCaptureModel(route: route, currencyCode: currencyCode, saver: saver, drafts: drafts))
@@ -56,7 +59,18 @@ struct QuickCaptureView: View {
             .alert("Can't Save", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: { Text(model.errorMessage ?? "") }
-            .task { load() }
+            .task {
+                load()
+                amountInput = model.entry.inputText(decimalSeparator: decimalSeparator)
+                // A new entry starts with the keyboard up, ready for the amount.
+                if model.isEditing && model.entry.isEmpty { amountFocused = true }
+            }
+            .onChange(of: amountInput) { _, typed in applyAmountInput(typed) }
+            // Favorites, "use last amount", a currency change or Add Another change the amount from outside the field.
+            .onChange(of: model.entry) { _, entry in
+                let shown = entry.inputText(decimalSeparator: decimalSeparator)
+                if shown != amountInput { amountInput = shown }
+            }
             .onChange(of: model.draft.date) { _, date in loadDayIfNeeded(date) }
             .screenshotImport(isPresented: $showScreenshots, currency: model.draft.currencyCode)
             .tallyVoice(isPresented: $showVoice, currency: model.draft.currencyCode, offersQuickAdd: false)
@@ -117,16 +131,23 @@ struct QuickCaptureView: View {
 
     private var amountHeader: some View {
         VStack(spacing: 6) {
-            Text(model.entry.display())
-                .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
-                .minimumScaleFactor(0.4)
-                .lineLimit(1)
-                .foregroundStyle(model.entry.isEmpty ? Color.secondary : Color.primary)
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("Amount")
-                .accessibilityValue(model.entry.accessibilityValue())
-                .accessibilityAddTraits(.updatesFrequently)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(currencySymbol)
+                    .foregroundStyle(model.entry.isEmpty ? Color.secondary : Color.primary)
+                    .accessibilityHidden(true)
+                TextField("0", text: $amountInput)
+                    .keyboardType(model.entry.allowsDecimalPoint ? .decimalPad : .numberPad)
+                    .focused($amountFocused)
+                    .fixedSize()
+                    .accessibilityLabel("Amount")
+                    .accessibilityValue(model.entry.accessibilityValue())
+            }
+            .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
+            .minimumScaleFactor(0.4)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { amountFocused = true }
             Menu {
                 Picker("Currency", selection: Binding(get: { model.draft.currencyCode }, set: { model.setCurrency($0) })) {
                     ForEach(CurrencyMath.choices(including: model.draft.currencyCode), id: \.self) { Text($0).tag($0) }
@@ -148,9 +169,8 @@ struct QuickCaptureView: View {
                 Text("Category").font(.headline)
                 if model.provenance.categorySuggested { SuggestedBadge() }
                 Spacer()
-                Button("All") { showAllCategories = true }
-                    .font(.subheadline)
-                    .frame(minHeight: 44)
+                Button { showAllCategories = true } label: { AllLinkLabel() }
+                    .accessibilityLabel("All categories")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 160 : 96), spacing: 10)], spacing: 10) {
                 ForEach(model.categoryShortcuts()) { c in
@@ -421,7 +441,6 @@ struct QuickCaptureView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 10) {
-            if !textFocused && model.isEditing { AmountKeypad(entry: model.entry) { model.press($0) } }
             HStack(spacing: 10) {
                 if model.offersSaveToInbox {
                     Button { model.saveToInbox() } label: {
@@ -435,17 +454,22 @@ struct QuickCaptureView: View {
                     .accessibilityLabel("Finish later")
                     .accessibilityHint("Saves this to your Financial Inbox without recording it.")
                 }
+                // A plain style with its own fill: the system's disabled prominent button is a pale grey that reads as
+                // no button at all, so before an amount it stays visibly the Save button and says what it needs.
                 Button { model.save() } label: {
                     HStack {
                         if model.phase == .saving { ProgressView().tint(Theme.onBrand) }
-                        Text(saveTitle).font(.headline)
+                        Text(model.canSave || model.phase == .saving ? saveTitle : "Enter an Amount").font(.headline)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(Theme.onBrand)
+                    .foregroundStyle(Theme.onBrand.opacity(model.canSave ? 1 : 0.85))
+                    .background(Theme.brand.opacity(model.canSave ? 1 : 0.45),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
+                .buttonStyle(.plain)
                 .disabled(!model.canSave)
+                .accessibilityLabel(saveTitle)
                 .accessibilityHint(model.canSave ? "" : "Enter an amount first.")
             }
         }
@@ -549,8 +573,29 @@ struct QuickCaptureView: View {
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
-            Button("Done") { textFocused = false }
+            Button("Done") { textFocused = false; amountFocused = false }
         }
+    }
+
+    // MARK: Amount field
+
+    private var decimalSeparator: String { Locale.current.decimalSeparator ?? "." }
+
+    /// The symbol of the entry's currency in the current locale ("$", "€", "¥"), or its code.
+    private var currencySymbol: String {
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.locale = .current
+        f.currencyCode = model.draft.currencyCode
+        return f.currencySymbol ?? model.draft.currencyCode
+    }
+
+    /// Applies typed text when it is an amount the currency allows; otherwise puts the last valid amount back,
+    /// so a third decimal, a second point or an amount over the limit never appears in the field.
+    private func applyAmountInput(_ typed: String) {
+        let valid = model.setAmountInput(typed, decimalSeparator: decimalSeparator)
+        let shown = model.entry.inputText(decimalSeparator: decimalSeparator)
+        if !valid || shown != typed { amountInput = shown }
     }
 
     // MARK: Hand-offs
@@ -607,47 +652,3 @@ struct SuggestedBadge: View {
     }
 }
 
-/// A currency-aware keypad. Used instead of the system decimal pad so the decimal key only appears
-/// for currencies that have decimals, extra decimals are refused as they're typed, and the decimal
-/// separator never depends on the keyboard's region. Every key is a labelled button for VoiceOver;
-/// a long press on delete clears the amount.
-struct AmountKeypad: View {
-    let entry: AmountEntry
-    let onKey: (AmountEntry.Key) -> Void
-    @ScaledMetric(relativeTo: .title2) private var keyHeight: CGFloat = 48
-
-    var body: some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
-                GridRow { ForEach(row, id: \.self) { digit($0) } }
-            }
-            GridRow {
-                if entry.allowsDecimalPoint {
-                    key(Text(Locale.current.decimalSeparator ?? "."), label: "Decimal point") { onKey(.decimalPoint) }
-                } else {
-                    Color.clear.frame(height: keyHeight).accessibilityHidden(true)
-                }
-                digit(0)
-                key(Image(systemName: "delete.left"), label: "Delete") { onKey(.backspace) }
-                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in onKey(.clear) })
-                    .accessibilityAction(named: "Clear amount") { onKey(.clear) }
-            }
-        }
-    }
-
-    private func digit(_ d: Int) -> some View {
-        key(Text("\(d)"), label: "\(d)") { onKey(.digit(d)) }
-    }
-
-    private func key(_ content: some View, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            content
-                .font(.title2.weight(.medium).monospacedDigit())
-                .frame(maxWidth: .infinity, minHeight: max(keyHeight, 44))
-                .foregroundStyle(.primary)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-}

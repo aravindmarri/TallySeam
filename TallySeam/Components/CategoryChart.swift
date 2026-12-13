@@ -103,7 +103,7 @@ struct ChartDataTable: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup("Show data", isExpanded: $expanded) {
+        DisclosureGroup(isExpanded: $expanded) {
             VStack(spacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     HStack {
@@ -116,6 +116,8 @@ struct ChartDataTable: View {
                 }
             }
             .padding(.top, 6)
+        } label: {
+            Text("Show data").frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .font(.footnote)
     }

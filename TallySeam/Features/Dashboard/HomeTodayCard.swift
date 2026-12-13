@@ -194,6 +194,7 @@ struct HomeTodayCard: View {
             .foregroundStyle(Theme.onBrand)
             Button { app.presentDailyReview() } label: {
                 Text("Nothing to record today? Review today").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.brand)
