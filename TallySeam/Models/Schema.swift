@@ -179,12 +179,26 @@ enum TallySeamSchemaV11: VersionedSchema {
     }
 }
 
+/// 12.0.0: transaction purposes and Tally Liabilities. The person's confirmed purpose for a transaction
+/// (`TransactionClassification`), loans and debts (`LoanAccount`) with their payments, balance history and rate
+/// changes (`LoanPayment`, `LoanBalanceEvent`, `LoanRateChange`), and money lent to or borrowed from people
+/// (`PersonalDebt`, `PersonalDebtEntry`). New models only, so a lightweight stage adds the tables and every existing
+/// record is kept exactly as it is: no transaction is converted, and a transaction without a purpose row counts as
+/// it always has.
+enum TallySeamSchemaV12: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(12, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        TallySeamSchemaV11.models + [TransactionClassification.self, LoanAccount.self, LoanPayment.self, LoanBalanceEvent.self,
+                                     LoanRateChange.self, PersonalDebt.self, PersonalDebtEntry.self]
+    }
+}
+
 /// The schema every container opens with.
-typealias TallySeamCurrentSchema = TallySeamSchemaV11
+typealias TallySeamCurrentSchema = TallySeamSchemaV12
 
 enum TallySeamMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self]
+        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self, TallySeamSchemaV12.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: TallySeamSchemaV1.self, toVersion: TallySeamSchemaV2.self),
@@ -196,6 +210,7 @@ enum TallySeamMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: TallySeamSchemaV7.self, toVersion: TallySeamSchemaV8.self),
          .lightweight(fromVersion: TallySeamSchemaV8.self, toVersion: TallySeamSchemaV9.self),
          .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self),
-         .lightweight(fromVersion: TallySeamSchemaV10.self, toVersion: TallySeamSchemaV11.self)]
+         .lightweight(fromVersion: TallySeamSchemaV10.self, toVersion: TallySeamSchemaV11.self),
+         .lightweight(fromVersion: TallySeamSchemaV11.self, toVersion: TallySeamSchemaV12.self)]
     }
 }

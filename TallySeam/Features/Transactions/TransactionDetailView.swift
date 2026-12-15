@@ -45,6 +45,7 @@ struct TransactionDetailView: View {
             if let receiptId = t.receiptId {
                 receiptSection(receiptId)
             }
+            TransactionPurposeSection(record: record)
             TransactionSplitSection(record: record)
             SubscriptionTypeSection(targetId: t.id, categoryId: t.categoryId, name: t.merchant ?? t.title)
             if let notes = t.notes, !notes.isEmpty {

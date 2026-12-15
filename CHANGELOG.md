@@ -55,9 +55,37 @@ The next version is 2.1.
     the app yet; they need the App Group and signing setup described in docs/WIDGETS_SETUP.md and docs/WATCH_SETUP.md.
   - Database schema 11.0.0 (money set aside, savings goals and contributions, exchange rates, money sent), migrated
     automatically and included in backups.
+- Tally Liabilities and transaction purposes (#27). See docs/LIABILITIES.md.
+  - Loans & Debts: any number of loans (student, auto, mortgage, personal, education, business, home equity, medical,
+    credit card debt, line of credit, Buy Now Pay Later, installment, friends or family, interest-free, custom), with
+    a quick or detailed setup. The balance is the one you report from your lender plus the principal you confirm.
+    Adding a loan you already have creates no transaction.
+  - Record Loan Payment: one transaction with a breakdown into principal, interest, fees, escrow, insurance and other
+    charges that must add up exactly. If you don't know the breakdown, the payment is recorded without one and the
+    balance waits. Extra payments, capitalized interest, disbursements, forgiveness your lender confirmed, deferment,
+    forbearance and rate changes can be recorded.
+  - Associate with Loan: link a transaction you already recorded to a loan, with a preview of what changes. The
+    transaction keeps its receipt, bill and statement match, and no second transaction is made.
+  - A purpose for any transaction (reimbursement, money lent or borrowed, repayment, gift, payment for work, transfer
+    between your accounts, investment contribution, credit card repayment and more). TallySeam asks when a
+    transaction is ambiguous, such as money received through a payment service, and never changes a purpose itself.
+  - Lent & Borrowed: money you lent is owed to you and money you borrowed is owed by you; repayments are not income
+    or spending. Reimbursements can be linked to the expense they pay back.
+  - Estimates, labelled as estimates: repayment schedule, extra payment simulator and a repayment planner (snowball,
+    avalanche, your order, your amounts). They never change a record or start a payment.
+  - Loan payment reminders through the existing bill reminders, and loan facts in Tally Insights.
+  - Database schema 12.0.0 (seven new tables; existing data is unchanged), migrated automatically and included in
+    backups. Delete All Data removes it.
 
 ### Changed
 
+- Reports, insights and recaps leave out what a confirmed purpose says is not spending or income: loan principal,
+  money lent or borrowed, reimbursements and moves between your own accounts. Budgets and Daily Allowance count a
+  loan payment in full. Nothing changes for a transaction until you give it a purpose.
+- Reports show "Where the Money Went" when purposes make cash out differ from spending.
+- Tracked Net Worth includes loans, money you borrowed and money owed to you. Credit card debt from the monthly
+  check-in is never added twice.
+- A transaction's screen has a "What This Was" section.
 - Quick Add takes the amount with the iPhone number pad instead of its own keypad. The same rules
   apply as you type: no third decimal, one decimal point, nothing over the limit.
 - The full editor lists the types in the same order as Quick Add: Expense, Income, Transfer, then

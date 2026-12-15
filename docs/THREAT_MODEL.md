@@ -97,6 +97,7 @@ CI rejects networking APIs and frameworks.
 | Dates | CSV and statement dates must have a year from 1900 to 2200. Two-digit years are read as 20xx |
 | Statement amounts | An amount too large to store is shown as an issue ("The amount is too large") |
 | Running-balance check | At most 2^20 in/out combinations per document. Groups of more than 16 lines are not solved |
+| Loans and debts | At most 200 loans, 50,000 loan payments, 20,000 balance rows, 5,000 rate changes, 500 personal debts with 20,000 entries, and 200,000 transaction purposes. A rate is 0% to 100% with up to three decimals; a term is at most 600 months |
 | Backup file | At most 300 MB, on export and on import |
 
 ## Backups
@@ -127,6 +128,16 @@ Restore:
 - Restore only adds. An item whose id is already on the device is skipped. Some items that match one already there,
   such as a category with the same kind and name, are merged into it. Nothing on the device is changed or deleted.
 
+Loans, debts and purposes (the optional `liabilities` section):
+
+- The section is validated with the rest of the backup before anything is written. A duplicate id, a count over a limit,
+  an amount, rate or date out of range, a link to a row that isn't in the backup, a payment breakdown that doesn't add up
+  to its transaction, mixed currencies, or two rows that claim one transaction rejects the whole backup.
+- A restored purpose, loan payment or reimbursement link is applied only to a transaction added by the same restore. A
+  backup can't change how a transaction already on the device is counted, lower a loan balance already on the device, or
+  delete anything. What is left out is counted in the restore summary.
+- A purpose the build doesn't recognise is treated as not classified and skipped.
+
 ## Privacy controls
 
 - **Privacy cover.** A separate window above the alert level covers the app whenever it isn't active. It never takes focus,
@@ -144,6 +155,11 @@ Restore:
 - **Diagnostics retention.** At every launch, even with diagnostics off, records older than 7 days are deleted, and the
   oldest logs are deleted until the total is at most 5 MB. A leftover diagnostic export is deleted at launch too. Turning
   diagnostics off also deletes records older than 7 days. See [DIAGNOSTICS.md](DIAGNOSTICS.md).
+- **Loans and debts.** Loan names, lenders, balances and the names of people you lent to or borrowed from are shown only
+  inside the app, behind the app lock and the privacy cover. They are not given to widgets, the Apple Watch app, App
+  Shortcuts or Siri. A loan's reminder is a bill reminder and follows the same rule: no name or amount on the Lock Screen
+  unless Show Bill Names and Amounts is on. Names are typed; Contacts is never read. Purpose suggestions are worked out on
+  the device from stored records, never from notes, and are never applied without your confirmation.
 - **Pasteboard.** The app's code never reads the pasteboard. It writes to it only when you tap Copy Event in Developer
   Diagnostics. Text you select and copy yourself goes through the iOS menu.
 - **Saved CSV mappings.** The remembered column mapping is stored under a SHA-256 hash of the header names, not the header
@@ -164,6 +180,8 @@ These limits come from the design and are not expected to change:
 - A backup is only as strong as its password, and the password can't be recovered. CSV exports are not encrypted.
 - If you turn on Show Bill Names and Amounts, reminders show them on the Lock Screen.
 - Statement parsing and suggestions can be wrong. Review every preview and suggestion before you save it.
+- A loan balance, breakdown or rate is only as right as what you typed from your lender's statement. Repayment
+  schedules, the simulator and the planner are estimates and are labelled as estimates.
 - A Tally Tap capture staged while TallySeam is locked sits in a file until the next unlock (at most 7 days). Data
   protection keeps it unreadable while the device is locked, but it is readable to the app's own process after unlock.
 - A family snapshot is only as private as its passphrase and the people it is shared with.

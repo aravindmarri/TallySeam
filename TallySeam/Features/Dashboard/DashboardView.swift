@@ -13,6 +13,7 @@ struct DashboardView: View {
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
     @Query private var reserves: [SpendingReserve]
+    @ReportingLedger private var reportingLedger
     @AppStorage(AllowancePreferences.showOnHomeKey) private var showAllowance = true
     @AppStorage(AllowancePreferences.rolloverKey) private var allowanceRollover: AllowanceRolloverMode = .off
     @AppStorage(AllowancePreferences.includeBillsKey) private var allowanceIncludesBills = true
@@ -29,7 +30,11 @@ struct DashboardView: View {
     var body: some View {
         let allRecords = transactions.map(\.record)
         // Split expenses count only the user's share; repayments received aren't income.
-        let records = SplitMath.personalRecords(allRecords, splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        let personal = SplitMath.personalRecords(allRecords, splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        // Confirmed purposes: money moved, lent, borrowed or paid toward principal is not spending or income.
+        let records = LedgerReporting.reportingRecords(personal, ledger: reportingLedger)
+        // Budgets and the allowance count a loan payment in full: the money has left the plan.
+        let planRecords = LedgerReporting.reportingRecords(personal, ledger: reportingLedger, mode: .cashPlan)
         let summary = model.summary(records: records, currencyCode: currency, finance: app.finance)
         // Reuse the records built above instead of building a second record per transaction.
         let monthTransactions = zip(transactions, allRecords)
@@ -50,7 +55,7 @@ struct DashboardView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if let allowance = allowanceReport(records: records) {
+                    if let allowance = allowanceReport(records: planRecords) {
                         DailyAllowanceCard(report: allowance)
                     }
                     quickActions
@@ -63,7 +68,7 @@ struct DashboardView: View {
                     if paymentMethods.isEmpty && !transactions.isEmpty { accountSetupPrompt }
                     spendingSection(records: records, categories: categories)
                     cashFlowSection(records: records)
-                    budgetsSection(records: records, categoryByID: categoryByID)
+                    budgetsSection(records: planRecords, categoryByID: categoryByID)
                     recentSection(monthTransactions, categoryByID: categoryByID)
                     billsSection
                 }

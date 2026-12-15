@@ -49,11 +49,14 @@ enum DailyAllowanceLoader {
     }
 
     /// Every transaction as the user's own share: split expenses count only their part, and money paid
-    /// back to them is never income. The same records Home and Reports total.
+    /// back to them is never income. Confirmed purposes apply as they do for budgets: money moved between the
+    /// person's own accounts, lent or invested is not spending, and a loan payment counts in full because it has left
+    /// the spending plan (so paying a loan never makes the allowance grow).
     static func personalRecords(context: ModelContext) throws -> [TransactionRecord] {
         let all = try context.fetch(FetchDescriptor<MoneyTransaction>()).map(\.record)
         let splits = try context.fetch(FetchDescriptor<TransactionSplit>()).map(\.value)
         let ledger = try context.fetch(FetchDescriptor<SplitLedgerEntry>()).map(\.value)
-        return SplitMath.personalRecords(all, splits: splits, ledger: ledger)
+        return LedgerReporting.reportingRecords(SplitMath.personalRecords(all, splits: splits, ledger: ledger),
+                                                ledger: try LiabilityRepository.reportingLedger(context: context), mode: .cashPlan)
     }
 }

@@ -277,6 +277,7 @@ final class InboxDraftRepository: InboxDraftSaving {
             context.delete(t)
             try SplitRepository(context: context).transactionDeleted(transactionId)
             try SubscriptionRepository(context: context).targetDeleted(transactionId)
+            try LiabilityRepository(context: context).transactionDeleted(transactionId)
             if try row(id: draft.id) == nil { context.insert(InboxDraft(record: draft)) }
             try context.save()
         } catch {

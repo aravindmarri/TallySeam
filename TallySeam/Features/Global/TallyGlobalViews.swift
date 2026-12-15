@@ -94,6 +94,7 @@ struct TallyGlobalView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @Query(sort: \ExchangeRate.effectiveDate, order: .reverse) private var rates: [ExchangeRate]
     @Query(sort: \Remittance.date, order: .reverse) private var remittances: [Remittance]
     @State private var period: GlobalPeriod = .month
@@ -112,7 +113,7 @@ struct TallyGlobalView: View {
     }
 
     var body: some View {
-        let records = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger)
         let totals = TallyGlobalService.currencyTotals(records: records, in: range, calendar: calendar)
         let rateRecords = rates.map(\.record)
         let report = TallyGlobalService.report(remittances.map(\.record), in: range, rates: rateRecords, calendar: calendar)

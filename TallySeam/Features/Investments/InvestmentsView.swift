@@ -471,6 +471,7 @@ struct NetWorthCard: View {
     @Environment(AppContainer.self) private var app
     @Query(sort: \MonthlySnapshot.month, order: .reverse) private var snapshots: [MonthlySnapshot]
     @Query private var investments: [Investment]
+    @FullLedger private var ledger
     let currencyCode: String
     let onCheckIn: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -479,7 +480,9 @@ struct NetWorthCard: View {
         let latest = snapshots.first { $0.currencyCode == currencyCode }
         let holdings = investments.map(\.holding).filter { $0.currencyCode == currencyCode }
         let live = holdings.isEmpty ? nil : InvestmentMath.portfolio(holdings, currencyCode: currencyCode).currentValueMinorUnits
-        let n = NetWorth.current(latest: latest?.balances, holdingsValueMinorUnits: live)
+        let base = NetWorth.current(latest: latest?.balances, holdingsValueMinorUnits: live)
+        // Loans, money borrowed and money owed to the person, from Loans & Debts. Card debt is never counted twice.
+        let n = NetWorthStatement.make(base: base, currencyCode: currencyCode, ledger: ledger, now: .now, calendar: app.finance.calendar)
         let due = SnapshotMonth.isCheckInDue(today: .now, recordedMonths: Set(snapshots.filter { $0.currencyCode == currencyCode }.map(\.month)),
                                              calendar: app.finance.calendar)
 
@@ -499,11 +502,14 @@ struct NetWorthCard: View {
                 .foregroundStyle(n.netWorthMinorUnits < 0 ? Theme.expense : .primary)
                 .minimumScaleFactor(0.6).lineLimit(SummaryCard.valueLineLimit(for: dynamicTypeSize))
             VStack(spacing: 6) {
-                row("Cash and bank", n.cashMinorUnits.addingClamped(n.bankMinorUnits), color: .primary)
-                row("Investments", n.investmentsMinorUnits, color: n.investmentsMinorUnits == 0 ? .primary : Theme.brand)
+                row("Cash and bank", base.cashMinorUnits.addingClamped(base.bankMinorUnits), color: .primary)
+                row("Investments", base.investmentsMinorUnits, color: base.investmentsMinorUnits == 0 ? .primary : Theme.brand)
                 // No debt isn't a warning: red only when there is some.
-                row("Credit card debt", Int64(0).subtractingClamped(n.creditCardDebtMinorUnits),
-                    color: n.creditCardDebtMinorUnits == 0 ? .primary : Theme.expense)
+                let cardDebt = base.creditCardDebtMinorUnits.addingClamped(n.cardLoansMinorUnits)
+                row("Credit card debt", Int64(0).subtractingClamped(cardDebt), color: cardDebt == 0 ? .primary : Theme.expense)
+                if n.receivablesMinorUnits > 0 { row("Owed to you", n.receivablesMinorUnits, color: .primary) }
+                if n.loansMinorUnits > 0 { row("Loans", Int64(0).subtractingClamped(n.loansMinorUnits), color: .primary) }
+                if n.borrowedMinorUnits > 0 { row("Borrowed from people", Int64(0).subtractingClamped(n.borrowedMinorUnits), color: .primary) }
             }
             .font(.subheadline)
             if let l = latest {
@@ -511,6 +517,22 @@ struct NetWorthCard: View {
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Do a monthly check-in to add your cash, bank and card balances.").font(.caption).foregroundStyle(.secondary)
+            }
+            if n.includesLiabilities || !n.warnings.isEmpty {
+                NavigationLink { LoansDashboardView() } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if n.includesLiabilities {
+                            Text("Loans and money lent or borrowed come from Loans & Debts: the balances you reported and the principal you confirmed.")
+                        }
+                        ForEach(n.warnings, id: \.self) { Text($0) }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Loans & Debts")
+                .accessibilityIdentifier("netWorth.loans")
             }
             if due {
                 Button(action: onCheckIn) {

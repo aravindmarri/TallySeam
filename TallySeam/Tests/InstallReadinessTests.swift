@@ -82,8 +82,13 @@ final class UpdateCompatibilityTests: XCTestCase {
         // If a model is added or changed, a new VersionedSchema and MigrationStage must be added,
         // otherwise existing users' stores would fail to open after an update.
         let latest = TallySeamMigrationPlan.schemas.last.map { ObjectIdentifier($0) }
-        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV11.self))
-        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV11.self))
+        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV12.self))
+        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV12.self))
+        XCTAssertEqual(TallySeamSchemaV12.versionIdentifier, Schema.Version(12, 0, 0))
+        // 12.0.0 adds tables only; every 11.0.0 model, MoneyTransaction included, is unchanged.
+        XCTAssertEqual(Set(TallySeamSchemaV12.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV11.models.map { String(describing: $0) }),
+                       ["TransactionClassification", "LoanAccount", "LoanPayment", "LoanBalanceEvent", "LoanRateChange", "PersonalDebt", "PersonalDebtEntry"])
+        XCTAssertTrue(Set(TallySeamSchemaV11.models.map { String(describing: $0) }).isSubset(of: TallySeamSchemaV12.models.map { String(describing: $0) }))
         XCTAssertEqual(TallySeamSchemaV11.versionIdentifier, Schema.Version(11, 0, 0))
         XCTAssertEqual(TallySeamSchemaV10.versionIdentifier, Schema.Version(10, 0, 0))
         XCTAssertEqual(TallySeamSchemaV9.versionIdentifier, Schema.Version(9, 0, 0))

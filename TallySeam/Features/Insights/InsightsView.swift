@@ -76,6 +76,7 @@ struct InsightsView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @AppStorage(InsightExplainer.preferenceKey) private var explanationsOn = false
     @State private var explainer = InsightExplainer()
 
@@ -83,7 +84,7 @@ struct InsightsView: View {
     private var calendar: Calendar { app.finance.calendar }
 
     private var report: TallyInsightsReport {
-        let records = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger)
         let subscriptionCategories = Set(categories.filter {
             SubscriptionMath.isSubscriptionCategory(name: $0.name, symbol: $0.symbol, kind: $0.kind)
         }.map(\.id))
@@ -157,6 +158,7 @@ struct InsightsView: View {
                 }
             }
             subscriptionsSection(r)
+            DebtInsightsSection()
             if InsightExplainer.isSupported {
                 explanationSection(r)
             }

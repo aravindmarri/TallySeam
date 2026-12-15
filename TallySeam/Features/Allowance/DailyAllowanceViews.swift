@@ -141,6 +141,7 @@ struct DailyAllowanceView: View {
     @Query private var reserves: [SpendingReserve]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @Query private var settings: [AppSettings]
     @State private var currency: String
     @State private var editingReserve: ReserveEditorRoute?
@@ -156,7 +157,7 @@ struct DailyAllowanceView: View {
     private var calendar: Calendar { app.finance.calendar }
 
     private var personalRecords: [TransactionRecord] {
-        SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
     }
 
     private func reports(_ records: [TransactionRecord]) -> [DailyAllowanceReport] {

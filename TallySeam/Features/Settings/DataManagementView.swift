@@ -419,6 +419,12 @@ struct DataManagementView: View {
             lines.append("Added \(s.splitPeopleAdded) people, \(s.splitSharesAdded) split shares and \(s.settleUpEntriesAdded) settle-up entries.")
         }
         if s.subscriptionTypesAdded > 0 { lines.append("Added \(s.subscriptionTypesAdded) subscription types.") }
+        if s.loansAdded > 0 || s.loanPaymentsAdded > 0 || s.personalDebtsAdded > 0 || s.purposesAdded > 0 {
+            lines.append("Added \(s.loansAdded) loans, \(s.loanPaymentsAdded) loan payments, \(s.personalDebtsAdded) records of money lent or borrowed and \(s.purposesAdded) transaction purposes.")
+        }
+        if s.liabilityItemsSkipped > 0 {
+            lines.append("\(s.liabilityItemsSkipped) loan, debt or purpose records were not added because they were already on this iPhone or belong to a record that was. Nothing already here was changed.")
+        }
         if s.receiptImagesSkipped > 0 {
             lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
         }

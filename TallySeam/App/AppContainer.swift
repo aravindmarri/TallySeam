@@ -48,6 +48,8 @@ final class AppContainer {
     let goals: SavingsGoalRepository
     /// Exchange rates the user entered and transfers abroad (Phase 15, schema 11.0.0).
     let global: TallyGlobalRepository
+    /// Transaction purposes, loans, loan payments and personal debts (schema 12.0.0).
+    let liabilities: LiabilityRepository
     let lock: AppLockController
     let diagnostics: DiagnosticsService
     let textRecognizer: any ReceiptTextRecognizing
@@ -116,6 +118,7 @@ final class AppContainer {
         self.reserves = SpendingReserveRepository(context: persistence.context)
         self.goals = SavingsGoalRepository(context: persistence.context)
         self.global = TallyGlobalRepository(context: persistence.context)
+        self.liabilities = LiabilityRepository(context: persistence.context, calendar: finance.calendar)
         let lockEnabled = (try? persistence.context.fetch(FetchDescriptor<AppSettings>()).first?.requireBiometricUnlock) ?? false
         self.lock = AppLockController(isEnabled: lockEnabled, authenticator: authenticator)
         self.textRecognizer = textRecognizer
