@@ -308,9 +308,10 @@ final class QuickCaptureTests: XCTestCase {
         let kinds = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.kind) })
         var d = QuickCaptureDrafts.new(currencyCode: "USD", now: now)
         d.amountText = "4.50"
-        XCTAssertThrowsError(try QuickCaptureDrafts.withTitle(d, categoryName: nil).makeRecord(categoryKinds: kinds)) {
-            XCTAssertEqual($0 as? TransactionDraft.ValidationError, .missingTitle, "The editor's rule still applies.")
-        }
+        // Quick Add 3.0: with no category either, the type names it. A blank optional field never stops a save.
+        let generic = try QuickCaptureDrafts.withTitle(d, categoryName: nil).makeRecord(categoryKinds: kinds)
+        XCTAssertEqual(generic.title, "Expense")
+        XCTAssertNil(generic.merchant)
         d.categoryId = groceries
         let r = try QuickCaptureDrafts.withTitle(d, categoryName: "Groceries").makeRecord(categoryKinds: kinds)
         XCTAssertEqual(r.title, "Groceries")

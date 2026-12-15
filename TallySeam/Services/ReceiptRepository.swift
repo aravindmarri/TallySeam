@@ -49,7 +49,8 @@ final class ReceiptRepository {
         d.editingId = nil
         d.receiptId = receiptId
         d.source = source
-        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now)
+        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now,
+                                    fallbackTitle: TransactionRepository.fallbackTitle(for: d, context: context))
 
         let path = try storage.save(jpegData: receipt.jpegData, id: receiptId)
         context.insert(makeReceipt(id: receiptId, path: path, receipt: receipt, now: now))
@@ -106,7 +107,8 @@ final class ReceiptRepository {
         d.editingId = nil
         d.receiptId = receiptId
         d.source = .receiptOCR
-        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now)
+        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now,
+                                    fallbackTitle: TransactionRepository.fallbackTitle(for: d, context: context))
         do {
             context.insert(MoneyTransaction(record: record))
             receipt.reviewStatus = .reviewed

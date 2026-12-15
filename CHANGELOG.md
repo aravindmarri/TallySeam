@@ -55,6 +55,17 @@ The next version is 2.1.
     the app yet; they need the App Group and signing setup described in docs/WIDGETS_SETUP.md and docs/WATCH_SETUP.md.
   - Database schema 11.0.0 (money set aside, savings goals and contributions, exchange rates, money sent), migrated
     automatically and included in backups.
+- Quick Add 3.0, unified money movement (#30). See docs/QUICK_ADD.md.
+  - Quick Add keeps Expense, Income and Transfer, and shows the fields and purposes each activity needs.
+  - Transfer has a grouped destination list built from your own records: your accounts, credit cards, loans and
+    money borrowed, investment accounts, money lent, international transfers and payments to someone else. A
+    suggested purpose is shown and can be changed. An account can't transfer to itself.
+  - Loan payments from Quick Add use the loan payment workflow: regular or extra, with a breakdown or "I'll add the
+    breakdown later". Investment contributions and withdrawals, dividends and fees are recorded with their purposes;
+    a purchase or sale made with brokerage cash updates the holding without counting the cash twice.
+  - Money lent or borrowed, repayments, gifts, family support, split settlements and reimbursements can be recorded
+    with their purpose and linked to existing records, in one save.
+  - A short preview says what a transfer, loan payment or investment movement does before you save.
 - Tally Liabilities and transaction purposes (#27). See docs/LIABILITIES.md.
   - Loans & Debts: any number of loans (student, auto, mortgage, personal, education, business, home equity, medical,
     credit card debt, line of credit, Buy Now Pay Later, installment, friends or family, interest-free, custom), with
@@ -78,6 +89,12 @@ The next version is 2.1.
     backups. Delete All Data removes it.
 
 ### Changed
+
+- Quick Add's amount uses the currency from Settings, shown as a symbol, with no currency picker (the full editor
+  keeps one). A loan or debt in another currency moves the entry to that currency and clears the amount.
+- Quick Add's "Merchant or description" field is now Merchant, with optional + Description and + Note.
+- Merchant and description are optional everywhere: a blank one is titled from the category, purpose or type, and no
+  merchant is made up. The full editor shows its validation before Save.
 
 - Reports, insights and recaps leave out what a confirmed purpose says is not spending or income: loan principal,
   money lent or borrowed, reimbursements and moves between your own accounts. Budgets and Daily Allowance count a
@@ -144,6 +161,8 @@ The next version is 2.1.
 
 ### Fixed
 
+- Leaving Merchant and Description blank in Quick Add and continuing in the full editor no longer stops Save with
+  "Enter a title or merchant." (#30)
 - An amount typed as "12.345" in a currency with two decimals is refused instead of being saved as
   12,345.00, and typed amounts with letters (such as "1e5") are refused instead of losing the letters.
   Imported statements keep their own rules.

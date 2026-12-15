@@ -61,7 +61,7 @@ final class TransactionRepository {
     /// changed. Edits that leave those fields alone always save, so older rows can still be corrected.
     @discardableResult
     func save(_ draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], now: Date = .now) throws -> TransactionRecord {
-        let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now)
+        let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now, fallbackTitle: Self.fallbackTitle(for: draft, context: context))
         var existing: MoneyTransaction?
         if let id = draft.editingId {
             guard let t = try fetch(id: id) else { throw RepositoryError.notFound }
@@ -92,6 +92,16 @@ final class TransactionRepository {
             throw error
         }
         return record
+    }
+
+    /// The title for a draft whose description and merchant are both blank: the chosen category's name when it has
+    /// one, otherwise nil (the type's own name). Every capture path that saves a draft uses this, so a blank optional
+    /// field never stops a save anywhere, and no path makes up a merchant.
+    static func fallbackTitle(for draft: TransactionDraft, context: ModelContext) -> String? {
+        guard draft.resolvedTitle.isEmpty, draft.type.categoryKind != nil, let id = draft.categoryId else { return nil }
+        var d = FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return (try? context.fetch(d).first)?.name
     }
 
     /// True when a transaction with these split shares can take this record: no split, or a

@@ -69,7 +69,7 @@ struct DailyReviewView: View {
             }
             .task(id: inbox.key(app)) { inbox.refresh(app: app) }
             .sheet(item: $quickCapture, onDismiss: continueAfterQuickCapture) { route in
-                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts)
+                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
             }
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .screenshotImport(isPresented: $showScreenshots, currency: currency)

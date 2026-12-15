@@ -182,7 +182,10 @@ skips it and loses only these rows.
 
 - Statement lines and inbox drafts are not matched to loans before they are saved. Suggestions start once the
   transaction exists.
-- Investment purposes change how a transaction is counted; they do not create or change holdings.
+- Investment purposes change how a transaction is counted; they do not create or change holdings. A purchase or sale
+  recorded from Quick Add changes the holding only (see [QUICK_ADD.md](QUICK_ADD.md)).
+- Loan payments, money lent or borrowed, repayments and other purposes can also be recorded directly from Quick Add,
+  through the same repository functions, in one save (see [QUICK_ADD.md](QUICK_ADD.md)).
 - Money lent and investment or savings contributions are not counted in the cash plan, like other transfers between
   things the person owns.
 - A daily-accrual schedule is an approximation and says so.

@@ -43,6 +43,8 @@ struct TransactionEditorView: View {
 
     @State private var draft: TransactionDraft
     @State private var errorMessage: String?
+    /// The currency the record had when the editor opened (editing only).
+    private let originalCurrency: String?
     @State private var addingMethodFor: MethodSlot?
     @FocusState private var amountFocused: Bool
     private let navigationTitle: String
@@ -50,6 +52,7 @@ struct TransactionEditorView: View {
     init(route: TransactionEditorRoute) {
         _draft = State(initialValue: route.draft)
         navigationTitle = route.title
+        if case .edit(let r) = route { originalCurrency = r.currencyCode } else { originalCurrency = nil }
     }
 
     private var categoryKinds: [UUID: CategoryKind] {
@@ -129,7 +132,7 @@ struct TransactionEditorView: View {
     }
 
     private var amountSection: some View {
-        Section("Amount") {
+        Section {
             HStack {
                 TextField("0.00", text: $draft.amountText)
                     .keyboardType(.decimalPad)
@@ -147,7 +150,23 @@ struct TransactionEditorView: View {
             if draft.type == .income || draft.type == .expense {
                 Toggle(refundLabel, isOn: $draft.isRefund)
             }
+        } header: {
+            Text("Amount")
+        } footer: {
+            // The rules Save would apply, said before Save, so it never fails with an unexplained error.
+            if let issue = inlineIssue {
+                Label(issue, systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning)
+            } else if draft.editingId != nil, let original = originalCurrency, original != draft.currencyCode {
+                Text("Changing the currency keeps the digits you typed; nothing is converted. Check the amount is in \(draft.currencyCode).")
+            }
         }
+    }
+
+    /// The first thing that would stop Save, once the person has typed an amount. Merchant, description and notes
+    /// are never required.
+    private var inlineIssue: String? {
+        guard !draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return draft.validationErrors(categoryKinds: categoryKinds).first?.errorDescription
     }
 
     private var refundLabel: String {
@@ -175,8 +194,17 @@ struct TransactionEditorView: View {
 
     private var detailsSection: some View {
         Section {
-            TextField("Title", text: $draft.title)
-            TextField("Merchant (optional)", text: $draft.merchant)
+            // Merchant, description and notes are each optional and stored on their own: a blank one is never an error.
+            if draft.type != .transfer {
+                LabeledContent(draft.type == .income ? "Received from" : "Merchant") {
+                    TextField(draft.type == .income ? "Enter payer" : "Enter merchant", text: $draft.merchant)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                }
+            }
+            LabeledContent("Description") {
+                TextField("Optional", text: $draft.title).multilineTextAlignment(.trailing)
+            }
             DatePicker("Date", selection: $draft.date, displayedComponents: .date)
             if draft.type == .income || draft.type == .expense {
                 Picker("Counts in", selection: $draft.countedMonthOffset) {
@@ -280,7 +308,7 @@ struct TransactionEditorView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Save", action: save)
-                .disabled(draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
         }
     }
 

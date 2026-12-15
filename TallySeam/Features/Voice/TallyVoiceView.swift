@@ -70,7 +70,7 @@ struct TallyVoiceSheet: View {
             Text("Payments you haven't recorded or saved to the inbox are forgotten, along with what you said.")
         }
         .sheet(item: $quickAdd, onDismiss: openPendingEditor) { route in
-            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts)
+            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
         }
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
         // Leaving the foreground stops the microphone at once; locking or closing forgets everything.

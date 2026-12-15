@@ -321,6 +321,27 @@ Design: [LIABILITIES.md](LIABILITIES.md). Use synthetic names and amounts only.
 | DEV-UPG-02 | Install the last release with data, then update to this build. | Everything is kept; schema 12 migrates without a prompt; no transaction has a purpose until you set one. | | |
 | DEV-ACC-22 | Repeat DEV-LOAN-01 and DEV-LOAN-02 with VoiceOver, at AX5 text size, in Dark Mode and with Increase Contrast. | Every field and figure is read with its label; nothing is cut off; progress never relies on colour alone. | | |
 
+## 23. Quick Add 3.0
+
+Design: [QUICK_ADD.md](QUICK_ADD.md). Use synthetic names and amounts only.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-QA-01 | Quick Add → type 4.50 → Save, leaving everything else blank. | Saved as "Expense" with no merchant. No error appears. | | |
+| DEV-QA-02 | Type 23.10, tap Groceries, leave Merchant blank, Save. | Saved as "Groceries"; no merchant. | | |
+| DEV-QA-03 | Type an amount, enter a merchant, tap + Description and + Note, fill both, Save. Open the transaction. | Merchant, description (title) and note are each kept in their own field. | | |
+| DEV-QA-04 | With Settings' currency set to EUR, open Quick Add. | The amount shows € with no currency picker; the full editor still has one. | | |
+| DEV-QA-05 | Transfer → To → check the list. | Groups show only your accounts, cards, open loans, investments and other activities; the From account isn't offered. | | |
+| DEV-QA-06 | Transfer 300 from checking to savings. | Purpose "Transfer between my accounts"; not spending or income. | | |
+| DEV-QA-07 | Transfer 480 to a credit card. | Preview says it isn't counted as another purchase; Reports show no new spending. | | |
+| DEV-QA-08 | Transfer 650 to an auto loan with "I'll add the breakdown later". | One transaction; the loan's balance doesn't change; the payment waits for a breakdown. | | |
+| DEV-QA-09 | Transfer 650 to a student loan with principal 500, interest 140, fees 10. Try principal 500 alone first. | 500 alone shows "short of the payment" and Save says Check the Breakdown. The full breakdown saves; the balance falls by 500. | | |
+| DEV-QA-10 | Transfer 100 from checking to a brokerage, then Buy or sell → buy 4 shares at 25.00. | One transaction for the 100; the holding appears; spending and income are unchanged. | | |
+| DEV-QA-11 | Lend 200 to a friend from Transfer; later record a 50 income as their repayment. | One debt; 150 still owed; neither entry is spending or income. | | |
+| DEV-QA-12 | Record a 60 income as Expense reimbursement linked to a 90 dinner. | No new expense; Reports count 30 for the dinner and no income. | | |
+| DEV-QA-13 | Save a loan payment, then Undo. | The transaction, payment and purpose are gone and the next payment date is back. | | |
+| DEV-QA-14 | Repeat DEV-QA-01, 05 and 09 with VoiceOver, at AX5 text size, in Dark Mode and with Reduce Motion. | Every control is read with its label; nothing is cut off; no motion when Reduce Motion is on. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its

@@ -15,37 +15,6 @@ enum LoanPaymentRoute: Identifiable, Hashable {
     }
 }
 
-/// The typed parts of a payment. Parsing is strict: a part that doesn't parse makes the whole breakdown invalid,
-/// so a typo can never be saved as zero.
-struct AllocationText: Equatable {
-    var principal = ""
-    var interest = ""
-    var fees = ""
-    var escrow = ""
-    var insurance = ""
-    var other = ""
-
-    init() {}
-
-    init(_ a: LoanAllocation, currencyCode: String) {
-        func text(_ v: Int64) -> String { v == 0 ? "" : TransactionDraft.editableAmount(v, currencyCode: currencyCode) }
-        principal = text(a.principalMinorUnits); interest = text(a.interestMinorUnits); fees = text(a.feesMinorUnits)
-        escrow = text(a.escrowMinorUnits); insurance = text(a.insuranceMinorUnits); other = text(a.otherMinorUnits)
-    }
-
-    /// The breakdown, or nil when a part isn't a valid amount. An empty part is zero.
-    func allocation(currencyCode: String) -> LoanAllocation? {
-        func value(_ text: String) -> Int64? {
-            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return t.isEmpty ? 0 : CurrencyMath.parseTyped(t, currencyCode: currencyCode)
-        }
-        guard let p = value(principal), let i = value(interest), let f = value(fees), let e = value(escrow), let n = value(insurance),
-              let o = value(other) else { return nil }
-        return LoanAllocation(principalMinorUnits: p, interestMinorUnits: i, feesMinorUnits: f, escrowMinorUnits: e, insuranceMinorUnits: n,
-                              otherMinorUnits: o)
-    }
-}
-
 /// The breakdown fields with a running "left to assign" line. The parts must add up to the payment exactly.
 struct AllocationFields: View {
     @Binding var text: AllocationText

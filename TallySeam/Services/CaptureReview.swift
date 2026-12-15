@@ -167,8 +167,16 @@ struct CaptureReview: Equatable, Sendable {
             result.append(.unsettled(key))
         }
         if result.isEmpty {
-            let errors = recordingDraft.validationErrors(categoryKinds: [:])
-            if let first = errors.first, let message = first.errorDescription { result.append(.invalid(message)) }
+            let draft = recordingDraft
+            let errors = draft.validationErrors(categoryKinds: [:])
+            if let first = errors.first, let message = first.errorDescription {
+                result.append(.invalid(message))
+            } else if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && draft.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Typed entries may leave the name blank and get a generic title. A capture is read from a picture
+                // or speech, so a missing name means the reading found none: the user confirms one before recording.
+                result.append(.invalid("Enter a title or merchant."))
+            }
         }
         if hasUnreviewedDuplicate { result.append(.possibleDuplicate) }
         return result

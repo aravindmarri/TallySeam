@@ -278,6 +278,45 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # Quick Add screens for review, light and dark. Started by hand only, on one size. Nothing is saved.
+      - name: Run the Quick Add showcase UI test
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/QuickAdd-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/QuickAddShowcaseUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/quick-add-$FOLDER.log"
+
+      - name: Export the Quick Add screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/quick-add
+          mkdir -p build/quick-add
+          if [ -d "build/QuickAdd-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/QuickAdd-$FOLDER.xcresult" \
+              --output-path build/quick-add
+          fi
+          ls -la build/quick-add
+
+      - name: Upload the Quick Add screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quick-add-screens-${{ matrix.folder }}
+          path: build/quick-add
+          if-no-files-found: warn
+          retention-days: 14
+
       # After the screenshots are uploaded, so a failure here never holds them back.
       # A normal Debug launch (no demo data): checks the launch animation plays on a cold launch only.
       - name: Run the launch animation UI test

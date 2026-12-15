@@ -255,7 +255,8 @@ final class InboxDraftRepository: InboxDraftSaving {
         d.editingId = nil
         d.receiptId = nil
         d.recurringBillId = nil
-        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now)
+        let record = try d.makeRecord(categoryKinds: categoryKinds, now: now,
+                                    fallbackTitle: TransactionRepository.fallbackTitle(for: d, context: context))
         do {
             context.insert(MoneyTransaction(record: record))
             context.delete(stored)
