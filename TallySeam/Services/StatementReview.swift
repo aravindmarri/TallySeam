@@ -350,6 +350,7 @@ extension StatementRepository {
                 // Remove its split shares and subscription link too, as deleting it anywhere else does.
                 try SplitRepository(context: context).transactionDeleted(id)
                 try SubscriptionRepository(context: context).targetDeleted(id)
+                try LiabilityRepository(context: context).transactionDeleted(id)
                 context.delete(t)
             }
             for m in matches where m.transactionId == id { deleted.insert(m.id); context.delete(m) }

@@ -80,6 +80,8 @@ final class TransactionRepository {
         }
         do {
             if let existing {
+                // Loan payments, purposes and personal debt entries linked to this transaction follow the edit in the same save.
+                try LiabilityRepository(context: context).transactionEdited(from: existing.record, to: record, now: now)
                 existing.apply(record)
             } else {
                 context.insert(MoneyTransaction(record: record))
@@ -108,6 +110,7 @@ final class TransactionRepository {
             context.delete(t)
             try SplitRepository(context: context).transactionDeleted(id)
             try SubscriptionRepository(context: context).targetDeleted(id)
+            try LiabilityRepository(context: context).transactionDeleted(id)
             try context.save()
         } catch {
             context.rollback()

@@ -71,6 +71,10 @@ struct BackupPayload: Codable, Equatable, Sendable {
     var goals: BackupGoalData?
     /// Exchange rates the user entered and transfers abroad (schema 11.0.0, Phase 15). Optional for the same reason.
     var global: BackupGlobalData?
+    /// Transaction purposes, loans, loan payments and personal debts (schema 12.0.0). Absent in backups made before
+    /// them. An older build skips the section and restores every transaction, which then counts by its type as it did
+    /// before purposes existed, so the payload version stays 1.
+    var liabilities: BackupLiabilityData?
 
     /// Rejects data the app could never have produced. Nothing is imported if this fails.
     /// A backup from a newer payload version throws `unsupportedVersion`.
@@ -106,6 +110,7 @@ struct BackupPayload: Codable, Equatable, Sendable {
         try reserves?.validate()
         try goals?.validate()
         try global?.validate()
+        try liabilities?.validate(transactions: transactions)
     }
 }
 
@@ -371,6 +376,12 @@ struct ImportSummary: Equatable, Sendable {
     var remittancesAdded = 0
     /// Rates or transfer records not added because this iPhone already holds the most it keeps.
     var globalItemsSkipped = 0
+    var loansAdded = 0
+    var loanPaymentsAdded = 0
+    var personalDebtsAdded = 0
+    var purposesAdded = 0
+    /// Loan or debt rows not added: already here, over a device limit, or pointing at a record that isn't in this restore.
+    var liabilityItemsSkipped = 0
     /// Receipts restored without their image because it wasn't a JPEG or was too large.
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
@@ -521,6 +532,8 @@ final class BackupService {
         p.goals = goals.isEmpty ? nil : goals
         let global = try BackupGlobalData.make(from: context)
         p.global = global.isEmpty ? nil : global
+        let liabilities = try BackupLiabilityData.make(from: context)
+        p.liabilities = liabilities.isEmpty ? nil : liabilities
         return BackupExportJob(payload: p, imagePaths: imagePaths, storage: storage)
     }
 
@@ -605,8 +618,10 @@ final class BackupService {
             }
 
             let existingTransactions = Set(try context.fetch(FetchDescriptor<MoneyTransaction>()).map(\.id))
+            var addedTransactionIds = Set<UUID>()
             for t in payload.transactions {
                 guard !existingTransactions.contains(t.id) else { summary.transactionsSkipped += 1; continue }
+                addedTransactionIds.insert(t.id)
                 var r = t
                 r.categoryId = mapCategory(t.categoryId)
                 context.insert(MoneyTransaction(record: r))
@@ -700,6 +715,17 @@ final class BackupService {
                 summary.remittancesAdded = g.remittances
                 summary.globalItemsSkipped = g.skipped
             }
+            if let liabilities = payload.liabilities {
+                // Loans, debts, purposes and links only. A restored link is kept only when it points at a transaction that
+                // was added by this same restore, so it can never re-purpose or unlink a record already on this iPhone.
+                let l = try liabilities.restore(into: context, addedTransactionIds: addedTransactionIds,
+                                                knownPaymentMethodIds: existingMethods.union(payload.paymentMethods.map(\.id)))
+                summary.loansAdded = l.loans
+                summary.loanPaymentsAdded = l.payments
+                summary.personalDebtsAdded = l.debts
+                summary.purposesAdded = l.purposes
+                summary.liabilityItemsSkipped = l.skipped
+            }
             try context.save()
         } catch {
             context.rollback()
@@ -775,6 +801,13 @@ final class BackupService {
             try context.fetch(FetchDescriptor<SavingsGoal>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<ExchangeRate>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<Remittance>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<TransactionClassification>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<LoanPayment>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<LoanBalanceEvent>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<LoanRateChange>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<LoanAccount>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<PersonalDebtEntry>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<PersonalDebt>()).forEach { context.delete($0) }
             DefaultCategories.makeAll().forEach { context.insert($0) }
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
             let settings = AppSettings()

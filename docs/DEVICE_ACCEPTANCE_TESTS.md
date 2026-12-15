@@ -299,6 +299,28 @@ Full plans are in [MOMENTUM.md](MOMENTUM.md) (DEV-TAP, DEV-WATCH). Use synthetic
 | DEV-SC-01 | Ask Siri "Add an expense in TallySeam" with the app lock on. | TallySeam opens behind the lock; no figure is spoken or shown. | | |
 | DEV-UPG-01 | Install the last release with data, then update to this build. | Everything is kept; schema 11 migrates without a prompt. | | |
 
+## 22. Loans & Debts and transaction purposes
+
+Design: [LIABILITIES.md](LIABILITIES.md). Use synthetic names and amounts only.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-LOAN-01 | Settings → Loans & Debts → add an auto loan with Quick setup: name, balance, payment. | The loan appears with its balance and "as of" date. No transaction is created. | | |
+| DEV-LOAN-02 | Record a payment of 662.77 with principal 562.77 and interest 100.00. Try 562.76 first. | 562.76 can't be saved. With 562.77 one transaction appears; the balance falls by 562.77; Reports count 100.00 as spending. Undo removes everything. | | |
+| DEV-LOAN-03 | Record a payment and choose that you don't know the breakdown. Later enter it. | The balance doesn't change until the breakdown is entered; the loan shows the payment as waiting. | | |
+| DEV-LOAN-04 | Open an older expense → Associate with Loan. Read the preview, confirm. | The same transaction (same date, amount, receipt) is linked; no second transaction; the preview matched the result. | | |
+| DEV-LOAN-05 | With a budget and Daily Allowance on, record a loan payment. | The allowance falls by the whole payment once. | | |
+| DEV-LOAN-06 | Open Repayment Schedule, the Extra Payment Simulator and the Repayment Planner. Try a credit card loan too. | Every figure is labelled an estimate; the card loan explains why no schedule is shown; nothing is saved. | | |
+| DEV-LOAN-07 | Turn on payment reminders for a loan; lock the iPhone and wait for one. | The Lock Screen shows no loan name or amount unless Show Bill Names and Amounts is on. | | |
+| DEV-LOAN-08 | Add a student loan in deferment, record capitalized interest and a forgiven amount. | The balance follows; no schedule is shown while paused; no transaction is created. | | |
+| DEV-PUR-01 | Add income "Zelle from Sam" of 200. Open it. | It asks what the money was for and lists the options. Nothing changes until one is saved. | | |
+| DEV-PUR-02 | Lend 500 to Sam (purpose Money I lent), then mark a 200 income as his repayment. | Neither counts as spending or income; Lent & Borrowed shows 300 owed to you. | | |
+| DEV-PUR-03 | Mark a 100 dinner as to be reimbursed; link an 60 reimbursement to it. | Reports count 40 for the dinner and no income; Reimbursements shows what is still expected. | | |
+| DEV-NW-01 | With a loan and a monthly check-in that reports card debt, open Home. | Net worth includes the loan; card debt is not added twice; the note says where figures come from. | | |
+| DEV-BAK-01 | Export a backup, Delete All Data, restore. Restore the same file again. | Loans, payments, debts and purposes return once; the second restore adds nothing and says what it skipped. | | |
+| DEV-UPG-02 | Install the last release with data, then update to this build. | Everything is kept; schema 12 migrates without a prompt; no transaction has a purpose until you set one. | | |
+| DEV-ACC-22 | Repeat DEV-LOAN-01 and DEV-LOAN-02 with VoiceOver, at AX5 text size, in Dark Mode and with Increase Contrast. | Every field and figure is read with its label; nothing is cut off; progress never relies on colour alone. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its

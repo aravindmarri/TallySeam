@@ -262,6 +262,62 @@ final class UpdateSafetyTests: XCTestCase {
             id: UUID(), date: day, recipient: "Synthetic family", countryCode: "IN", sentMinorUnits: 50_000, sentCurrency: "USD",
             feeMinorUnits: 499, receivedMinorUnits: 4_100_000, receivedCurrency: "INR", transactionId: UUID(), feeTransactionId: UUID(),
             createdAt: later)))
+
+        let loanId = UUID()
+        var loan = LoanRecord(id: loanId, name: "Synthetic car loan", kind: .auto, lender: "Synthetic lender", currencyCode: "USD", createdAt: day)
+        loan.originalPrincipalMinorUnits = 2_400_000
+        loan.originalPrincipalIsEstimate = true
+        loan.startDate = day
+        loan.maturityDate = later
+        loan.interestType = .fixed
+        loan.rateMilliPercent = 6_875
+        loan.accrual = .perPeriod
+        loan.paymentMinorUnits = 66_277
+        loan.paymentIsEstimate = true
+        loan.frequency = .monthly
+        loan.nextPaymentDate = later
+        loan.termMonths = 60
+        loan.paymentMethodId = UUID()
+        loan.cardPaymentMethodId = UUID()
+        loan.billId = UUID()
+        loan.groupName = "Synthetic group"
+        loan.status = .paidOff
+        loan.graceEndDate = later
+        loan.repaymentStartDate = day
+        loan.promoRateMilliPercent = 0
+        loan.promoEndDate = later
+        loan.assetName = "Synthetic hatchback"
+        loan.notes = "Synthetic note"
+        loan.updatedAt = later
+        loan.closedAt = later
+        context.insert(LoanAccount(record: loan))
+        context.insert(LoanPayment(record: LoanPaymentRecord(
+            id: UUID(), loanId: loanId, transactionId: UUID(), kind: .extra,
+            allocation: LoanAllocation(principalMinorUnits: 56_277, interestMinorUnits: 10_000, feesMinorUnits: 100, escrowMinorUnits: 200,
+                                       insuranceMinorUnits: 300, otherMinorUnits: 400),
+            createdAt: day, updatedAt: later)))
+        context.insert(LoanBalanceEvent(record: LoanBalanceEventRecord(
+            id: UUID(), loanId: loanId, date: day, kind: .capitalizedInterest, amountMinorUnits: 21_427, note: "Synthetic note",
+            linkedTransactionId: UUID(), createdAt: later)))
+        context.insert(LoanRateChange(record: LoanRateChangeRecord(
+            id: UUID(), loanId: loanId, effectiveDate: day, rateMilliPercent: 7_250, note: "Synthetic note", createdAt: later)))
+        let debtId = UUID()
+        context.insert(PersonalDebt(record: PersonalDebtRecord(
+            id: debtId, direction: .lent, counterparty: "Synthetic friend", originalMinorUnits: 50_000, currencyCode: "USD", date: day,
+            dueDate: later, rateMilliPercent: 1_000, notes: "Synthetic note", transactionId: UUID(), createdAt: day, updatedAt: later,
+            closedAt: later)))
+        context.insert(PersonalDebtEntry(record: PersonalDebtEntryRecord(
+            id: UUID(), debtId: debtId, kind: .repayment, amountMinorUnits: 20_000, date: later, note: "Synthetic note",
+            transactionId: UUID(), createdAt: day)))
+        var purpose = TransactionClassificationRecord(id: UUID(), transactionId: UUID(), purpose: .reimbursement, confirmedAt: day)
+        purpose.counterparty = "Synthetic employer"
+        purpose.channel = .ach
+        purpose.loanId = loanId
+        purpose.personalDebtId = debtId
+        purpose.linkedTransactionId = UUID()
+        purpose.expectedBackMinorUnits = 18_400
+        purpose.updatedAt = later
+        context.insert(TransactionClassification(record: purpose))
     }
 
     /// The text form of a stored value. nil stays "nil", so an unset optional is easy to spot.
@@ -512,6 +568,59 @@ final class UpdateSafetyTests: XCTestCase {
             "sentMinorUnits": text(rm.sentMinorUnits), "sentCurrency": text(rm.sentCurrency), "feeMinorUnits": text(rm.feeMinorUnits),
             "receivedMinorUnits": text(rm.receivedMinorUnits), "receivedCurrency": text(rm.receivedCurrency),
             "transactionId": text(rm.transactionId), "feeTransactionId": text(rm.feeTransactionId), "createdAt": text(rm.createdAt),
+        ]
+
+        let be = try only(LoanBalanceEvent.self, in: context)
+        all["LoanBalanceEvent"] = [
+            "amountMinorUnits": text(be.amountMinorUnits), "createdAt": text(be.createdAt), "date": text(be.date), "id": text(be.id),
+            "kindRaw": text(be.kindRaw), "linkedTransactionId": text(be.linkedTransactionId), "loanId": text(be.loanId), "note": text(be.note),
+        ]
+
+        let de = try only(PersonalDebtEntry.self, in: context)
+        all["PersonalDebtEntry"] = [
+            "amountMinorUnits": text(de.amountMinorUnits), "createdAt": text(de.createdAt), "date": text(de.date), "debtId": text(de.debtId),
+            "id": text(de.id), "kindRaw": text(de.kindRaw), "note": text(de.note), "transactionId": text(de.transactionId),
+        ]
+
+        let pd = try only(PersonalDebt.self, in: context)
+        all["PersonalDebt"] = [
+            "closedAt": text(pd.closedAt), "counterparty": text(pd.counterparty), "createdAt": text(pd.createdAt), "currencyCode": text(pd.currencyCode),
+            "date": text(pd.date), "directionRaw": text(pd.directionRaw), "dueDate": text(pd.dueDate), "id": text(pd.id),
+            "notes": text(pd.notes), "originalMinorUnits": text(pd.originalMinorUnits), "rateMilliPercent": text(pd.rateMilliPercent), "transactionId": text(pd.transactionId),
+            "updatedAt": text(pd.updatedAt),
+        ]
+
+        let la = try only(LoanAccount.self, in: context)
+        all["LoanAccount"] = [
+            "accrualRaw": text(la.accrualRaw), "assetName": text(la.assetName), "billId": text(la.billId), "cardPaymentMethodId": text(la.cardPaymentMethodId),
+            "closedAt": text(la.closedAt), "createdAt": text(la.createdAt), "currencyCode": text(la.currencyCode), "frequencyRaw": text(la.frequencyRaw),
+            "graceEndDate": text(la.graceEndDate), "groupName": text(la.groupName), "id": text(la.id), "interestTypeRaw": text(la.interestTypeRaw),
+            "kindRaw": text(la.kindRaw), "lender": text(la.lender), "maturityDate": text(la.maturityDate), "name": text(la.name),
+            "nextPaymentDate": text(la.nextPaymentDate), "notes": text(la.notes), "originalPrincipalIsEstimate": text(la.originalPrincipalIsEstimate), "originalPrincipalMinorUnits": text(la.originalPrincipalMinorUnits),
+            "paymentIsEstimate": text(la.paymentIsEstimate), "paymentMethodId": text(la.paymentMethodId), "paymentMinorUnits": text(la.paymentMinorUnits), "promoEndDate": text(la.promoEndDate),
+            "promoRateMilliPercent": text(la.promoRateMilliPercent), "rateMilliPercent": text(la.rateMilliPercent), "repaymentStartDate": text(la.repaymentStartDate), "startDate": text(la.startDate),
+            "statusRaw": text(la.statusRaw), "termMonths": text(la.termMonths), "updatedAt": text(la.updatedAt),
+        ]
+
+        let tc = try only(TransactionClassification.self, in: context)
+        all["TransactionClassification"] = [
+            "channelRaw": text(tc.channelRaw), "confirmedAt": text(tc.confirmedAt), "counterparty": text(tc.counterparty), "expectedBackMinorUnits": text(tc.expectedBackMinorUnits),
+            "id": text(tc.id), "linkedTransactionId": text(tc.linkedTransactionId), "loanId": text(tc.loanId), "personalDebtId": text(tc.personalDebtId),
+            "purposeRaw": text(tc.purposeRaw), "transactionId": text(tc.transactionId), "updatedAt": text(tc.updatedAt),
+        ]
+
+        let rc = try only(LoanRateChange.self, in: context)
+        all["LoanRateChange"] = [
+            "createdAt": text(rc.createdAt), "effectiveDate": text(rc.effectiveDate), "id": text(rc.id), "loanId": text(rc.loanId),
+            "note": text(rc.note), "rateMilliPercent": text(rc.rateMilliPercent),
+        ]
+
+        let lp = try only(LoanPayment.self, in: context)
+        all["LoanPayment"] = [
+            "createdAt": text(lp.createdAt), "escrowMinorUnits": text(lp.escrowMinorUnits), "feesMinorUnits": text(lp.feesMinorUnits), "id": text(lp.id),
+            "insuranceMinorUnits": text(lp.insuranceMinorUnits), "interestMinorUnits": text(lp.interestMinorUnits), "isAllocated": text(lp.isAllocated), "kindRaw": text(lp.kindRaw),
+            "loanId": text(lp.loanId), "otherMinorUnits": text(lp.otherMinorUnits), "principalMinorUnits": text(lp.principalMinorUnits), "transactionId": text(lp.transactionId),
+            "updatedAt": text(lp.updatedAt),
         ]
 
         return all

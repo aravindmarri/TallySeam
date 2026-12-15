@@ -258,6 +258,7 @@ struct FamilyShareComposerView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @State private var options = FamilyShareOptions()
     @State private var monthOffset = 0
     @State private var passphrase = FamilySharingService.generatePassphrase()
@@ -341,7 +342,7 @@ struct FamilyShareComposerView: View {
         let currency = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         let contributionRecords = contributions.map(\.record)
         let input = FamilyShareInput(
-            records: SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)),
+            records: LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger),
             categoryNames: Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
             budgets: budgets.map { FamilyBudgetInput(categoryId: $0.categoryId, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode,
                                                      effectiveStartMonth: $0.effectiveStartMonth, isActive: $0.isActive) },

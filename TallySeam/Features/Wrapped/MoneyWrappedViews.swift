@@ -47,13 +47,14 @@ struct MoneyWrappedView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @State private var playing: WrappedStory?
 
     private var calendar: Calendar { app.finance.calendar }
 
     private var input: WrappedInput {
         WrappedInput(
-            records: SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)),
+            records: LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger),
             categoryNames: Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
             reviewedDays: Set(reviews.filter { $0.firstReviewedAt != nil }.compactMap { DayKey(string: $0.dayKey) }),
             contributions: contributions.map(\.record),

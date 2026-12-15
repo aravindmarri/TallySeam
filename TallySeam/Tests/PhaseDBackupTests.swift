@@ -479,6 +479,13 @@ final class PhaseDBackupTests: XCTestCase {
         "SubscriptionType": "createdAt: Date, displayOrder: Int, id: UUID, name: String, symbol: String",
         "TallyAchievementRecord": "achievementId: String?, celebratedAt: Date?, evidenceCount: Int?, evidenceDay: String?, evidenceId: UUID?, id: UUID, key: String, kindRaw: String, occurredAt: Date, originRaw: String, ruleVersion: Int",
         "TransactionSplit": "createdAt: Date, id: UUID, personId: UUID, shareMinorUnits: Int64, transactionId: UUID",
+        "TransactionClassification": "channelRaw: String?, confirmedAt: Date, counterparty: String?, expectedBackMinorUnits: Int64?, id: UUID, linkedTransactionId: UUID?, loanId: UUID?, personalDebtId: UUID?, purposeRaw: String, transactionId: UUID, updatedAt: Date",
+        "LoanAccount": "accrualRaw: String, assetName: String?, billId: UUID?, cardPaymentMethodId: UUID?, closedAt: Date?, createdAt: Date, currencyCode: String, frequencyRaw: String, graceEndDate: Date?, groupName: String?, id: UUID, interestTypeRaw: String, kindRaw: String, lender: String, maturityDate: Date?, name: String, nextPaymentDate: Date?, notes: String, originalPrincipalIsEstimate: Bool, originalPrincipalMinorUnits: Int64?, paymentIsEstimate: Bool, paymentMethodId: UUID?, paymentMinorUnits: Int64?, promoEndDate: Date?, promoRateMilliPercent: Int?, rateMilliPercent: Int?, repaymentStartDate: Date?, startDate: Date?, statusRaw: String, termMonths: Int?, updatedAt: Date",
+        "LoanPayment": "createdAt: Date, escrowMinorUnits: Int64, feesMinorUnits: Int64, id: UUID, insuranceMinorUnits: Int64, interestMinorUnits: Int64, isAllocated: Bool, kindRaw: String, loanId: UUID, otherMinorUnits: Int64, principalMinorUnits: Int64, transactionId: UUID, updatedAt: Date",
+        "LoanBalanceEvent": "amountMinorUnits: Int64, createdAt: Date, date: Date, id: UUID, kindRaw: String, linkedTransactionId: UUID?, loanId: UUID, note: String",
+        "LoanRateChange": "createdAt: Date, effectiveDate: Date, id: UUID, loanId: UUID, note: String, rateMilliPercent: Int",
+        "PersonalDebt": "closedAt: Date?, counterparty: String, createdAt: Date, currencyCode: String, date: Date, directionRaw: String, dueDate: Date?, id: UUID, notes: String, originalMinorUnits: Int64, rateMilliPercent: Int?, transactionId: UUID?, updatedAt: Date",
+        "PersonalDebtEntry": "amountMinorUnits: Int64, createdAt: Date, date: Date, debtId: UUID, id: UUID, kindRaw: String, note: String, transactionId: UUID?",
     ]
 
     func testCurrentSchemaShapeMatchesSnapshot() {

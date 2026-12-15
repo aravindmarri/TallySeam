@@ -12,6 +12,10 @@ It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 
   from payment screenshots, by speaking, or with an optional Apple Pay automation (Tally Tap). Nothing is saved until
   you review it.
 - Budgets, recurring bills, splits, subscriptions, investments and tracked net worth.
+- Loans & Debts (Tally Liabilities): any number of loans with balances you report and payment breakdowns you confirm,
+  money lent and borrowed, reimbursements, and a purpose for any transaction, so principal, transfers and money paid
+  back are not counted as spending or income. Schedules, the extra payment simulator and the repayment planner are
+  labelled estimates. See [docs/LIABILITIES.md](docs/LIABILITIES.md).
 - Momentum, a set of daily habits: Your Daily Tally review, Tally Rings, Tally Confidence, the Financial Inbox,
   catch-up, achievements and streaks, a daily spending allowance, plain-language insights, savings goals with
   forecasts, money sent abroad with exchange rates you enter, Money Wrapped recaps, and encrypted family snapshots
@@ -175,6 +179,7 @@ Please don't report security problems in public issues. Use GitHub's private vul
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Loans, debts and transaction purposes](docs/LIABILITIES.md)
 - [Momentum features](docs/MOMENTUM.md), [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [widgets setup](docs/WIDGETS_SETUP.md)
   and [Apple Watch setup](docs/WATCH_SETUP.md)
 - [Roadmap](docs/ROADMAP.md)

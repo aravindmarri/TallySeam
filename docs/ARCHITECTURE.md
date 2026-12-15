@@ -29,7 +29,7 @@ View ──@Query──▶ SwiftData (read)
 
 - **Enums:** stored as raw `String` values with typed computed accessors.
 - **Snapshots:** each model has a matching `Codable` `*Record` value type where needed. `TransactionRecord` is what calculations use.
-- **Schema versioning:** `TallySeamSchemaV1`–`V11` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
+- **Schema versioning:** `TallySeamSchemaV1`–`V12` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
   version references the live models; an older version keeps a frozen copy of any model that changed after it
   (V1 freezes `MoneyTransaction`, V3 freezes `StatementTransaction`). A model that has shipped is never edited in
   place: add a field in a new version. Every upgrade is tested on a real on-disk store written with the old schema.
@@ -46,6 +46,7 @@ View ──@Query──▶ SwiftData (read)
   | 9.0.0 | Momentum: `InboxDraft` (unfinished entries in the Financial Inbox) |
   | 10.0.0 | Momentum: `TallyAchievementRecord` (facts only, no amounts) |
   | 11.0.0 | Momentum Part 2: `SpendingReserve`, `SavingsGoal`, `GoalContribution`, `ExchangeRate`, `Remittance` (new models only) |
+  | 12.0.0 | Tally Liabilities: `TransactionClassification`, `LoanAccount`, `LoanPayment`, `LoanBalanceEvent`, `LoanRateChange`, `PersonalDebt`, `PersonalDebtEntry` (new models only; `MoneyTransaction` unchanged) |
 - **Fixed identifiers:** bundle ID `io.github.aravindmarri.tallyseam`, store file `Application Support/Store/TallySeam.store`,
   backup tag `TallySeam-Backup` (the tag used by early builds is still read).
 
@@ -64,6 +65,10 @@ View ──@Query──▶ SwiftData (read)
 6. **Currencies:** summaries include only the selected currency. Other currencies are counted and reported as excluded, never converted.
 7. **Net cash flow:** income minus expenses. It is never presented as a balance or net worth.
 8. **Bills and receipts:** neither is ever summed as spending.
+9. **Purposes:** a transaction counts by its type until the person confirms a purpose for it. A confirmed purpose can take it
+   out of spending or income (money lent or borrowed, a transfer between own accounts, a reimbursement) or count only part of
+   it (a loan payment counts its interest and charges, not its principal). Budgets and Daily Allowance count a loan payment
+   in full. The rules are in [LIABILITIES.md](LIABILITIES.md).
 
 ## Statement import and reconciliation
 
@@ -186,3 +191,22 @@ Category totals will come from the children, while cash flow counts the parent o
 - **Home.** `HomeTodaySection` owns the Daily Tally, Rings, Inbox, Catch-Up and Confidence models and refreshes them
   on any save; `HomeTodayCard` renders one compact card.
 
+## Tally Liabilities and transaction purposes
+
+Full design: [LIABILITIES.md](LIABILITIES.md).
+
+- **One event, linked rows.** A loan payment is one `MoneyTransaction`. Its purpose (`TransactionClassification`) and
+  its breakdown (`LoanPayment`) are rows that point at it. Totals are a projection over records
+  (`LedgerReporting.reportingRecords`, after `SplitMath.personalRecords`), in two modes: spending for reports and cash
+  plan for budgets and Daily Allowance. Nothing is stored as a total.
+- **Pure services.** `LoanMath` (balance as of a day, totals, history), `LoanAmortization`, `ExtraPaymentSimulator`,
+  `RepaymentPlanner`, `ClassificationAdvisor`, `DebtInsights`, `TransactionExplainer` and `NetWorthStatement` take
+  record snapshots and return values. They import only Foundation.
+- **One writer.** `LiabilityRepository` owns every write to the seven tables, one save per action with rollback on
+  error. `TransactionRepository`, `BillRepository`, the inbox and statement review call it before their own save when
+  a transaction or bill is edited or deleted, so links change in the same save.
+- **Views.** `Features/Liabilities/`. `@ReportingLedger` and `@FullLedger` wrap the queries a screen needs, so totals
+  update when a purpose or breakdown changes. Entry points are Settings, Reports, the net worth card and a
+  transaction's own screen; there is no new tab.
+- **Backup.** `BackupLiabilityData` is the optional `liabilities` section: validated before anything is written,
+  restored add-only.

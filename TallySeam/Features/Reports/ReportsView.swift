@@ -9,6 +9,7 @@ struct ReportsView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @State private var model = ReportsViewModel()
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
@@ -21,8 +22,10 @@ struct ReportsView: View {
                                    systemImage: "chart.bar.xaxis",
                                    message: "Reports are calculated from your recorded transactions. Add income or expenses to see them here.")
                 } else {
-                    let snap = model.snapshot(records: SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value),
-                                                                         ledger: splitLedger.map(\.value)), currencyCode: currency, finance: app.finance)
+                    let ledger = reportingLedger
+                    let personal = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+                    let snap = model.snapshot(records: LedgerReporting.reportingRecords(personal, ledger: ledger), currencyCode: currency, finance: app.finance)
+                    let flow = LedgerReporting.cashFlow(personal, ledger: ledger, in: snap.range, currencyCode: currency, calendar: app.finance.calendar)
                     ScrollView {
                         VStack(spacing: Theme.spacing) {
                             periodPicker
@@ -33,6 +36,8 @@ struct ReportsView: View {
                             // Phase 17: a short story of the week, month or year so far.
                             WrappedEntryCard()
                             summaryCard(snap)
+                            if flow.hasDetail { CashFlowBreakdownCard(flow: flow) }
+                            LoansEntryCard()
                             if snap.summary.transactionCount == 0 {
                                 Text("No \(currency) transactions in this period.")
                                     .font(.subheadline).foregroundStyle(.secondary)
@@ -46,7 +51,7 @@ struct ReportsView: View {
                             }
                             comparisonSection(snap.monthOverMonth)
                             yearToDateSection(snap.yearToDate)
-                            Text("Net cash flow is income minus expenses for the period. It is not your bank balance or net worth. Transfers, including credit-card payments, are not counted.")
+                            Text("Net cash flow is income minus expenses for the period. It is not your bank balance or net worth. Transfers, including credit-card payments, are not counted. When you confirm what a transaction was for, loan principal, money you lent or borrowed, reimbursements and moves between your own accounts are left out of income and expenses.")
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

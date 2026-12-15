@@ -50,6 +50,7 @@ struct SavingsGoalsView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @State private var editing: GoalEditorRoute?
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
@@ -116,7 +117,7 @@ struct SavingsGoalsView: View {
     @ViewBuilder
     private func emergencySuggestion(hasEmergencyFund: Bool) -> some View {
         if !hasEmergencyFund {
-            let records = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+            let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
             if let s = SavingsPlanService.emergencyFund(records: records, currencyCode: currency, now: .now, calendar: calendar) {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -492,6 +493,7 @@ struct CashFlowForecastView: View {
     @Query private var settings: [AppSettings]
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
+    @ReportingLedger private var reportingLedger
     @State private var months = 6
     @State private var spendLess = 0.0
     @State private var extraIncomeText = ""
@@ -516,7 +518,7 @@ struct CashFlowForecastView: View {
     }
 
     var body: some View {
-        let records = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
+        let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
         let f = CashFlowForecastService.forecast(records: records, bills: bills.map(\.forecastInput), goalPlansPerMonthMinorUnits: goalPlans,
                                                  currencyCode: currency, now: .now, calendar: calendar, monthsAhead: months, scenario: scenario)
         List {

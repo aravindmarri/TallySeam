@@ -87,6 +87,7 @@ final class BillRepository {
         guard let bill = try fetch(id: id) else { throw RepositoryError.notFound }
         context.delete(bill)
         try SubscriptionRepository(context: context).targetDeleted(id)
+        try LiabilityRepository(context: context).billDeleted(id)
         try context.save()
     }
 

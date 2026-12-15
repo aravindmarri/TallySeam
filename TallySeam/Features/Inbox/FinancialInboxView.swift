@@ -71,6 +71,8 @@ struct FinancialInboxView: View {
             } else if !model.loadFailed {
                 Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your inbox") }
             }
+            // Derived from loans and debts: transactions where a stored fact suggests a purpose. Not inbox items.
+            if day == nil && !selecting && search.isEmpty { PurposeReviewSection() }
         }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .searchable(text: $search, prompt: "Search the inbox")
