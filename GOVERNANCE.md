@@ -97,12 +97,6 @@ least:
 - Any change to a shipped SwiftData model is a new schema version with a migration, not an edit in place.
 - Documentation is updated where the behaviour changed.
 
-### AI-assisted contributions
-
-AI tools may help write code, tests or documentation. A human reviews every change, and the person who submits it is
-responsible for it. AI tools never approve or merge pull requests, and AI review comments are suggestions, not proof that a
-change is correct or secure. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules.
-
 ## Releases
 
 - Only the maintainer tags releases (for example `v1.5`) and publishes official builds.

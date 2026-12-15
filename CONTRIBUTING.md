@@ -17,7 +17,6 @@ Everyone who takes part must follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - [Contribution standards](#contribution-standards)
 - [Data rules](#data-rules)
 - [Developer Certificate of Origin (sign-off)](#developer-certificate-of-origin-sign-off)
-- [AI-assisted contributions](#ai-assisted-contributions)
 - [Review process and what to expect](#review-process-and-what-to-expect)
 - [License, name and branding](#license-name-and-branding)
 
@@ -346,18 +345,6 @@ git push --force-with-lease
 ```
 
 The second command adds a sign-off to every commit on your branch that is not already on `upstream/main`.
-
-## AI-assisted contributions
-
-You may use AI tools such as Claude, ChatGPT, GitHub Copilot or Cursor to help write code, tests or documentation. These rules apply:
-
-- **You are responsible for what you submit.** Read and understand every line before you open a pull request. Your sign-off covers AI-assisted work too. Only submit content you have the right to contribute.
-- **Say so in the pull request.** Tick the AI-assisted box in the template and describe briefly how you used the tool. This helps the reviewer and is not a reason to reject your work.
-- **Humans review everything.** Every pull request is reviewed by the maintainer. An AI tool never approves or merges a pull request.
-- **Never give an AI tool real financial data or secrets.** Do not paste real statements, receipts, backups, account numbers, diagnostic reports, passwords or keys into a prompt. Use the same synthetic data you would use in a test.
-- **AI-written tests must test something.** Check that each test has meaningful assertions on specific values and would fail if the code were wrong.
-- **AI review comments are suggestions.** Comments from AI review tools are not proof that a change is correct or secure. They do not replace human review.
-- **Check what the tool claims.** AI tools can invent APIs, misread the financial rules or add network calls. Run the static checks and CI, and compare the change with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Review process and what to expect
 

@@ -44,13 +44,6 @@ Report security problems privately (see SECURITY.md), not in a pull request.
 - [ ] Documentation (README.md or docs/) was updated where needed.
 - [ ] Every commit is signed off (`git commit -s`) under the [DCO](https://github.com/aravindmarri/TallySeam/blob/main/DCO).
 
-## AI assistance
-
-- [ ] No AI tools were used for this change.
-- [ ] AI tools were used. I have reviewed and understood every line, I take responsibility for it, and no real financial data or secrets were shared with the tool.
-
-<!-- If AI tools were used, say which ones and what for, for example "Copilot for test boilerplate". -->
-
 ## Security-sensitive areas
 
 - [ ] This change does not touch a security-sensitive area.
