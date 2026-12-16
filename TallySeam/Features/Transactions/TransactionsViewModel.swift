@@ -4,13 +4,12 @@ import Foundation
 /// Pure value type: validation and record conversion are unit-tested without SwiftData.
 struct TransactionDraft: Equatable, Sendable {
     enum ValidationError: Error, Equatable, Sendable, LocalizedError {
-        case invalidAmount, zeroAmount, missingTitle, categoryKindMismatch, sameTransferAccounts
+        case invalidAmount, zeroAmount, categoryKindMismatch, sameTransferAccounts
 
         var errorDescription: String? {
             switch self {
             case .invalidAmount: "Enter a valid amount using digits only, such as 12.50. For thousands, leave out the separator (1234.50)."
             case .zeroAmount: "The amount must be greater than zero."
-            case .missingTitle: "Enter a title or merchant."
             case .categoryKindMismatch: "The selected category doesn't match the transaction type."
             case .sameTransferAccounts: "A transfer needs two different accounts."
             }
@@ -96,6 +95,18 @@ struct TransactionDraft: Equatable, Sendable {
         return t.isEmpty ? merchant.trimmingCharacters(in: .whitespacesAndNewlines) : t
     }
 
+    /// The title a transaction gets when the person typed neither a description nor a merchant: the type's own
+    /// name. Callers that know more (the category, the purpose) pass a better one to `makeRecord`. A merchant is
+    /// never made up, and a blank description or merchant never stops a valid save.
+    static func genericTitle(type: TransactionType, isRefund: Bool) -> String {
+        switch type {
+        case .expense: isRefund ? "Refund" : "Expense"
+        case .income: isRefund ? "Reversal" : "Income"
+        case .transfer: "Transfer"
+        case .adjustment: "Adjustment"
+        }
+    }
+
     /// - Parameter categoryKinds: kind for every existing category id.
     func validationErrors(categoryKinds: [UUID: CategoryKind]) -> [ValidationError] {
         var errors: [ValidationError] = []
@@ -104,7 +115,6 @@ struct TransactionDraft: Equatable, Sendable {
         case let v? where v <= 0: errors.append(.zeroAmount)
         default: break
         }
-        if resolvedTitle.isEmpty { errors.append(.missingTitle) }
         if let c = categoryId, let expected = type.categoryKind, let actual = categoryKinds[c], actual != expected {
             errors.append(.categoryKindMismatch)
         }
@@ -116,7 +126,10 @@ struct TransactionDraft: Equatable, Sendable {
 
     /// Builds the record to persist. Throws the first validation error.
     /// Fields that don't apply to the type are cleared so stored data is never contradictory.
-    func makeRecord(categoryKinds: [UUID: CategoryKind], now: Date = .now, calendar: Calendar = .current) throws -> TransactionRecord {
+    /// - Parameter fallbackTitle: the title when the description and merchant are both blank (for example the
+    ///   category's name). nil uses `genericTitle`. Only the title is filled in; the merchant stays empty.
+    func makeRecord(categoryKinds: [UUID: CategoryKind], now: Date = .now, calendar: Calendar = .current,
+                    fallbackTitle: String? = nil) throws -> TransactionRecord {
         if let first = validationErrors(categoryKinds: categoryKinds).first { throw first }
         guard let amount = amountMinorUnits else { throw ValidationError.invalidAmount }
         let m = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -130,7 +143,10 @@ struct TransactionDraft: Equatable, Sendable {
             amountMinorUnits: amount,
             currencyCode: currencyCode,
             merchant: m.isEmpty ? nil : m,
-            title: resolvedTitle,
+            title: resolvedTitle.isEmpty
+                ? (fallbackTitle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? Self.genericTitle(type: type, isRefund: countsAsCashFlow && isRefund)
+                : resolvedTitle,
             notes: n.isEmpty ? nil : n,
             transactionType: type,
             categoryId: type.categoryKind == nil ? nil : categoryId.flatMap { categoryKinds[$0] == nil ? nil : $0 },

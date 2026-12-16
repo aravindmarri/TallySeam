@@ -285,7 +285,7 @@ struct CatchUpDayContent: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in generation &+= 1 }
         .financialInboxCapture($capture, currency: currency, day: day)
         .sheet(item: $quickCapture, onDismiss: afterQuickCapture) { route in
-            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts)
+            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
         }
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
         .confirmationDialog(pendingDeclaration == .noActivity ? "No financial activity on this day?" : "No spending on this day?",

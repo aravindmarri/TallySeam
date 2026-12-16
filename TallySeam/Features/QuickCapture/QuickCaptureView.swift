@@ -21,27 +21,52 @@ struct QuickCaptureView: View {
     @FocusState private var amountFocused: Bool
     @State private var amountInput = ""
 
-    init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil) {
-        _model = State(initialValue: QuickCaptureModel(route: route, currencyCode: currencyCode, saver: saver, drafts: drafts))
+    @State private var showDestinations = false
+    @State private var showTrade = false
+    @State private var showInternational = false
+    @State private var showDescription = false
+    @State private var showNote = false
+    @State private var showPurposes = false
+    @FocusState private var descriptionFocused: Bool
+    @FocusState private var noteFocused: Bool
+
+    init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil,
+         movements: (any MoneyMovementSaving)? = nil) {
+        _model = State(initialValue: QuickCaptureModel(route: route, currencyCode: currencyCode, saver: saver, drafts: drafts,
+                                                       movements: movements))
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                // The order follows how people think about a payment: what kind, how much, what for or where to,
+                // from which account, who, and only then the optional extras.
+                VStack(alignment: .leading, spacing: 18) {
                     if model.resumingDraft != nil && model.isEditing { draftBanner }
                     if model.pinnedDate != nil || !Calendar.current.isDateInToday(model.draft.date) { dateBanner }
                     typePicker
                     amountHeader
-                    if model.draft.type == .transfer { transferAccounts } else { categorySection; methodSection }
-                    merchantField
+                    // Transfers read From, then To; expenses and income read Category, then the account.
+                    if model.draft.type == .transfer {
+                        if !model.needsHandOff { methodSection }
+                        destinationSection
+                    } else {
+                        if model.labels.category != nil { categorySection }
+                        if !model.needsHandOff { methodSection }
+                    }
+                    counterpartySection
+                    extrasSection
+                    if !model.needsHandOff { purposeSection }
+                    activitySection
+                    guidanceSection
                     hints
-                    if !model.favorites.isEmpty && model.draft.type != .transfer { favoritesSection }
+                    if !model.favorites.isEmpty && model.draft.type != .transfer && !model.activity.isAdvanced { favoritesSection }
                     detailsSection
-                    if !model.recent.isEmpty { recentSection }
+                    if !model.recent.isEmpty && !model.activity.isAdvanced { recentSection }
                 }
                 .padding()
                 .disabled(!model.isEditing)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.activity)
             }
             .scrollDismissesKeyboard(.interactively)
             .brandScreen()
@@ -62,16 +87,23 @@ struct QuickCaptureView: View {
             .task {
                 load()
                 amountInput = model.entry.inputText(decimalSeparator: decimalSeparator)
+                showDescription = !model.draft.title.isEmpty
+                showNote = !model.draft.notes.isEmpty
                 // A new entry starts with the keyboard up, ready for the amount.
                 if model.isEditing && model.entry.isEmpty { amountFocused = true }
             }
             .onChange(of: amountInput) { _, typed in applyAmountInput(typed) }
-            // Favorites, "use last amount", a currency change or Add Another change the amount from outside the field.
+            // Favorites, "use last amount", a loan's currency or Add Another change the amount from outside the field.
             .onChange(of: model.entry) { _, entry in
                 let shown = entry.inputText(decimalSeparator: decimalSeparator)
                 if shown != amountInput { amountInput = shown }
             }
             .onChange(of: model.draft.date) { _, date in loadDayIfNeeded(date) }
+            .sheet(isPresented: $showDestinations) { destinationPicker }
+            .sheet(isPresented: $showTrade) {
+                InvestmentTradeView(currencyCode: model.draft.currencyCode, date: model.draft.date) { dismiss() }
+            }
+            .sheet(isPresented: $showInternational) { RemittanceEditorView(preferredCurrency: model.baseCurrencyCode) }
             .screenshotImport(isPresented: $showScreenshots, currency: model.draft.currencyCode)
             .tallyVoice(isPresented: $showVoice, currency: model.draft.currencyCode, offersQuickAdd: false)
         }
@@ -127,61 +159,85 @@ struct QuickCaptureView: View {
             Text("Transfer").tag(TransactionType.transfer)
         }
         .pickerStyle(.segmented)
+        .accessibilityIdentifier("quickAdd.type")
+    }
+
+    /// The amount with its currency's symbol. The currency comes from Settings (or from the record being repeated,
+    /// finished or paid) and isn't chosen here; the full editor keeps the currency picker for the rare exception.
+    /// Large while the amount is short; steps down for long amounts so it stays on one line.
+    private var amountFont: Font {
+        let size: CGFloat = amountInput.count <= 8 ? 52 : (amountInput.count <= 11 ? 42 : 34)
+        return .system(size: size, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
     private var amountHeader: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(currencySymbol)
+                    .font(amountFont)
                     .foregroundStyle(model.entry.isEmpty ? Color.secondary : Color.primary)
                     .accessibilityHidden(true)
+                // The font is set on the field itself: a scale factor on the row shrank typed digits to 40%.
                 TextField("0", text: $amountInput)
+                    .font(amountFont)
                     .keyboardType(model.entry.allowsDecimalPoint ? .decimalPad : .numberPad)
                     .focused($amountFocused)
                     .fixedSize()
-                    .accessibilityLabel("Amount")
+                    .accessibilityLabel("Amount in \(model.draft.currencyCode)")
                     .accessibilityValue(model.entry.accessibilityValue())
+                    .accessibilityIdentifier("quickAdd.amount")
             }
-            .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
-            .minimumScaleFactor(0.4)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .onTapGesture { amountFocused = true }
-            Menu {
-                Picker("Currency", selection: Binding(get: { model.draft.currencyCode }, set: { model.setCurrency($0) })) {
-                    ForEach(CurrencyMath.choices(including: model.draft.currencyCode), id: \.self) { Text($0).tag($0) }
-                }
-            } label: {
-                Label(model.draft.currencyCode, systemImage: "chevron.up.chevron.down")
-                    .font(.subheadline.weight(.medium))
+            if showsCurrencyCode {
+                Text(model.draft.currencyCode)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            if let notice = model.currencyNotice {
+                Label(notice, systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            if let loan = model.selectedLoan, let usual = loan.paymentMinorUnits, model.entry.isEmpty {
+                Button("Use usual payment, \(CurrencyMath.format(usual, currencyCode: loan.currencyCode))") { model.useLoanPayment() }
+                    .font(.subheadline)
                     .frame(minHeight: 44)
             }
-            .accessibilityLabel("Currency, \(model.draft.currencyCode)")
         }
-        .padding(.vertical, 8)
-        .card()
+        .padding(.vertical, 6)
+    }
+
+    /// The code is shown when the symbol alone could be ambiguous ("$" is several currencies) or isn't the usual one.
+    private var showsCurrencyCode: Bool {
+        currencySymbol == model.draft.currencyCode ? false
+            : (model.draft.currencyCode != model.baseCurrencyCode || currencySymbol.count == 1 && "$¥£".contains(currencySymbol))
     }
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Category").font(.headline)
+                Text(model.labels.category ?? "Category").font(.headline)
                 if model.provenance.categorySuggested { SuggestedBadge() }
                 Spacer()
                 Button { showAllCategories = true } label: { AllLinkLabel() }
                     .accessibilityLabel("All categories")
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 160 : 96), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 160 : 88), spacing: 8)], spacing: 8) {
                 ForEach(model.categoryShortcuts()) { c in
                     let selected = model.draft.categoryId == c.id
                     Button { model.selectCategory(selected ? nil : c.id) } label: {
-                        VStack(spacing: 6) {
+                        VStack(spacing: 4) {
                             Image(systemName: c.symbol).font(.title3).accessibilityHidden(true)
                             Text(c.name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .padding(6)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .padding(4)
                         .foregroundStyle(selected ? Theme.onBrand : Theme.color(c.colorIdentifier))
                         .background(selected ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay {
@@ -212,7 +268,7 @@ struct QuickCaptureView: View {
                     }
                     .accessibilityAddTraits(model.draft.categoryId == c.id ? .isSelected : [])
                 }
-                .navigationTitle("Category")
+                .navigationTitle(model.labels.category ?? "Category")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showAllCategories = false } } }
             }
@@ -220,10 +276,11 @@ struct QuickCaptureView: View {
         }
     }
 
+    /// The account the money left or arrived in, most recently used first.
     private var methodSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(model.draft.type == .income ? "Received to" : "Paid with").font(.headline)
+                Text(model.labels.source).font(.headline)
                 if model.provenance.paymentMethodSuggested { SuggestedBadge(text: "Last used") }
             }
             if model.activeMethods.isEmpty {
@@ -239,54 +296,391 @@ struct QuickCaptureView: View {
                         }
                     }
                 }
+                .accessibilityLabel(model.labels.source)
             }
         }
     }
 
-    private var transferAccounts: some View {
+    /// Transfer: where the money went, chosen from the person's own records, grouped.
+    private var destinationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Accounts").font(.headline)
-            accountMenu("From", selection: model.draft.paymentMethodId) { model.selectMethod($0) }
-            accountMenu("To", selection: model.draft.transferDestinationPaymentMethodId) { model.selectDestination($0) }
-            Text(model.isRepaymentTransfer
-                 ? "Credit-card payment: not counted as spending, because the purchases were already recorded."
-                 : "Transfers move money between your own accounts and are never counted as income or spending.")
-                .font(.footnote).foregroundStyle(.secondary)
-        }
-        .card()
-    }
-
-    private func accountMenu(_ title: String, selection: UUID?, set: @escaping (UUID?) -> Void) -> some View {
-        Picker(title, selection: Binding(get: { selection }, set: set)) {
-            Text("Not specified").tag(UUID?.none)
-            ForEach(model.activeMethods, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
-        }
-        .frame(minHeight: 44)
-    }
-
-    private var merchantField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField(model.draft.type == .transfer ? "Description (optional)" : "Merchant or description (optional)",
-                      text: Binding(get: { model.draft.merchant }, set: { model.setMerchant($0) }))
-                .textInputAutocapitalization(.words)
-                .submitLabel(.done)
-                .focused($textFocused)
+            Text(model.labels.destination ?? "To").font(.headline)
+            Button { showDestinations = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: destinationSymbol).font(.title3).foregroundStyle(Theme.brand).frame(width: 28).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.destinationTitle(model.destination) ?? "Choose where the money went")
+                            .font(.body.weight(model.destination == nil ? .regular : .semibold))
+                            .foregroundStyle(model.destination == nil ? Color.secondary : Color.primary)
+                        if let p = model.effectivePurpose {
+                            Text(p.title).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
                 .padding(12)
-                .frame(minHeight: 44)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            let names = textFocused ? model.merchantSuggestions() : []
-            if !names.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(names, id: \.self) { name in
-                            chip(name, systemImage: "clock.arrow.circlepath", selected: false) {
-                                model.setMerchant(name)
-                                textFocused = false
+                .frame(minHeight: 52)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stitch) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(model.labels.destination ?? "To"), \(model.destinationTitle(model.destination) ?? "not chosen")")
+            .accessibilityHint("Shows your accounts, cards, loans, investments and other destinations.")
+            .accessibilityIdentifier("quickAdd.destination")
+        }
+    }
+
+    private var destinationSymbol: String {
+        for (_, options) in model.destinationGroups {
+            if let o = options.first(where: { $0.destination == model.destination }) { return o.symbol }
+        }
+        return "arrow.right.circle"
+    }
+
+    private var destinationPicker: some View {
+        NavigationStack {
+            List {
+                ForEach(model.destinationGroups, id: \.group) { entry in
+                    Section(entry.group.title) {
+                        ForEach(entry.options) { o in
+                            Button {
+                                model.chooseDestination(o.destination)
+                                showDestinations = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: o.symbol).foregroundStyle(Theme.brand).frame(width: 26).accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(o.title).foregroundStyle(.primary)
+                                        if let sub = o.subtitle { Text(sub).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                    Spacer()
+                                    if model.destination == o.destination { Image(systemName: "checkmark").foregroundStyle(Theme.brand) }
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityAddTraits(model.destination == o.destination ? .isSelected : [])
+                        }
+                    }
+                }
+                if !model.allowsAdvanced {
+                    Section {
+                        Text("While finishing an inbox entry, Quick Add records transfers between your own accounts. Loan payments and other purposes can be added from the transaction afterwards.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Where did it go?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showDestinations = false } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Merchant for an expense, "Received from" for income, "Person" for a personal payment. Hidden for a transfer
+    /// between the person's own accounts, where nobody else is involved.
+    @ViewBuilder
+    private var counterpartySection: some View {
+        if let label = model.labels.counterparty {
+            let isPerson = label == "Person" || model.activity.isPersonalPayment
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                TextField(model.labels.counterpartyPlaceholder,
+                          text: isPerson ? Binding(get: { model.personName }, set: { model.setPersonName($0) })
+                                         : Binding(get: { model.draft.merchant }, set: { model.setMerchant($0) }))
+                    .textInputAutocapitalization(.words)
+                    .textContentType(isPerson ? .name : .organizationName)
+                    .submitLabel(.done)
+                    .focused($textFocused)
+                    .padding(12)
+                    .frame(minHeight: 44)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityLabel(label)
+                    .accessibilityIdentifier("quickAdd.counterparty")
+                let names = textFocused && !isPerson ? model.merchantSuggestions() : []
+                if !names.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(names, id: \.self) { name in
+                                chip(name, systemImage: "clock.arrow.circlepath", selected: false) {
+                                    model.setMerchant(name)
+                                    textFocused = false
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// "+ Description" and "+ Note": optional, and out of the way until wanted.
+    private var extrasSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !showDescription || !showNote {
+                HStack(spacing: 8) {
+                    if !showDescription {
+                        extraButton("Description", systemImage: "text.alignleft", id: "quickAdd.addDescription") {
+                            showDescription = true
+                            descriptionFocused = true
+                        }
+                    }
+                    if !showNote {
+                        extraButton("Note", systemImage: "note.text", id: "quickAdd.addNote") {
+                            showNote = true
+                            noteFocused = true
+                        }
+                    }
+                }
+            }
+            if showDescription {
+                extraField("Description", prompt: "What it was for (optional)", systemImage: "text.alignleft",
+                           text: Binding(get: { model.draft.title }, set: { model.setDescription($0) }), focus: $descriptionFocused) {
+                    model.setDescription("")
+                    showDescription = false
+                }
+            }
+            if showNote {
+                extraField("Note", prompt: "Add a note (optional)", systemImage: "note.text",
+                           text: Binding(get: { model.draft.notes }, set: { model.setNotes($0) }), focus: $noteFocused, multiline: true) {
+                    model.setNotes("")
+                    showNote = false
+                }
+            }
+        }
+    }
+
+    private func extraButton(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { action() }
+        } label: {
+            Label("+ \(title)", systemImage: systemImage)
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Theme.brand.opacity(0.10), in: Capsule())
+                .foregroundStyle(Theme.brand)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(title.lowercased())")
+        .accessibilityIdentifier(id)
+    }
+
+    private func extraField(_ title: String, prompt: String, systemImage: String, text: Binding<String>, focus: FocusState<Bool>.Binding,
+                            multiline: Bool = false, remove: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 22).padding(.top, 12).accessibilityHidden(true)
+            TextField(prompt, text: text, axis: multiline ? .vertical : .horizontal)
+                .lineLimit(multiline ? 1...4 : 1...1)
+                .focused(focus)
+                .padding(.vertical, 12)
+                .accessibilityLabel(title)
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(title.lowercased())")
+        }
+        .padding(.horizontal, 8)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// What the money was for, when it isn't ordinary. Collapsed for an expense or income, so an everyday entry
+    /// stays short; shown for a transfer, where the destination suggests one.
+    @ViewBuilder
+    private var purposeSection: some View {
+        let choices = model.purposeChoices
+        if !choices.isEmpty && !(model.draft.type == .transfer && choices.count < 2) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { showPurposes.toggle() }
+                } label: {
+                    HStack {
+                        Text(model.draft.type == .transfer ? "Purpose" : "What was it for?").font(.subheadline.weight(.semibold))
+                        if model.draft.type == .transfer, model.chosenPurpose == nil, model.destination != nil { SuggestedBadge() }
+                        Spacer()
+                        Text(purposeSummary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Image(systemName: showPurposes ? "chevron.up" : "chevron.down").font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(model.draft.type == .transfer ? "Purpose" : "What was it for"), \(purposeSummary)")
+                .accessibilityIdentifier("quickAdd.purpose")
+                if showPurposes {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 150), spacing: 8)],
+                              alignment: .leading, spacing: 8) {
+                        ForEach(choices) { p in
+                            chip(MovementPurposes.chipTitle(p, type: model.draft.type), systemImage: p.symbol, selected: isSelected(p)) {
+                                model.choosePurpose(p)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    Text("Zelle, Venmo or PayPal only say how money moved. You choose what it was for.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func isSelected(_ p: TransactionPurpose) -> Bool {
+        if let e = model.effectivePurpose { return e == p }
+        return p == .expense || p == .income
+    }
+
+    private var purposeSummary: String {
+        guard let p = model.effectivePurpose else { return model.draft.type == .income ? "Ordinary income" : "Ordinary expense" }
+        return MovementPurposes.chipTitle(p, type: model.draft.type)
+    }
+
+    /// The fields an advanced activity needs: a loan's breakdown, the person's debt, the expense a reimbursement pays
+    /// back, or the form an international transfer or trade continues in.
+    @ViewBuilder
+    private var activitySection: some View {
+        switch model.activity {
+        case .loanPayment:
+            loanSection
+        case .personal(let p):
+            personalSection(p)
+        case .international:
+            handOffCard("International transfer", systemImage: "globe",
+                        text: "Transfers abroad keep the amount sent and the amount received, each in its own currency, with any fee. Nothing is converted for you.",
+                        button: "Continue to International Transfer") { showInternational = true }
+        case .investmentTrade:
+            handOffCard("Buy or sell an investment", systemImage: "chart.bar.xaxis",
+                        text: "A purchase with money already in your investment account changes your holding only. The cash was counted when you moved it in, so it isn't counted again.",
+                        button: "Continue to Trade") { showTrade = true }
+        default:
+            EmptyView()
+        }
+    }
+
+    private var loanSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Payment", selection: Binding(get: { model.loanPaymentKind }, set: { model.setLoanPaymentKind($0) })) {
+                Text(LoanPaymentKind.regular.title).tag(LoanPaymentKind.regular)
+                Text(LoanPaymentKind.extra.title).tag(LoanPaymentKind.extra)
+            }
+            .pickerStyle(.segmented)
+            Text("Payment breakdown").font(.subheadline.weight(.semibold))
+            Toggle("I'll add the breakdown later", isOn: Binding(get: { model.addsBreakdownLater }, set: { model.setBreakdownLater($0) }))
+                .tint(Theme.brand)
+                .accessibilityIdentifier("quickAdd.breakdownLater")
+            if model.addsBreakdownLater {
+                Text("The cash you paid is recorded now. What you owe changes only once you add the principal and interest from your statement.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    breakdownField("Principal", $model.allocationText.principal, id: "allocation.principal")
+                    breakdownField("Interest", $model.allocationText.interest, id: "allocation.interest")
+                    breakdownField("Fees", $model.allocationText.fees, id: "allocation.fees")
+                    if model.selectedLoan?.kind.hasEscrow == true {
+                        breakdownField("Escrow", $model.allocationText.escrow, id: "allocation.escrow")
+                        breakdownField("Insurance", $model.allocationText.insurance, id: "allocation.insurance")
+                    }
+                    breakdownField("Other charges", $model.allocationText.other, id: "allocation.other")
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func breakdownField(_ title: String, _ value: Binding<String>, id: String) -> some View {
+        LabeledContent(title) {
+            TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(id)
+        }
+        .frame(minHeight: 44)
+    }
+
+    @ViewBuilder
+    private func personalSection(_ p: TransactionPurpose) -> some View {
+        let debts = model.debtChoices
+        if !debts.isEmpty || p == .reimbursement {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(p == .reimbursement ? "Expense it pays back" : (model.labels.detail ?? "Related debt or receivable"))
+                    .font(.subheadline.weight(.semibold))
+                if p == .reimbursement {
+                    Picker("Expense", selection: Binding(get: { model.linkedExpenseId }, set: { model.selectLinkedExpense($0) })) {
+                        Text("Not linked").tag(UUID?.none)
+                        ForEach(model.reimbursableExpenses) { e in
+                            Text("\(e.title), \(CurrencyMath.format(e.amountMinorUnits, currencyCode: e.currencyCode)), \(e.date.formatted(date: .abbreviated, time: .omitted))")
+                                .tag(UUID?.some(e.id))
+                        }
+                    }
+                    .frame(minHeight: 44)
+                } else {
+                    Picker("Record", selection: Binding(get: { model.debtId }, set: { model.selectDebt($0) })) {
+                        if p == .moneyLent || p == .moneyBorrowed { Text("New record for this person").tag(UUID?.none) }
+                        else { Text("Choose").tag(UUID?.none) }
+                        ForEach(debts) { d in
+                            Text("\(d.counterparty), \(CurrencyMath.format(d.remainingMinorUnits, currencyCode: d.currencyCode)) \(d.direction.balanceTitle.lowercased())")
+                                .tag(UUID?.some(d.id))
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private func handOffCard(_ title: String, systemImage: String, text: String, button: String, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: systemImage).font(.headline)
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+            Button(action: action) {
+                Text(button).font(.headline).frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Theme.onBrand)
+            }
+            .buttonStyle(.borderedProminent).tint(Theme.brand)
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Inline guidance for what's still missing, and a short preview of what saving will do. Both appear only when
+    /// the entry needs them, so an ordinary expense shows neither.
+    @ViewBuilder
+    private var guidanceSection: some View {
+        let issues = model.entry.isEmpty ? model.issues.filter { $0.field != .breakdown } : model.issues
+        if !issues.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(issues) { issue in
+                    Label(issue.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("quickAdd.guidance")
+        }
+        let impact = model.impact
+        if !impact.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("What this does").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                ForEach(impact) { line in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(line.label).font(.subheadline)
+                        Spacer(minLength: 8)
+                        if let amount = line.amountMinorUnits {
+                            Text(CurrencyMath.format(amount, currencyCode: model.draft.currencyCode)).font(.subheadline.monospacedDigit().weight(.semibold))
+                        } else if let detail = line.detail {
+                            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(12)
+            .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityIdentifier("quickAdd.impact")
         }
     }
 
@@ -379,9 +773,6 @@ struct QuickCaptureView: View {
                     Toggle(model.draft.type == .expense ? "Refund (reduces spending)" : "Reversal (reduces income)",
                            isOn: Binding(get: { model.draft.isRefund }, set: { model.setRefund($0) }))
                 }
-                TextField("Notes", text: Binding(get: { model.draft.notes }, set: { model.setNotes($0) }), axis: .vertical)
-                    .lineLimit(2...4)
-                    .focused($textFocused)
                 Button { openFullEditor() } label: {
                     Label("Open Full Editor", systemImage: "square.and.pencil").frame(minHeight: 44)
                 }
@@ -459,7 +850,7 @@ struct QuickCaptureView: View {
                 Button { model.save() } label: {
                     HStack {
                         if model.phase == .saving { ProgressView().tint(Theme.onBrand) }
-                        Text(model.canSave || model.phase == .saving ? saveTitle : "Enter an Amount").font(.headline)
+                        Text(model.canSave || model.phase == .saving ? saveTitle : disabledSaveTitle).font(.headline)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(Theme.onBrand.opacity(model.canSave ? 1 : 0.85))
@@ -470,7 +861,8 @@ struct QuickCaptureView: View {
                 .buttonStyle(.plain)
                 .disabled(!model.canSave)
                 .accessibilityLabel(saveTitle)
-                .accessibilityHint(model.canSave ? "" : "Enter an amount first.")
+                .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? "Enter an amount first."))
+                .accessibilityIdentifier("quickAdd.save")
             }
         }
         .padding(.horizontal)
@@ -480,10 +872,31 @@ struct QuickCaptureView: View {
     }
 
     private var saveTitle: String {
+        switch model.activity {
+        case .loanPayment: return "Save Loan Payment"
+        case .cardRepayment: return "Save Card Payment"
+        case .investmentContribution, .investmentWithdrawal: return "Save Transfer"
+        case .personal, .purposed: return model.draft.type == .income ? "Save Income" : "Save Payment"
+        default: break
+        }
         switch model.draft.type {
-        case .income: "Save Income"
-        case .transfer: "Save Transfer"
-        default: model.draft.isRefund ? "Save Refund" : "Save Expense"
+        case .income: return "Save Income"
+        case .transfer: return "Save Transfer"
+        default: return model.draft.isRefund ? "Save Refund" : "Save Expense"
+        }
+    }
+
+    /// Says what the button still needs, so a disabled Save is never a mystery.
+    private var disabledSaveTitle: String {
+        if model.needsHandOff { return "Continue Above" }
+        if model.entry.minorUnits ?? 0 <= 0 { return "Enter an Amount" }
+        switch model.issues.first?.field {
+        case .destination: return model.selectedLoan == nil && model.activity == .loanPayment ? "Choose a Loan" : "Choose Where It Went"
+        case .person: return "Enter a Name"
+        case .debt: return "Choose a Record"
+        case .breakdown: return "Check the Breakdown"
+        case .currency: return "Check the Currency"
+        default: return saveTitle
         }
     }
 
@@ -573,7 +986,7 @@ struct QuickCaptureView: View {
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
-            Button("Done") { textFocused = false; amountFocused = false }
+            Button("Done") { textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false }
         }
     }
 

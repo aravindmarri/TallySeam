@@ -12,6 +12,10 @@ struct LoanPaymentDraft: Sendable {
     var allocation: LoanAllocation?
     /// When true and the payment is a regular one, the loan's next payment date (and its bill, if any) moves on a period.
     var advancesSchedule = true
+    /// The description the person typed in Quick Add. nil or blank keeps "<loan> payment".
+    var title: String?
+    /// The person's note for the transaction.
+    var notes: String?
 }
 
 /// A payment that was just recorded, with what is needed to undo it exactly.
@@ -31,6 +35,8 @@ struct RecordedLoanPayment: Sendable {
 final class LiabilityRepository {
     private let context: ModelContext
     private let calendar: Calendar
+    /// Depth of nested `transaction` calls; only the outermost one saves or rolls back.
+    private var batchDepth = 0
 
     init(context: ModelContext, calendar: Calendar = .current) {
         self.context = context
@@ -232,9 +238,12 @@ final class LiabilityRepository {
             let record = loan.record
             guard record.status.isOpen else { throw LiabilityError.loanClosed }
             guard try context.fetchCount(FetchDescriptor<LoanPayment>()) < LoanPaymentRecord.maximumPayments else { throw LiabilityError.tooMany }
+            let typedTitle = draft.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let typedNotes = draft.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             var t = TransactionRecord(transactionDate: draft.date, createdAt: now, updatedAt: now, amountMinorUnits: draft.amountMinorUnits,
                                       currencyCode: record.currencyCode, merchant: record.lender.isEmpty ? nil : record.lender,
-                                      title: "\(record.name) payment", transactionType: .expense,
+                                      title: typedTitle.isEmpty ? "\(record.name) payment" : typedTitle,
+                                      notes: typedNotes.isEmpty ? nil : typedNotes, transactionType: .expense,
                                       paymentMethodId: draft.paymentMethodId ?? record.paymentMethodId)
             let previousNext = loan.nextPaymentDate
             var previousBillDue: Date?
@@ -722,10 +731,83 @@ final class LiabilityRepository {
         return issues
     }
 
+    // MARK: Quick Add (one real-world money movement = one save)
+
+    /// Records what Quick Add built: a new transaction together with what it means (its purpose, a new personal debt
+    /// or a debt entry), or a loan payment through `recordPayment`, all in one save. If any part is refused, nothing
+    /// is kept. A transaction is never created twice, and nothing besides the one transaction moves money.
+    @discardableResult
+    func recordMovement(_ plan: MovementPlan, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        switch plan {
+        case .loanPayment(let draft):
+            let recorded = try recordPayment(draft, now: now)
+            return MovementReceipt(transaction: recorded.transaction, loanPayment: recorded)
+        case .entry(let draft, let purpose, let fallbackTitle):
+            return try transaction {
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                if var p = purpose {
+                    p.transactionId = record.id
+                    try classify(p, now: now)
+                }
+                return MovementReceipt(transaction: record)
+            }
+        case .newDebt(let draft, let debt, let fallbackTitle):
+            return try transaction {
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                var d = debt
+                d.transactionId = record.id
+                d.originalMinorUnits = record.amountMinorUnits
+                d.currencyCode = record.currencyCode
+                d.date = record.transactionDate
+                let created = try createDebt(d, now: now)
+                return MovementReceipt(transaction: record, createdDebtId: created.id)
+            }
+        case .debtEntry(let draft, let debtId, let kind, let fallbackTitle):
+            return try transaction {
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                try addDebtEntry(PersonalDebtEntryRecord(debtId: debtId, kind: kind, amountMinorUnits: record.amountMinorUnits,
+                                                         date: record.transactionDate, transactionId: record.id, createdAt: now), now: now)
+                return MovementReceipt(transaction: record)
+            }
+        }
+    }
+
+    /// Undoes `recordMovement` exactly, in one save: the transaction and everything linked to it, and a personal debt
+    /// only when that same save created it.
+    func undoMovement(_ receipt: MovementReceipt) throws {
+        if let payment = receipt.loanPayment { return try undo(payment) }
+        try transaction {
+            let id = receipt.transaction.id
+            guard let t = try transactionRow(id) else { throw LiabilityError.transactionNotFound }
+            if let debtId = receipt.createdDebtId, let row = try debtRow(debtId) {
+                for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == debtId })) { context.delete(e) }
+                context.delete(row)
+            }
+            try SplitRepository(context: context).transactionDeleted(id)
+            try SubscriptionRepository(context: context).targetDeleted(id)
+            try transactionDeleted(id)
+            context.delete(t)
+        }
+    }
+
+    private func insertNew(_ draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], fallbackTitle: String?,
+                           now: Date) throws -> TransactionRecord {
+        guard draft.editingId == nil else { throw LiabilityError.transactionAlreadyLinked }
+        let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now, calendar: calendar,
+                                          fallbackTitle: fallbackTitle ?? TransactionRepository.fallbackTitle(for: draft, context: context))
+        context.insert(MoneyTransaction(record: record))
+        return record
+    }
+
     // MARK: Helpers
 
     /// Runs `body` and saves. On any error the context is rolled back, so nothing half-written is left pending.
+    /// Calls made inside another call's body join that one save (Quick Add records a transaction and its purpose or
+    /// personal debt this way), so either everything is kept or nothing is.
     private func transaction<T>(_ body: () throws -> T) throws -> T {
+        if batchDepth > 0 { return try body() }
+        batchDepth += 1
+        defer { batchDepth -= 1 }
         do {
             let result = try body()
             try context.save()

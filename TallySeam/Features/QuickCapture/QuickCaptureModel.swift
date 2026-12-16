@@ -67,6 +67,9 @@ enum QuickCaptureLoader {
         var methods: [QuickCaptureMethod]
         /// True when `records` is the whole history (fewer than the limit came back).
         var isComplete: Bool
+        /// Open loans and personal debts a transfer can pay (Quick Add 3.0).
+        var loans: [MovementLoan] = []
+        var debts: [MovementDebt] = []
     }
 
     static func load(context: ModelContext, limit: Int = historyLimit) throws -> Snapshot {
@@ -79,7 +82,10 @@ enum QuickCaptureLoader {
             QuickCaptureMethod(id: $0.id, name: $0.name, type: $0.type, isActive: $0.isActive)
         }
         let records = try context.fetch(recent).map(\.record)
-        return Snapshot(records: records, categories: categories, methods: methods, isComplete: records.count < limit)
+        // Loans and debts are a convenience here: without them Quick Add still records ordinary entries.
+        let liabilities = (try? MovementLoader.load(context: context)) ?? (loans: [], debts: [])
+        return Snapshot(records: records, categories: categories, methods: methods, isComplete: records.count < limit,
+                        loans: liabilities.loans, debts: liabilities.debts)
     }
 
     /// Transactions on one day, for duplicate hints when the user picks a date older than the loaded history.
@@ -128,6 +134,37 @@ final class QuickCaptureModel {
 
     private let saver: any TransactionSaving
     private let drafts: (any InboxDraftSaving)?
+    /// Loan payments, purposes and personal debts (Quick Add 3.0). nil keeps Quick Add to ordinary entries.
+    private let movements: (any MoneyMovementSaving)?
+
+    // MARK: Money movement state (Quick Add 3.0)
+
+    private(set) var loans: [MovementLoan] = []
+    private(set) var debts: [MovementDebt] = []
+    /// Recent expenses a reimbursement can be linked to.
+    private(set) var recentExpenses: [MovementExpense] = []
+    /// Where a transfer's money went. nil until the person chooses.
+    private(set) var destination: MovementDestination?
+    /// The purpose the person chose. nil means ordinary (expense, income) or the destination's suggestion (transfer).
+    private(set) var chosenPurpose: TransactionPurpose?
+    /// The person for a personal payment, as typed. Saved as the purpose's counterparty, never as a merchant.
+    private(set) var personName = ""
+    /// The existing personal debt a payment adds to or settles.
+    private(set) var debtId: UUID?
+    /// The expense a reimbursement pays back.
+    private(set) var linkedExpenseId: UUID?
+    private(set) var loanPaymentKind: LoanPaymentKind = .regular
+    /// The loan payment breakdown as typed. Used only when `addsBreakdownLater` is off.
+    var allocationText = AllocationText()
+    /// "I'll add the breakdown later": the cash is recorded, principal is not touched.
+    private(set) var addsBreakdownLater = true
+    /// Said when a selection put the entry in another currency, so a change of currency is never silent.
+    private(set) var currencyNotice: String?
+    /// The currency Quick Add opened with (Settings, or the record being repeated or finished).
+    let baseCurrencyCode: String
+    /// The entry's currency before a loan or debt moved it, to put back when that selection is undone.
+    private var currencyBeforeSelection: String?
+    private var lastReceipt: MovementReceipt?
     private let calendar: Calendar
     /// The inbox draft being finished, when opened from the Financial Inbox.
     private(set) var resumingDraft: InboxDraftRecord?
@@ -141,10 +178,16 @@ final class QuickCaptureModel {
     private var oldestLoadedDay: Date?
 
     init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil,
-         calendar: Calendar = .current, now: Date = .now) {
+         movements: (any MoneyMovementSaving)? = nil, calendar: Calendar = .current, now: Date = .now) {
         self.saver = saver
         self.drafts = drafts
+        self.movements = movements
         self.calendar = calendar
+        switch route {
+        case .repeating(let r): baseCurrencyCode = r.currencyCode
+        case .draft(let r): baseCurrencyCode = r.currencyCode
+        default: baseCurrencyCode = currencyCode
+        }
         switch route {
         case .new(let type):
             let t: TransactionType = type == .adjustment ? .expense : type
@@ -184,6 +227,12 @@ final class QuickCaptureModel {
     func load(_ snapshot: QuickCaptureLoader.Snapshot, now: Date = .now) {
         categories = snapshot.categories
         methods = snapshot.methods
+        loans = snapshot.loans
+        debts = snapshot.debts
+        recentExpenses = snapshot.records.filter { $0.transactionType == .expense && !$0.isRefund }
+            .sorted { ($1.transactionDate, $1.id.uuidString) < ($0.transactionDate, $0.id.uuidString) }
+            .prefix(40)
+            .map { MovementExpense(id: $0.id, title: $0.title, date: $0.transactionDate, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode) }
         suggestions = QuickCaptureSuggestions(records: snapshot.records, categories: snapshot.categories.map(\.option),
                                               methods: snapshot.methods, now: now, calendar: calendar)
         oldestLoadedDay = snapshot.isComplete ? .distantPast : snapshot.records.map(\.transactionDate).min().map { calendar.startOfDay(for: $0) }
@@ -228,7 +277,7 @@ final class QuickCaptureModel {
     /// A payment a Shortcuts automation captured (Phase 10). It is finished only in the Tally Tap review, which asks
     /// whether it went through; the inbox never opens it here, and saving or the full editor refuse it if it arrives.
     var isCapturedPayment: Bool { resumingDraft?.source.needsPaymentConfirmation == true }
-    var canSave: Bool { phase == .editing && (entry.minorUnits ?? 0) > 0 }
+    var canSave: Bool { phase == .editing && (entry.minorUnits ?? 0) > 0 && issues.isEmpty && !needsHandOff }
 
     /// "Finish Later" is offered for expenses and income when the inbox is available.
     var offersSaveToInbox: Bool { drafts != nil && InboxDraftRecord.allowedTypes.contains(draft.type) }
@@ -326,6 +375,7 @@ final class QuickCaptureModel {
         }
         if type != .income && type != .expense { draft.isRefund = false }
         if type != .transfer { draft.transferDestinationPaymentMethodId = nil }
+        resetMovement()
         if !userChoseMethod { draft.paymentMethodId = nil; suggestDefaultMethod() }
         if !userChoseCategory { applyMerchantCategory() }
     }
@@ -340,13 +390,21 @@ final class QuickCaptureModel {
     func selectMethod(_ id: UUID?) {
         guard phase == .editing else { return }
         draft.paymentMethodId = id
+        // The source can never also be the destination.
+        if let id, destination?.paymentMethodId == id { chooseDestination(nil) }
         userChoseMethod = true
         provenance.paymentMethodSuggested = false
     }
 
+    /// A transfer to one of the person's own accounts, cards or investment accounts, by account id.
     func selectDestination(_ id: UUID?) {
         guard phase == .editing else { return }
-        draft.transferDestinationPaymentMethodId = id
+        guard let id, let type = methodType(id) else { return chooseDestination(nil) }
+        switch type {
+        case .creditCard: chooseDestination(.card(id))
+        case .investment: chooseDestination(.investmentAccount(id))
+        default: chooseDestination(.account(id))
+        }
     }
 
     func setMerchant(_ text: String) {
@@ -356,6 +414,8 @@ final class QuickCaptureModel {
     }
 
     func setNotes(_ text: String) { if phase == .editing { draft.notes = text } }
+    /// The description (the transaction's title). Optional: a blank one is filled from the category or purpose.
+    func setDescription(_ text: String) { if phase == .editing { draft.title = text } }
     func setRefund(_ on: Bool) { if phase == .editing, draft.type == .income || draft.type == .expense { draft.isRefund = on } }
     func setDate(_ date: Date) { if phase == .editing { draft.date = date } }
 
@@ -403,6 +463,8 @@ final class QuickCaptureModel {
         userChoseCategory = draft.categoryId != nil
         userChoseMethod = draft.paymentMethodId != nil
         provenance = QuickCaptureProvenance()
+        resetMovement()
+        syncDestinationFromDraft()
     }
 
     private func suggestDefaultMethod() {
@@ -431,7 +493,10 @@ final class QuickCaptureModel {
         var d = draft
         d.amountText = entry.text
         if d.type == .transfer && d.resolvedTitle.isEmpty {
-            d.title = isRepaymentTransfer ? "Card payment" : "Transfer"
+            switch effectivePurpose {
+            case .some(let p) where p != .internalTransfer && p != .creditCardRepayment && !isRepaymentTransfer: d.title = p.title
+            default: d.title = isRepaymentTransfer ? "Card payment" : "Transfer"
+            }
         }
         return QuickCaptureDrafts.withTitle(d, categoryName: d.type.categoryKind == nil ? nil : categoryName(d.categoryId))
     }
@@ -441,17 +506,24 @@ final class QuickCaptureModel {
     /// When finishing an inbox draft, the transaction is saved and the draft removed in one save.
     func save(now: Date = .now) {
         guard phase == .editing else { return }
-        phase = .saving
-        var toSave = draftForSaving
-        // With no title, merchant or category, the type names it ("Income"), as "Transfer" does, so Save never
-        // stops at a title field Quick Add doesn't show. The merchant is never made up. The full editor isn't
-        // given this title: there the person can type one.
-        if toSave.resolvedTitle.isEmpty {
-            toSave.title = toSave.type == .income ? "Income" : (toSave.isRefund ? "Refund" : "Expense")
+        // Anything still missing is already shown inline; Save never reveals an unexplained error.
+        if let first = issues.first {
+            errorMessage = first.message
+            return
         }
+        guard !needsHandOff else { return }
+        phase = .saving
+        // A blank description and merchant are fine: the title comes from the category, the purpose or the type
+        // (`TransactionDraft.makeRecord`), and the merchant is never made up.
+        let toSave = draftForSaving
         do {
             let record: TransactionRecord
-            if let resuming = resumingDraft, let drafts {
+            if allowsAdvanced, let movements, let plan = movementPlan(from: toSave) {
+                let receipt = try movements.record(plan, categoryKinds: categoryKinds, now: now)
+                lastReceipt = receipt
+                confirmedDraft = nil
+                record = receipt.transaction
+            } else if let resuming = resumingDraft, let drafts {
                 do {
                     record = try drafts.confirmDraft(id: resuming.id, as: toSave, categoryKinds: categoryKinds, now: now)
                 } catch RepositoryError.notFound {
@@ -461,6 +533,7 @@ final class QuickCaptureModel {
             } else {
                 record = try saver.save(toSave, categoryKinds: categoryKinds, now: now)
                 confirmedDraft = nil
+                lastReceipt = nil
             }
             lastSaved = toSave
             suggestions?.recordSaved(record)
@@ -505,8 +578,11 @@ final class QuickCaptureModel {
         }
         resumingDraft = nil
         confirmedDraft = nil
+        lastReceipt = nil
         userChoseCategory = false
         provenance.categorySuggested = false
+        resetMovement()
+        syncDestinationFromDraft()
         phase = .editing
     }
 
@@ -520,7 +596,10 @@ final class QuickCaptureModel {
             return
         }
         do {
-            if let restored = confirmedDraft, let drafts {
+            if let receipt = lastReceipt, let movements {
+                try movements.undo(receipt)
+                lastReceipt = nil
+            } else if let restored = confirmedDraft, let drafts {
                 // Finishing a draft is undone by deleting that transaction and putting the draft back.
                 try drafts.undoConfirmation(transactionId: record.id, restoring: restored)
                 confirmedDraft = nil
@@ -536,5 +615,309 @@ final class QuickCaptureModel {
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "The transaction couldn't be removed."
         }
+    }
+
+    // MARK: Money movement (Quick Add 3.0)
+
+    /// Loan payments, purposes and personal debts are offered when they can be saved in one save, which isn't the
+    /// case while finishing a Financial Inbox entry (the inbox removes the draft in its own save). A purpose can be
+    /// added to that transaction afterwards from its details.
+    var allowsAdvanced: Bool { movements != nil && resumingDraft == nil }
+
+    /// The purpose that will be saved: the person's choice, otherwise a transfer destination's suggestion.
+    var effectivePurpose: TransactionPurpose? {
+        if let chosenPurpose { return chosenPurpose }
+        guard draft.type == .transfer, let destination else { return nil }
+        return MovementPurposes.suggested(sourceType: methodType(draft.paymentMethodId), destination: destination,
+                                          destinationType: methodType(destination.paymentMethodId))
+    }
+
+    var activity: MovementActivity { MovementActivity.resolve(type: draft.type, destination: destination, purpose: effectivePurpose) }
+    var labels: MovementLabels { MovementLabels.of(activity) }
+
+    var selectedLoan: MovementLoan? {
+        guard case .loan(let id) = destination else { return nil }
+        return loans.first { $0.id == id }
+    }
+
+    var selectedDebt: MovementDebt? { debtId.flatMap { id in debts.first { $0.id == id } } }
+
+    func methodType(_ id: UUID?) -> PaymentMethodType? { id.flatMap { id in methods.first { $0.id == id }?.type } }
+
+    var destinationGroups: [(group: DestinationGroup, options: [DestinationOption])] {
+        let all = MovementCatalog.destinations(sourceId: draft.paymentMethodId, methods: methods, loans: loans, debts: debts,
+                                               currencyCode: draft.currencyCode)
+        guard allowsAdvanced else {
+            // Finishing an inbox entry: only the person's own accounts and cards.
+            return all.filter { $0.group == .myAccounts || $0.group == .creditCards || $0.group == .investments }
+                .map { (g, options) in (g, options.filter { $0.destination != .investmentTrade }) }
+                .filter { !$0.options.isEmpty }
+        }
+        return all
+    }
+
+    func destinationTitle(_ d: MovementDestination?) -> String? {
+        guard let d else { return nil }
+        for (_, options) in destinationGroups { if let o = options.first(where: { $0.destination == d }) { return o.title } }
+        return nil
+    }
+
+    /// Purposes the person may pick for this entry. Empty when nothing needs choosing.
+    var purposeChoices: [TransactionPurpose] {
+        guard allowsAdvanced else { return [] }
+        switch draft.type {
+        case .transfer: return destination.map(MovementPurposes.transferChoices) ?? []
+        case .income, .expense: return draft.isRefund ? [] : MovementPurposes.choices(for: draft.type)
+        case .adjustment: return []
+        }
+    }
+
+    /// Existing personal debts this payment can belong to, in its currency first.
+    var debtChoices: [MovementDebt] {
+        guard case .personal(let p) = activity else { return [] }
+        let candidates: [MovementDebt]
+        switch p {
+        case .moneyLent: candidates = debts.filter { $0.direction == .lent }
+        case .loanRepaymentReceived: candidates = debts.filter { $0.direction == .lent && $0.remainingMinorUnits > 0 }
+        case .moneyBorrowed: candidates = debts.filter { $0.direction == .borrowed }
+        case .borrowedMoneyRepaid: candidates = debts.filter { $0.direction == .borrowed && $0.remainingMinorUnits > 0 }
+        default: return []
+        }
+        return candidates.sorted { ($0.currencyCode == draft.currencyCode ? 0 : 1, $0.counterparty) < ($1.currencyCode == draft.currencyCode ? 0 : 1, $1.counterparty) }
+    }
+
+    /// Expenses a reimbursement can pay back: same currency, at least as large.
+    var reimbursableExpenses: [MovementExpense] {
+        guard effectivePurpose == .reimbursement else { return [] }
+        let amount = entry.minorUnits ?? 0
+        return recentExpenses.filter { $0.currencyCode == draft.currencyCode && $0.amountMinorUnits >= amount && $0.id != lastReceipt?.transaction.id }
+    }
+
+    /// The loan payment breakdown, or nil for "I'll add the breakdown later".
+    var allocation: LoanAllocation? { addsBreakdownLater ? nil : allocationText.allocation(currencyCode: draft.currencyCode) }
+
+    var movementInput: MovementInput {
+        var i = MovementInput(type: draft.type, amountMinorUnits: entry.minorUnits, currencyCode: draft.currencyCode,
+                              sourceId: draft.paymentMethodId, destination: destination, purpose: effectivePurpose)
+        i.counterparty = personName
+        i.debt = selectedDebt
+        i.loan = selectedLoan
+        if !addsBreakdownLater {
+            i.allocation = allocationText.allocation(currencyCode: draft.currencyCode)
+            i.allocationTextInvalid = i.allocation == nil
+        }
+        return i
+    }
+
+    /// What is still needed before Save, shown inline where it applies. Merchant, description and notes never are.
+    var issues: [MovementIssue] {
+        guard phase == .editing else { return [] }
+        return MovementValidation.issues(movementInput)
+    }
+
+    /// International transfers and investment trades continue in their own forms (both currencies; shares and price).
+    var needsHandOff: Bool { activity == .international || activity == .investmentTrade }
+
+    var impact: [ImpactLine] {
+        // A transfer says nothing about its effect until it knows where the money went.
+        if draft.type == .transfer && destination == nil { return [] }
+        return MovementImpact.preview(activity: activity, amountMinorUnits: entry.minorUnits, allocation: allocation, debt: selectedDebt,
+                               destinationName: destinationTitle(destination))
+    }
+
+    /// Chooses where a transfer's money went. A loan or debt in another currency moves the entry to that currency,
+    /// says so, and clears the amount so it is typed in that currency: an amount is never converted or reinterpreted.
+    func chooseDestination(_ d: MovementDestination?) {
+        guard phase == .editing, draft.type == .transfer else { return }
+        if let id = d?.paymentMethodId, id == draft.paymentMethodId { return }
+        destination = d
+        chosenPurpose = nil
+        draft.transferDestinationPaymentMethodId = d?.paymentMethodId
+        debtId = nil
+        linkedExpenseId = nil
+        loanPaymentKind = .regular
+        allocationText = AllocationText()
+        addsBreakdownLater = true
+        switch d {
+        case .loan:
+            if let loan = selectedLoan { useCurrency(loan.currencyCode, reason: loan.name) }
+        case .borrowedFrom(let id):
+            debtId = id
+            if let debt = selectedDebt { useCurrency(debt.currencyCode, reason: "Money borrowed from \(debt.counterparty)") }
+        default:
+            restoreCurrency()
+        }
+    }
+
+    /// The person's purpose. Choosing the ordinary one clears it.
+    func choosePurpose(_ p: TransactionPurpose?) {
+        guard phase == .editing else { return }
+        let ordinary: Set<TransactionPurpose> = [.expense, .income, .unclassified]
+        chosenPurpose = p.flatMap { ordinary.contains($0) ? nil : $0 }
+        debtId = nil
+        linkedExpenseId = nil
+        if case .borrowedFrom(let id) = destination { debtId = id }
+        if draft.type != .transfer, chosenPurpose != nil, MovementPurposes.isPersonal(chosenPurpose!) || chosenPurpose == .dividend || chosenPurpose == .investmentIncome || chosenPurpose == .investmentFee {
+            // A category describes ordinary spending; a personal or investment purpose doesn't use one.
+            if !userChoseCategory { draft.categoryId = nil; provenance.categorySuggested = false }
+        }
+        restoreCurrency()
+    }
+
+    func setPersonName(_ text: String) { if phase == .editing { personName = text } }
+
+    /// An existing debt for this person. A debt in another currency moves the entry to it, said plainly.
+    func selectDebt(_ id: UUID?) {
+        guard phase == .editing else { return }
+        debtId = id
+        if let debt = selectedDebt {
+            personName = debt.counterparty
+            useCurrency(debt.currencyCode, reason: "That record")
+        } else {
+            restoreCurrency()
+        }
+    }
+
+    func selectLinkedExpense(_ id: UUID?) { if phase == .editing { linkedExpenseId = id } }
+    func setLoanPaymentKind(_ kind: LoanPaymentKind) { if phase == .editing { loanPaymentKind = kind } }
+    func setBreakdownLater(_ later: Bool) { if phase == .editing { addsBreakdownLater = later } }
+
+    /// Fills the loan's usual payment, only when the person asks.
+    func useLoanPayment() {
+        guard phase == .editing, let amount = selectedLoan?.paymentMinorUnits, amount > 0 else { return }
+        entry = AmountEntry(minorUnits: amount, currencyCode: draft.currencyCode)
+        draft.amountText = entry.text
+    }
+
+    /// A transfer copied from a record (repeat, Add Another) keeps its destination account.
+    private func syncDestinationFromDraft() {
+        guard draft.type == .transfer, destination == nil, let id = draft.transferDestinationPaymentMethodId,
+              let type = methodType(id) else { return }
+        switch type {
+        case .creditCard: destination = .card(id)
+        case .investment: destination = .investmentAccount(id)
+        default: destination = .account(id)
+        }
+    }
+
+    private func resetMovement() {
+        destination = nil
+        chosenPurpose = nil
+        personName = ""
+        debtId = nil
+        linkedExpenseId = nil
+        loanPaymentKind = .regular
+        allocationText = AllocationText()
+        addsBreakdownLater = true
+        // Only a currency Quick Add switched to for a loan or debt is put back; a repeated or finished record keeps its own.
+        restoreCurrency()
+        currencyNotice = nil
+    }
+
+    /// Moves the entry to a loan's or debt's currency. The amount is cleared, never converted, and the change is said.
+    private func useCurrency(_ code: String, reason: String) {
+        guard code != draft.currencyCode else { return }
+        if currencyBeforeSelection == nil { currencyBeforeSelection = draft.currencyCode }
+        let hadAmount = !entry.isEmpty
+        setEntryCurrency(code)
+        currencyNotice = code == currencyBeforeSelection
+            ? nil
+            : "\(reason) is in \(code), so this is recorded in \(code)." + (hadAmount ? " Enter the amount in \(code)." : "")
+        if code == currencyBeforeSelection { currencyBeforeSelection = nil }
+    }
+
+    /// Puts back the currency the entry had before a selection moved it, clearing the amount typed in the other one.
+    private func restoreCurrency() {
+        guard let code = currencyBeforeSelection else { return }
+        currencyBeforeSelection = nil
+        let hadAmount = !entry.isEmpty
+        if code != draft.currencyCode { setEntryCurrency(code) }
+        currencyNotice = hadAmount ? "Back to \(code). Enter the amount again." : nil
+    }
+
+    private func setEntryCurrency(_ code: String) {
+        entry = AmountEntry(currencyCode: code)
+        draft.currencyCode = code
+        draft.amountText = ""
+    }
+
+    /// The plan for an entry that is more than an ordinary expense, income or transfer between the person's own
+    /// accounts. nil keeps the ordinary save, so ordinary entries are saved exactly as before.
+    func movementPlan(from toSave: TransactionDraft) -> MovementPlan? {
+        let purpose = effectivePurpose
+        switch activity {
+        case .expense, .income:
+            return nil
+        case .internalTransfer:
+            guard let p = purpose, p != .internalTransfer else { return nil }
+            return .entry(toSave, purpose: classification(p), fallbackTitle: nil)
+        case .cardRepayment, .investmentContribution, .investmentWithdrawal:
+            guard let p = purpose else { return nil }
+            return .entry(toSave, purpose: classification(p), fallbackTitle: nil)
+        case .loanPayment:
+            guard let loan = selectedLoan, let amount = entry.minorUnits else { return nil }
+            var d = LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: toSave.date, paymentMethodId: toSave.paymentMethodId,
+                                     kind: loanPaymentKind, allocation: allocation)
+            d.advancesSchedule = loanPaymentKind == .regular
+            d.title = draft.title
+            d.notes = draft.notes
+            return .loanPayment(d)
+        case .international, .investmentTrade:
+            return nil
+        case .personal(let p):
+            let out = moneyOutDraft(toSave, purpose: p)
+            switch p {
+            case .moneyLent, .moneyBorrowed:
+                if let debt = selectedDebt { return .debtEntry(out, debtId: debt.id, kind: .increase, fallbackTitle: personalTitle(p)) }
+                let debt = PersonalDebtRecord(direction: p == .moneyLent ? .lent : .borrowed, counterparty: personName,
+                                              originalMinorUnits: entry.minorUnits ?? 0, currencyCode: draft.currencyCode, date: toSave.date,
+                                              createdAt: toSave.date)
+                return .newDebt(out, debt, fallbackTitle: personalTitle(p))
+            case .loanRepaymentReceived, .borrowedMoneyRepaid:
+                guard let debt = selectedDebt else { return nil }
+                return .debtEntry(out, debtId: debt.id, kind: .repayment, fallbackTitle: personalTitle(p))
+            default:
+                return .entry(out, purpose: classification(p), fallbackTitle: personalTitle(p))
+            }
+        case .purposed(let p):
+            return .entry(moneyOutDraft(toSave, purpose: p), purpose: classification(p), fallbackTitle: p.title)
+        }
+    }
+
+    /// A transfer to a person or someone else's account leaves the person's accounts: it is recorded as money out
+    /// (an expense the purpose keeps out of spending when it should), never as a transfer between their own accounts.
+    private func moneyOutDraft(_ d: TransactionDraft, purpose: TransactionPurpose) -> TransactionDraft {
+        guard d.type == .transfer else { return d }
+        var out = d
+        out.type = CashDirection.ofPurpose(purpose) == .moneyIn ? .income : .expense
+        out.transferDestinationPaymentMethodId = nil
+        out.categoryId = nil
+        if [TransactionPurpose.giftGiven, .familySupport, .splitSettlement, .externalPayment, .reimbursableExpense, .moneyLent,
+            .borrowedMoneyRepaid].contains(purpose), out.title == "Transfer" || out.title == purpose.title {
+            out.title = ""
+        }
+        return out
+    }
+
+    private func personalTitle(_ p: TransactionPurpose) -> String {
+        let name = (selectedDebt?.counterparty ?? personName).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return p.title }
+        switch p {
+        case .moneyLent: return "Lent to \(name)"
+        case .moneyBorrowed: return "Borrowed from \(name)"
+        case .loanRepaymentReceived: return "Repayment from \(name)"
+        case .borrowedMoneyRepaid: return "Repayment to \(name)"
+        case .giftGiven: return "Gift to \(name)"
+        case .giftReceived: return "Gift from \(name)"
+        case .reimbursement: return "Reimbursement from \(name)"
+        default: return "\(p.title): \(name)"
+        }
+    }
+
+    private func classification(_ p: TransactionPurpose) -> TransactionClassificationRecord {
+        let name = personName.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The id is replaced by the saved transaction's id in the same save.
+        return TransactionClassificationRecord(transactionId: UUID(), purpose: p, counterparty: name.isEmpty ? nil : name,
+                                               linkedTransactionId: p == .reimbursement ? linkedExpenseId : nil, confirmedAt: .now)
     }
 }

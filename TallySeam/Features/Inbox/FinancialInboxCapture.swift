@@ -87,7 +87,7 @@ struct FinancialInboxCaptureModifier: ViewModifier {
             .onChange(of: scanner.isProcessing) { _, busy in capture.isProcessing = busy }
             .sheet(item: $review) { ReceiptReviewView(state: $0) }
             .sheet(item: $quickCapture, onDismiss: openPendingEditor) { route in
-                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts)
+                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
             }
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .overlay {

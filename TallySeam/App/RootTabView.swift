@@ -47,7 +47,7 @@ struct RootTabView: View {
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
         .sheet(item: quickCaptureBinding, onDismiss: openPendingEditor) { route in
             QuickCaptureView(route: route, currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode,
-                             saver: app.transactions, drafts: app.inboxDrafts)
+                             saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
         }
         .sheet(item: inboxBinding) { FinancialInboxSheet(route: $0) }
         // Closing Catch-Up pauses a session in progress, so Home can offer to pick it up again.

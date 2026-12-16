@@ -86,6 +86,45 @@ final class InvestmentRepository {
         try context.save()
     }
 
+    /// Records a purchase or sale made with money already in an investment account (Quick Add). Only the holding
+    /// changes: shares, average cost (a purchase's price and fees are folded in) and the price the person typed. No
+    /// transaction is created, because the cash was already moved by a contribution, so nothing is counted twice.
+    /// A new holding is created only by a purchase the person entered, never by a transfer. Selling every share
+    /// removes the holding. One save.
+    /// - Returns: the holding after the trade, or nil when it was sold in full.
+    @discardableResult
+    func recordTrade(_ trade: InvestmentTrade, holding: Investment?, name: String, kind: InvestmentKind, now: Date = .now) throws -> Investment? {
+        let ticker = try validate(ticker: holding?.ticker ?? trade.ticker, shareMicros: trade.quantityMicros, prices: [trade.priceMinorUnits])
+        let before = holding.map { HoldingPosition(shareMicros: $0.shareMicros, averageCostMinorUnits: $0.purchasePriceMinorUnits) }
+        let after = try InvestmentTradeMath.apply(trade, to: before, holdingCurrency: holding?.currencyCode)
+        var result: Investment?
+        if let i = holding {
+            if after.shareMicros == 0 {
+                context.delete(i)
+            } else {
+                i.shareMicros = after.shareMicros
+                i.purchasePriceMinorUnits = after.averageCostMinorUnits
+                if i.currentPriceMinorUnits != trade.priceMinorUnits { i.priceUpdatedAt = now }
+                i.currentPriceMinorUnits = trade.priceMinorUnits
+                result = i
+            }
+        } else {
+            let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let i = Investment(ticker: ticker, name: n.isEmpty ? ticker : n, kind: kind, shareMicros: after.shareMicros,
+                               purchasePriceMinorUnits: after.averageCostMinorUnits, currentPriceMinorUnits: trade.priceMinorUnits,
+                               currencyCode: trade.currencyCode, priceUpdatedAt: now, createdAt: now)
+            context.insert(i)
+            result = i
+        }
+        do {
+            try logger.measure(.investmentSave) { try context.save() }
+        } catch {
+            context.rollback()
+            throw error
+        }
+        return result
+    }
+
     private func validate(ticker: String, shareMicros: Int64, prices: [Int64]) throws -> String {
         let t = Self.cleanTicker(ticker)
         guard !t.isEmpty, t.count <= 20 else { throw InvestmentError.missingTicker }

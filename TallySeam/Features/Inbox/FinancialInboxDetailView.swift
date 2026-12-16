@@ -67,7 +67,7 @@ struct FinancialInboxDetailView: View {
         .sheet(item: $review) { ReceiptReviewView(state: $0) }
         .sheet(item: $screenshotList) { request in ScreenshotBatchSheet(currency: currency, initialItem: request.itemId) }
         .sheet(item: $quickCapture) { route in
-            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts)
+            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
         }
         .sheet(item: $tallyTapReview) { request in
             NavigationStack { TallyTapReviewView(draftId: request.draftId) }

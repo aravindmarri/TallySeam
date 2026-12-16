@@ -28,6 +28,8 @@ final class AppContainer {
     let dailyReminders: DailyReminderService
     /// Unfinished Quick Capture entries saved to the Financial Inbox (schema 9.0.0).
     let inboxDrafts: InboxDraftRepository
+    /// Quick Add 3.0: loan payments, purposes and personal debts recorded with their transaction in one save.
+    let movements: MoneyMovementRepository
     /// "Not a duplicate" decisions made in the Financial Inbox (pairs of ids only, no amounts).
     let inboxDismissals: FinancialInboxDismissals
     /// Files picked this session (Import tab and Financial Inbox). Memory only.
@@ -107,6 +109,7 @@ final class AppContainer {
         self.dailyReviews = DailyReviewRepository(context: persistence.context)
         self.dailyReminders = DailyReminderService(reviews: dailyReviews, scheduler: notificationScheduler)
         self.inboxDrafts = InboxDraftRepository(context: persistence.context, logger: diagnostics)
+        self.movements = MoneyMovementRepository(context: persistence.context)
         self.inboxDismissals = inboxDismissals
         self.importCenter = ImportCenterModel()
         self.catchUp = CatchUpSessionController(preferences: catchUpPreferences)

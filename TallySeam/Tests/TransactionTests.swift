@@ -43,10 +43,15 @@ import Testing
         #expect(throws: TransactionDraft.ValidationError.zeroAmount) { try d.makeRecord(categoryKinds: [:]) }
     }
 
-    @Test func missingTitleRejected() {
+    /// Quick Add 3.0: a blank description and merchant are optional everywhere. The title falls back to the type's
+    /// name (or the caller's category name), and the merchant is never made up.
+    @Test func blankTitleAndMerchantSaveWithAGenericTitle() throws {
         var d = TransactionDraft(currencyCode: "USD")
         d.amountText = "5"
-        #expect(d.validationErrors(categoryKinds: [:]) == [.missingTitle])
+        #expect(d.validationErrors(categoryKinds: [:]).isEmpty)
+        let r = try d.makeRecord(categoryKinds: [:])
+        #expect(r.title == "Expense")
+        #expect(r.merchant == nil)
     }
 
     @Test func categoryKindMustMatchType() {
