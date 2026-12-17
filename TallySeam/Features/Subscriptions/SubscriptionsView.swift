@@ -61,6 +61,8 @@ struct SubscriptionsView: View {
     @State private var renaming: SubscriptionType?
     @State private var renameText = ""
     @State private var errorMessage: String?
+    @State private var pendingTypeDelete: SubscriptionType?
+    @State private var deleteFailure: String?
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
@@ -128,8 +130,8 @@ struct SubscriptionsView: View {
             Section {
                 ForEach(types) { t in
                     Label(t.name, systemImage: t.symbol)
-                        .swipeActions {
-                            Button("Delete", role: .destructive) { run { try app.subscriptions.deleteType(t) } }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            AskFirstDeleteButton { pendingTypeDelete = t }
                             Button("Rename") { renameText = t.name; renaming = t }
                         }
                 }
@@ -151,6 +153,14 @@ struct SubscriptionsView: View {
         .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete Subscription Type?", item: $pendingTypeDelete) { t in
+            "“\(t.name)”. Subscriptions of this type are kept and lose only the type."
+        } perform: { t in
+            do { try app.subscriptions.deleteType(t) } catch {
+                deleteFailure = (error as? LocalizedError)?.errorDescription ?? "This couldn't be deleted."
+            }
+        }
     }
 
     private func makeGroups(subscriptionCategoryIds: Set<UUID>, typeOf: [UUID: UUID]) -> [SubGroup] {

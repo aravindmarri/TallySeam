@@ -3,6 +3,25 @@ import SwiftUI
 struct TransactionRow: View {
     let transaction: MoneyTransaction
     var category: SpendingCategory?
+    /// What the transaction was for, when the person said (a loan payment, money lent, a reimbursement...).
+    var purpose: TransactionPurpose?
+
+    /// The purpose's name, unless it only repeats the type ("Expense", "Income") or says nothing ("Not classified").
+    nonisolated static func meaningfulPurposeTitle(_ purpose: TransactionPurpose?) -> String? {
+        guard let purpose, ![.unclassified, .expense, .income].contains(purpose) else { return nil }
+        return purpose.title
+    }
+
+    /// The second line's start: the category, with the purpose beside it when there is one; without a category the
+    /// purpose stands in for the generic "Expense" or "Income".
+    nonisolated static func kindLine(category: String?, purpose: TransactionPurpose?, type: TransactionType) -> String {
+        switch (category, meaningfulPurposeTitle(purpose)) {
+        case let (c?, p?): "\(c) · \(p)"
+        case let (c?, nil): c
+        case let (nil, p?): p
+        case (nil, nil): type.displayName
+        }
+    }
 
     private var amountText: String {
         let formatted = CurrencyMath.format(transaction.amountMinorUnits, currencyCode: transaction.currencyCode)
@@ -23,12 +42,12 @@ struct TransactionRow: View {
 
     /// Category, plus the month it counts in when that differs from its date (e.g. "Salary · Counts in Nov").
     private var subtitle: String {
-        var base = category?.name ?? transaction.transactionType.displayName
+        var base = Self.kindLine(category: category?.name, purpose: purpose, type: transaction.transactionType)
         // With a merchant on the first line, a title the person typed shows here too, so it's never hidden.
         let title = transaction.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if let merchant = transaction.merchant?.trimmingCharacters(in: .whitespacesAndNewlines), !merchant.isEmpty,
            !title.isEmpty, title.caseInsensitiveCompare(merchant) != .orderedSame,
-           title.caseInsensitiveCompare(base) != .orderedSame {
+           title.caseInsensitiveCompare(base) != .orderedSame, title.caseInsensitiveCompare(category?.name ?? "") != .orderedSame {
             base = title + " · " + base
         }
         let r = transaction.record

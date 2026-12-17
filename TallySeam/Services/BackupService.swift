@@ -683,13 +683,6 @@ final class BackupService {
                 try dailyReviews.restore(into: context)
                 summary.dailyReviewsAdded = pendingInserts(of: DailyFinancialReview.self) - before
             }
-            if let drafts = payload.drafts {
-                // Draft rows only. A restored draft is never counted and never becomes a transaction by itself.
-                let knownMethods = existingMethods.union(payload.paymentMethods.map(\.id))
-                let r = try drafts.restore(into: context, categoryMap: categoryMap, knownPaymentMethodIds: knownMethods)
-                summary.draftsAdded = r.added
-                summary.draftsSkipped = r.skipped
-            }
             if let achievements = payload.achievements {
                 // Achievement facts only, marked restored and celebrated. They never change, add or
                 // remove a transaction, review, statement or balance, and are never evidence for anything else.
@@ -725,6 +718,14 @@ final class BackupService {
                 summary.personalDebtsAdded = l.debts
                 summary.purposesAdded = l.purposes
                 summary.liabilityItemsSkipped = l.skipped
+            }
+            if let drafts = payload.drafts {
+                // Draft rows only. A restored draft is never counted and never becomes a transaction by itself. After the
+                // loans and debts above, so a draft kept for a loan or a person keeps that purpose on a new iPhone.
+                let knownMethods = existingMethods.union(payload.paymentMethods.map(\.id))
+                let r = try drafts.restore(into: context, categoryMap: categoryMap, knownPaymentMethodIds: knownMethods)
+                summary.draftsAdded = r.added
+                summary.draftsSkipped = r.skipped
             }
             try context.save()
         } catch {
@@ -795,6 +796,7 @@ final class BackupService {
             try context.fetch(FetchDescriptor<SubscriptionType>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<DailyFinancialReview>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<InboxDraft>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<InboxDraftPurpose>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<TallyAchievementRecord>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<SpendingReserve>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<GoalContribution>()).forEach { context.delete($0) }

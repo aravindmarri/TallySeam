@@ -123,6 +123,8 @@ struct PersonalDebtDetailView: View {
     @State private var editing: PersonalDebtRecord?
     @State private var confirmDelete = false
     @State private var errorMessage: String?
+    @State private var pendingEntryDelete: PersonalDebtEntryRecord?
+    @State private var deleteFailure: String?
 
     var body: some View {
         let ledger = self.ledger
@@ -136,6 +138,13 @@ struct PersonalDebtDetailView: View {
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete This Entry?", item: $pendingEntryDelete) { e in
+            "\(e.kind.title) on \(LoanText.day(e.date)). What is still owed is worked out again without it."
+                + (e.transactionId != nil ? " The linked transaction is kept." : "")
+        } perform: { e in
+            do { try app.liabilities.deleteDebtEntry(id: e.id) } catch { deleteFailure = error.localizedDescription }
+        }
     }
 
     private func content(_ debt: PersonalDebtRecord, ledger: LiabilityLedger) -> some View {
@@ -198,10 +207,8 @@ struct PersonalDebtDetailView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        .swipeActions {
-                            Button("Delete", role: .destructive) {
-                                do { try app.liabilities.deleteDebtEntry(id: e.id) } catch { errorMessage = error.localizedDescription }
-                            }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            AskFirstDeleteButton { pendingEntryDelete = e }
                         }
                     }
                 }
@@ -219,13 +226,14 @@ struct PersonalDebtDetailView: View {
         .toolbar { Button("Edit") { editing = debt } }
         .sheet(item: $entryKind) { PersonalDebtEntryView(debt: debt, kind: $0, remainingMinorUnits: balance.remainingMinorUnits) }
         .sheet(item: $editing) { PersonalDebtEditorView(route: .edit($0)) }
-        .confirmationDialog("Delete This Record?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete This Record?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 do {
                     try app.liabilities.deleteDebt(id: debt.id)
                     dismiss()
                 } catch { errorMessage = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its history is deleted. Linked transactions are kept and count by their type again.")
         }

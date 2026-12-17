@@ -526,6 +526,7 @@ final class QuickAddMovementIntegrationTests: XCTestCase {
                 throw LiabilityError.loanClosed
             }
             func undo(_ receipt: MovementReceipt) throws {}
+            func undo(_ receipt: MovementReceipt, restoringDraft draft: InboxDraftRecord, carrying carried: CarriedPurpose?) throws {}
         }
         let s = try makeStore()
         let l = try loan(s, "Auto Loan", kind: .auto)
@@ -552,9 +553,9 @@ final class QuickAddMovementIntegrationTests: XCTestCase {
         XCTAssertEqual(try all(s).count, 1)
     }
 
-    // MARK: - Inbox drafts stay ordinary
+    // MARK: - Finishing inbox drafts
 
-    func testFinishingAnInboxDraftOffersOnlyOwnAccounts() throws {
+    func testFinishingAnInboxDraftOffersPurposesAndAPlainOneFinishesAsBefore() throws {
         let s = try makeStore()
         let inbox = InboxDraftRepository(context: s.context)
         var d = QuickCaptureDrafts.new(currencyCode: "USD", now: now)
@@ -563,12 +564,83 @@ final class QuickAddMovementIntegrationTests: XCTestCase {
         let m = QuickCaptureModel(route: .draft(saved), currencyCode: "USD", saver: s.repo, drafts: inbox, movements: s.movements,
                                   calendar: cal, now: now)
         m.load(try QuickCaptureLoader.load(context: s.context), now: now)
-        XCTAssertFalse(m.allowsAdvanced)
-        XCTAssertTrue(m.purposeChoices.isEmpty)
-        XCTAssertFalse(m.destinationGroups.contains { $0.group == .loansAndDebts || $0.group == .other })
+        // Before: finishing a draft offered only transfers between own accounts, so a loan payment or purpose kept
+        // with Finish Later was lost. Now the same choices as a new entry are offered.
+        XCTAssertTrue(m.allowsAdvanced)
+        XCTAssertFalse(m.purposeChoices.isEmpty)
         m.save(now: now)
-        XCTAssertEqual(try self.saved(m).title, "Expense")
+        let r = try self.saved(m)
+        XCTAssertEqual(r.title, "Expense")
         XCTAssertEqual(try inbox.drafts().count, 0)
+        XCTAssertNotNil(inbox.finishedDrafts[saved.id], "Catch-Up still counts it as finished")
+        XCTAssertNil(try LiabilityRepository(context: s.context).classification(transactionId: r.id))
+    }
+
+    func testFinishingAnInboxDraftWithAPurposeRecordsItOnceAndUndoPutsItBack() throws {
+        let s = try makeStore()
+        let inbox = InboxDraftRepository(context: s.context)
+        var d = QuickCaptureDrafts.new(currencyCode: "USD", now: now)
+        d.amountText = "15"
+        let saved = try inbox.saveDraft(d, replacing: nil, now: now)
+        let m = QuickCaptureModel(route: .draft(saved), currencyCode: "USD", saver: s.repo, drafts: inbox, movements: s.movements,
+                                  calendar: cal, now: now)
+        m.load(try QuickCaptureLoader.load(context: s.context), now: now)
+        m.choosePurpose(.reimbursableExpense)
+        m.save(now: now)
+        let r = try self.saved(m)
+        XCTAssertEqual(try LiabilityRepository(context: s.context).classification(transactionId: r.id)?.purpose, .reimbursableExpense)
+        XCTAssertEqual(try inbox.drafts().count, 0)
+        XCTAssertEqual(try all(s).count, 1)
+        XCTAssertNotNil(inbox.finishedDrafts[saved.id])
+
+        m.undo { _ in false }
+        XCTAssertEqual(try all(s).count, 0)
+        XCTAssertNil(inbox.finishedDrafts[saved.id], "an undone finish is not counted")
+        let back = try XCTUnwrap(try inbox.drafts().first)
+        XCTAssertEqual(back.id, saved.id, "the same draft comes back, not a copy")
+        XCTAssertEqual(try inbox.carriedPurpose(draftId: back.id)?.purpose, .reimbursableExpense)
+    }
+
+    func testUndoOfAFinishedDraftIsOneSave() throws {
+        let s = try makeStore()
+        let inbox = InboxDraftRepository(context: s.context)
+        var d = QuickCaptureDrafts.new(currencyCode: "USD", now: now)
+        d.amountText = "15"
+        let saved = try inbox.saveDraft(d, replacing: nil, now: now)
+        var entry = d
+        entry.amountText = "15"
+        let plan = MovementPlan.entry(entry, purpose: TransactionClassificationRecord(transactionId: UUID(), purpose: .reimbursableExpense,
+                                                                                    confirmedAt: now), fallbackTitle: nil)
+        let receipt = try s.movements.record(plan, finishingDraft: saved.id, categoryKinds: [:], now: now)
+        XCTAssertEqual(try inbox.drafts().count, 0)
+        // A receipt for a transaction that is already gone: nothing is put back, the draft stays away and nothing is half-done.
+        var gone = receipt
+        gone.transaction.id = UUID()
+        XCTAssertThrowsError(try s.movements.undo(gone, restoringDraft: saved, carrying: nil))
+        XCTAssertEqual(try inbox.drafts().count, 0)
+        XCTAssertEqual(try all(s).count, 1)
+        // The real undo removes the transaction and brings the same draft back with its purpose.
+        try s.movements.undo(receipt, restoringDraft: saved, carrying: CarriedPurpose(purpose: .reimbursableExpense))
+        XCTAssertEqual(try all(s).count, 0)
+        XCTAssertEqual(try inbox.drafts().map(\.id), [saved.id])
+        XCTAssertEqual(try inbox.carriedPurpose(draftId: saved.id)?.purpose, .reimbursableExpense)
+    }
+
+    func testACapturedPaymentIsNeverFinishedThroughAMovement() throws {
+        let s = try makeStore()
+        let inbox = InboxDraftRepository(context: s.context)
+        var d = QuickCaptureDrafts.new(currencyCode: "USD", now: now)
+        d.amountText = "15"
+        let saved = try inbox.saveDraft(d, replacing: nil, source: .shortcutsPayment, now: now)
+        var entry = d
+        entry.amountText = "15"
+        let plan = MovementPlan.entry(entry, purpose: TransactionClassificationRecord(transactionId: UUID(), purpose: .reimbursableExpense,
+                                                                                    confirmedAt: now), fallbackTitle: nil)
+        XCTAssertThrowsError(try s.movements.record(plan, finishingDraft: saved.id, categoryKinds: [:], now: now)) {
+            XCTAssertEqual($0 as? InboxDraftError, .paymentNotConfirmed)
+        }
+        XCTAssertEqual(try inbox.drafts().count, 1)
+        XCTAssertEqual(try all(s).count, 0)
     }
 
     // MARK: - Backup and restore

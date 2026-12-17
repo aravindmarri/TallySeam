@@ -9,6 +9,7 @@ struct PaymentMethodsView: View {
     @State private var deleting: PaymentMethod?
     @State private var inUse: (method: PaymentMethod, count: Int)?
     @State private var errorMessage: String?
+    @State private var deleteFailure: String?
 
     var body: some View {
         Group {
@@ -39,11 +40,12 @@ struct PaymentMethodsView: View {
         }
         .sheet(item: $editing) { PaymentMethodEditorView(route: $0) }
         .sheet(isPresented: $showSetup) { AccountSetupView() }
-        .confirmationDialog("Delete Payment Method?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { m in
+        .deleteFailureNotice($deleteFailure)
+        .alert("Delete Payment Method?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { m in
             Button("Delete \(m.name)", role: .destructive) {
-                do { try app.referenceData.deletePaymentMethod(id: m.id) } catch { errorMessage = error.localizedDescription }
+                do { try app.referenceData.deletePaymentMethod(id: m.id) } catch { deleteFailure = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in Text("No transactions use this payment method.") }
         .alert("Payment Method In Use", isPresented: Binding(get: { inUse != nil }, set: { if !$0 { inUse = nil } }), presenting: inUse) { item in
             Button("Deactivate") { deactivate(item.method) }
@@ -69,8 +71,8 @@ struct PaymentMethodsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) { requestDelete(m) } label: { Label("Delete", systemImage: "trash") }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { requestDelete(m) }
                     }
                 }
             }

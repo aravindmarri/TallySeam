@@ -8,6 +8,7 @@ struct DashboardView: View {
     @Query(filter: #Predicate<RecurringBill> { $0.isActive }, sort: \RecurringBill.nextDueDate) private var bills: [RecurringBill]
     @Query private var budgets: [Budget]
     @Query private var settings: [AppSettings]
+    @Query private var classifications: [TransactionClassification]
     @Query private var paymentMethods: [PaymentMethod]
     @Query private var statementLines: [StatementTransaction]
     @Query private var splitShares: [TransactionSplit]
@@ -232,8 +233,10 @@ struct DashboardView: View {
                 Text("No transactions recorded for \(model.monthTitle).")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
+                let purposes = Dictionary(classifications.map { ($0.transactionId, $0.purposeRaw) }, uniquingKeysWith: { a, _ in a })
                 ForEach(items.prefix(5)) { t in
-                    TransactionRow(transaction: t, category: t.categoryId.flatMap { categoryByID[$0] })
+                    TransactionRow(transaction: t, category: t.categoryId.flatMap { categoryByID[$0] },
+                                   purpose: purposes[t.id].flatMap(TransactionPurpose.init(rawValue:)))
                 }
             }
         }

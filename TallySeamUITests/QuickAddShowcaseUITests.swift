@@ -123,11 +123,11 @@ final class QuickAddShowcaseUITests: XCTestCase {
         if segment.exists, segment.isHittable { segment.tap() } else { XCTFail("No \(title) segment.") }
     }
 
-    /// Uses the keyboard's Done button; tapping elsewhere or swiping could dismiss the sheet.
+    /// Uses Quick Add's Done button in its bottom bar; tapping elsewhere or swiping could dismiss the sheet.
     @MainActor
     private func dismissKeyboard(in app: XCUIApplication) {
         guard app.keyboards.count > 0 else { return }
-        let done = app.toolbars.buttons["Done"].firstMatch
+        let done = app.buttons["quickAdd.keyboardDone"].firstMatch
         if done.exists && done.isHittable {
             done.tap()
         } else {

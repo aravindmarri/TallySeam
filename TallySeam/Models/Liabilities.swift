@@ -120,15 +120,33 @@ enum LoanPaymentFrequency: String, Codable, CaseIterable, Identifiable, Sendable
         case .yearly: 1
         }
     }
-    /// The date of the payment after `date`.
+    /// The date of the payment after `date`: one period on, by the calendar. A date on the 29th to 31st moves to the
+    /// last day of a shorter month and stays there, because only the next date is stored (a loan paid on the 28th
+    /// stays on the 28th). Schedules use `date(periods:after:calendar:)`, which counts from one date and keeps the day.
     func next(after date: Date, calendar: Calendar) -> Date {
+        self.date(periods: 1, after: date, calendar: calendar)
+    }
+
+    /// The date `periods` periods after `anchor`, counted from the anchor rather than step by step, so the day of
+    /// the month never drifts: Jan 31 gives Feb 28, then Mar 31 (stepping gives Mar 28 and stays there).
+    func date(periods: Int, after anchor: Date, calendar: Calendar) -> Date {
+        let result: Date? = switch self {
+        case .weekly: calendar.date(byAdding: .day, value: 7 * periods, to: anchor)
+        case .everyTwoWeeks: calendar.date(byAdding: .day, value: 14 * periods, to: anchor)
+        case .twiceAMonth: calendar.date(byAdding: .day, value: 15 * periods, to: anchor)
+        case .monthly, .quarterly: calendar.date(byAdding: .month, value: (monthsPerPeriod ?? 1) * periods, to: anchor)
+        case .yearly: calendar.date(byAdding: .year, value: periods, to: anchor)
+        }
+        return result ?? anchor
+    }
+
+    /// Months in one period for the frequencies counted in calendar months; nil for those counted in days.
+    var monthsPerPeriod: Int? {
         switch self {
-        case .weekly: calendar.date(byAdding: .day, value: 7, to: date) ?? date
-        case .everyTwoWeeks: calendar.date(byAdding: .day, value: 14, to: date) ?? date
-        case .twiceAMonth: calendar.date(byAdding: .day, value: 15, to: date) ?? date
-        case .monthly: calendar.date(byAdding: .month, value: 1, to: date) ?? date
-        case .quarterly: calendar.date(byAdding: .month, value: 3, to: date) ?? date
-        case .yearly: calendar.date(byAdding: .year, value: 1, to: date) ?? date
+        case .monthly: 1
+        case .quarterly: 3
+        case .yearly: 12
+        case .weekly, .everyTwoWeeks, .twiceAMonth: nil
         }
     }
     /// The bill repeat rule used for this loan's reminders. Rules bills don't have use a custom interval in days.
@@ -514,7 +532,8 @@ enum LiabilityError: Error, Equatable, LocalizedError {
     case missingName, nameTooLong, notesTooLong, invalidCurrency, invalidAmount, invalidRate, invalidTerm, invalidDates
     case tooMany, notFound, cardAlreadyTracked, currencyMismatch
     case allocationDoesNotAddUp, transactionAlreadyLinked, transactionNotFound, notAnOutflow, transactionIsSplit
-    case repaymentTooLarge, paymentNotFound, loanClosed, statementMatchWouldBreak
+    case repaymentTooLarge, paymentNotFound, loanClosed, statementMatchWouldBreak, possibleDuplicatePayment
+    case editWouldOverpayDebt
 
     var errorDescription: String? {
         switch self {
@@ -539,6 +558,8 @@ enum LiabilityError: Error, Equatable, LocalizedError {
         case .paymentNotFound: "That payment no longer exists."
         case .loanClosed: "This loan is closed. Reopen it to record a payment."
         case .statementMatchWouldBreak: "This change would break a statement match."
+        case .possibleDuplicatePayment: "A payment of this amount on this day is already recorded for this loan."
+        case .editWouldOverpayDebt: "With this amount, more would be paid back than is owed. Change the repayment from the person's page first."
         }
     }
 }

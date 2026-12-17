@@ -93,7 +93,12 @@ final class InvestmentRepository {
     /// removes the holding. One save.
     /// - Returns: the holding after the trade, or nil when it was sold in full.
     @discardableResult
-    func recordTrade(_ trade: InvestmentTrade, holding: Investment?, name: String, kind: InvestmentKind, now: Date = .now) throws -> Investment? {
+    ///
+    /// `now` is the trade's date. The price the person typed becomes the holding's current price only when the trade
+    /// is not older than the price already stored: a trade entered late, dated before a valuation typed since, keeps
+    /// that newer valuation (shares and average cost still change).
+    func recordTrade(_ trade: InvestmentTrade, holding: Investment?, name: String, kind: InvestmentKind, now: Date = .now,
+                     calendar: Calendar = .current) throws -> Investment? {
         let ticker = try validate(ticker: holding?.ticker ?? trade.ticker, shareMicros: trade.quantityMicros, prices: [trade.priceMinorUnits])
         let before = holding.map { HoldingPosition(shareMicros: $0.shareMicros, averageCostMinorUnits: $0.purchasePriceMinorUnits) }
         let after = try InvestmentTradeMath.apply(trade, to: before, holdingCurrency: holding?.currencyCode)
@@ -104,8 +109,10 @@ final class InvestmentRepository {
             } else {
                 i.shareMicros = after.shareMicros
                 i.purchasePriceMinorUnits = after.averageCostMinorUnits
-                if i.currentPriceMinorUnits != trade.priceMinorUnits { i.priceUpdatedAt = now }
-                i.currentPriceMinorUnits = trade.priceMinorUnits
+                if Self.tradeUpdatesPrice(tradeDate: now, priceUpdatedAt: i.priceUpdatedAt, calendar: calendar) {
+                    if i.currentPriceMinorUnits != trade.priceMinorUnits { i.priceUpdatedAt = now }
+                    i.currentPriceMinorUnits = trade.priceMinorUnits
+                }
                 result = i
             }
         } else {
@@ -123,6 +130,11 @@ final class InvestmentRepository {
             throw error
         }
         return result
+    }
+
+    /// True when a trade on `tradeDate` is at least as recent as the stored valuation, compared by calendar day.
+    nonisolated static func tradeUpdatesPrice(tradeDate: Date, priceUpdatedAt: Date, calendar: Calendar) -> Bool {
+        calendar.startOfDay(for: tradeDate) >= calendar.startOfDay(for: priceUpdatedAt)
     }
 
     private func validate(ticker: String, shareMicros: Int64, prices: [Int64]) throws -> String {

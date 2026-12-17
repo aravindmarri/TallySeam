@@ -581,6 +581,25 @@ struct InvestmentTrade: Equatable, Sendable {
     var currencyCode: String
 }
 
+/// The price and fees typed in the trade form, with the currency they were typed in. Choosing a holding held in
+/// another currency clears them, so "150.00" typed for dollars is never read as 150 euros or 15,000 yen.
+struct TradePriceEntry: Equatable, Sendable {
+    var currencyCode: String
+    var priceText = ""
+    var feesText = ""
+
+    /// Moves the entry to the currency of the chosen holding. Returns true when typed text was cleared.
+    @discardableResult
+    mutating func use(currencyCode new: String) -> Bool {
+        guard new != currencyCode else { return false }
+        let hadText = !priceText.trimmingCharacters(in: .whitespaces).isEmpty || !feesText.trimmingCharacters(in: .whitespaces).isEmpty
+        currencyCode = new
+        priceText = ""
+        feesText = ""
+        return hadText
+    }
+}
+
 enum InvestmentTradeError: Error, Equatable, LocalizedError {
     case invalidQuantity, invalidPrice, invalidFees, currencyMismatch, moreThanHeld, holdingRequired, tooLarge
 

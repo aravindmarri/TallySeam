@@ -177,6 +177,8 @@ struct GoalDetailView: View {
     @State private var adding: ContributionRoute?
     @State private var confirmDelete = false
     @State private var errorMessage: String?
+    @State private var pendingContributionDelete: GoalContribution?
+    @State private var deleteFailure: String?
     let goalId: UUID
 
     init(goalId: UUID) {
@@ -254,10 +256,8 @@ struct GoalDetailView: View {
                             if !c.note.isEmpty { Text(c.note).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) { run { try app.goals.deleteContribution(id: c.id) } } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { pendingContributionDelete = c }
                     }
                 }
             } header: {
@@ -275,17 +275,26 @@ struct GoalDetailView: View {
         .navigationTitle(p.goal.title)
         .sheet(item: $editing) { route in GoalEditorView(route: route) { try app.goals.save($0, now: .now) } }
         .sheet(item: $adding) { route in ContributionEditorView(route: route) { try app.goals.addContribution($0, now: .now) } }
-        .confirmationDialog("Delete \(p.goal.title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete \(p.goal.title)?", isPresented: $confirmDelete) {
             Button("Delete Goal and Its Records", role: .destructive) {
                 run { try app.goals.delete(goalId: p.id) }
                 dismiss()
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its contributions are deleted too. Your transactions aren't affected.")
         }
         .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete This Record?", item: $pendingContributionDelete) { c in
+            "The record from \(GoalText.day(c.date, calendar: calendar)). The goal's progress goes back by that amount. Your transactions aren't affected."
+        } perform: { c in
+            do { try app.goals.deleteContribution(id: c.id) } catch {
+                deleteFailure = (error as? LocalizedError)?.errorDescription ?? "This couldn't be deleted."
+            }
+        }
     }
 
     private func run(_ action: () throws -> Void) {
