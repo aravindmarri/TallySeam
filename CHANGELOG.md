@@ -199,6 +199,13 @@ The next version is 2.1.
   or purpose typed for one type into another. Switching back brings back what was typed for that type.
 - The transaction list names the purpose (for example "Loan payment" or "Money lent") instead of a plain
   "Expense" or "Income".
+- Reports' "Where the Money Went" now shows money moved into investment and savings accounts (recorded as transfers
+  with that purpose) under "Invested, saved or lent", and money taken out of an investment account as cash in that
+  is not income. Spending and income totals don't change.
+- A trade entered late, dated before a price you typed since, no longer replaces that newer price. Its shares and
+  average cost still change.
+- Choosing a holding in another currency in Record a Purchase or Sale clears the price and fees typed so far, and
+  says why, so a price is never read in the wrong currency.
 - Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
   floated over the Save button, and category tiles showed through between the bar and the keyboard.
 - Quick Add: the Save button before an amount ("Enter an Amount") is teal text on a pale teal tint,

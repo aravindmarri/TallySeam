@@ -22,22 +22,28 @@ struct InvestmentTradeView: View {
     @State private var name = ""
     @State private var kind: InvestmentKind = .stock
     @State private var sharesText = ""
-    @State private var priceText = ""
-    @State private var feesText = ""
+    /// Price and fees with the currency they were typed in (cleared when the holding's currency differs).
+    @State private var entry: TradePriceEntry
+    @State private var clearedNote: String?
     @State private var errorMessage: String?
 
     init(currencyCode: String, date: Date, onSaved: @escaping () -> Void = {}) {
         self.currencyCode = currencyCode
         self.date = date
         self.onSaved = onSaved
+        _entry = State(initialValue: TradePriceEntry(currencyCode: currencyCode))
     }
 
     private var holding: Investment? { holdingId.flatMap { id in holdings.first { $0.id == id } } }
     private var tradeCurrency: String { holding?.currencyCode ?? currencyCode }
     private var shares: Int64? { InvestmentMath.parseShares(sharesText) }
-    private var price: Int64? { CurrencyMath.parseTyped(priceText, currencyCode: tradeCurrency) }
+    private var price: Int64? {
+        guard entry.currencyCode == tradeCurrency else { return nil }
+        return CurrencyMath.parseTyped(entry.priceText, currencyCode: entry.currencyCode)
+    }
     private var fees: Int64? {
-        feesText.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parseTyped(feesText, currencyCode: tradeCurrency)
+        guard entry.currencyCode == tradeCurrency else { return nil }
+        return entry.feesText.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parseTyped(entry.feesText, currencyCode: entry.currencyCode)
     }
 
     private var trade: InvestmentTrade? {
@@ -83,21 +89,28 @@ struct InvestmentTradeView: View {
                         TextField("0", text: $sharesText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     LabeledContent("Price per share") {
-                        TextField("0.00", text: $priceText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        TextField("0.00", text: $entry.priceText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     LabeledContent("Fees") {
-                        TextField("0.00", text: $feesText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        TextField("0.00", text: $entry.feesText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     LabeledContent("Currency", value: tradeCurrency)
                     LabeledContent("Date", value: date.formatted(date: .abbreviated, time: .omitted))
                 } header: {
                     Text("Execution")
                 } footer: {
-                    Text("Use the price from your confirmation. TallySeam never looks up prices.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let clearedNote { Text(clearedNote).foregroundStyle(Theme.warning) }
+                        Text("Use the price from your confirmation. TallySeam never looks up prices.")
+                    }
                 }
                 previewSection
             }
             .brandScreen()
+            .onChange(of: tradeCurrency) { _, code in
+                // A price typed for one currency is never kept for a holding in another.
+                clearedNote = entry.use(currencyCode: code) ? "Price and fees were cleared because this holding is in \(code)." : nil
+            }
             .navigationTitle(side == .buy ? "Record a Purchase" : "Record a Sale")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
