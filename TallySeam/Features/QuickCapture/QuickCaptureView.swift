@@ -90,6 +90,11 @@ struct QuickCaptureView: View {
             } message: {
                 Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
             }
+            .onChange(of: model.draft.type) {
+                // Each type keeps its own description and note: show the fields only when the new type has some.
+                showDescription = !model.draft.title.isEmpty
+                showNote = !model.draft.notes.isEmpty
+            }
             .task {
                 load()
                 amountInput = model.entry.inputText(decimalSeparator: decimalSeparator)
@@ -120,7 +125,7 @@ struct QuickCaptureView: View {
     private func load() {
         guard model.suggestions == nil else { return }
         do {
-            model.load(try QuickCaptureLoader.load(context: app.persistence.context))
+            model.load(try QuickCaptureLoader.load(context: app.persistence.context, carryingFor: model.carryLookupIds))
         } catch {
             // Suggestions are a convenience: without them Quick Capture still works.
             model.load(QuickCaptureLoader.Snapshot(records: [], categories: [], methods: [], isComplete: false))
@@ -1041,7 +1046,12 @@ struct QuickCaptureView: View {
             model.errorMessage = InboxDraftError.paymentNotConfirmed.errorDescription
             return
         }
-        app.pendingEditorRoute = .draft(model.draftForSaving)
+        // What the entry was for (a loan and its breakdown, a person, a purpose) goes with it to the editor.
+        if let carried = model.carriedPurpose {
+            app.pendingEditorRoute = .continued(model.draftForSaving, carried)
+        } else {
+            app.pendingEditorRoute = .draft(model.draftForSaving)
+        }
         dismiss()
     }
 

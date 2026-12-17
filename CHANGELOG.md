@@ -185,6 +185,16 @@ The next version is 2.1.
 - A second loan payment of the same amount on the same day is no longer recorded by a repeated tap; you're asked
   first, on the loan, its bill and Quick Add.
 - An older loan payment entered late no longer pushes the next due date past a payment that is still owed.
+- Opening the full editor from Quick Add keeps the chosen loan, its breakdown and the purpose. A breakdown that no
+  longer adds up after the amount is changed is left out and the payment is recorded unallocated.
+- Repeat keeps the loan and the purpose (the breakdown is asked for again, as interest changes every month).
+  Duplicate keeps the purpose but never the link to one particular expense. Finish Later keeps the purpose and
+  the loan, and finishing the draft records it once, in the same save. Schema 13.0.0 adds one model for this
+  (InboxDraftPurpose); older backups restore unchanged and new backups carry the drafts' purposes.
+- Switching between Expense, Income and Transfer in Quick Add no longer carries the merchant, description, notes
+  or purpose typed for one type into another. Switching back brings back what was typed for that type.
+- The transaction list names the purpose (for example "Loan payment" or "Money lent") instead of a plain
+  "Expense" or "Income".
 - Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
   floated over the Save button, and category tiles showed through between the bar and the keyboard.
 - Quick Add: the Save button before an amount ("Enter an Amount") is teal text on a pale teal tint,

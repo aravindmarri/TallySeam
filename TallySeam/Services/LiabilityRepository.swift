@@ -844,6 +844,21 @@ final class LiabilityRepository {
     /// or a debt entry), or a loan payment through `recordPayment`, all in one save. If any part is refused, nothing
     /// is kept. A transaction is never created twice, and nothing besides the one transaction moves money.
     @discardableResult
+    func recordMovement(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try transaction {
+            let receipt = try recordMovement(plan, categoryKinds: categoryKinds, now: now)
+            if let draftId {
+                let key = draftId
+                guard let row = try context.fetch(FetchDescriptor<InboxDraft>(predicate: #Predicate { $0.id == key })).first else {
+                    throw QuickCaptureInboxError.draftAlreadyGone
+                }
+                context.delete(row)
+                try InboxDraftPurposes.set(nil, draftId: draftId, context: context, now: now)
+            }
+            return receipt
+        }
+    }
+
     func recordMovement(_ plan: MovementPlan, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
         switch plan {
         case .loanPayment(let draft):

@@ -795,6 +795,7 @@ final class BackupService {
             try context.fetch(FetchDescriptor<SubscriptionType>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<DailyFinancialReview>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<InboxDraft>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<InboxDraftPurpose>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<TallyAchievementRecord>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<SpendingReserve>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<GoalContribution>()).forEach { context.delete($0) }

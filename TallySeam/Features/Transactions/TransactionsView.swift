@@ -6,6 +6,7 @@ struct TransactionsView: View {
     @Query(sort: \MoneyTransaction.transactionDate, order: .reverse) private var transactions: [MoneyTransaction]
     @Query(sort: \SpendingCategory.displayOrder) private var categories: [SpendingCategory]
     @Query private var settings: [AppSettings]
+    @Query private var classifications: [TransactionClassification]
 
     @State private var filter = TransactionFilter()
     @State private var showFilters = false
@@ -31,6 +32,7 @@ struct TransactionsView: View {
 
     var body: some View {
         let categoryByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
+        let purposes = purposeByTransaction
         let items = filtered
         NavigationStack {
             Group {
@@ -52,7 +54,7 @@ struct TransactionsView: View {
                         ForEach(sections(items), id: \.day) { section in
                             Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
                                 ForEach(section.items) { t in
-                                    row(t, category: t.categoryId.flatMap { categoryByID[$0] })
+                                    row(t, category: t.categoryId.flatMap { categoryByID[$0] }, purpose: purposes[t.id])
                                 }
                             }
                         }
@@ -103,10 +105,16 @@ struct TransactionsView: View {
         }
     }
 
-    private func row(_ t: MoneyTransaction, category: SpendingCategory?) -> some View {
+    /// Each transaction's purpose, so the list says "Loan payment" or "Money lent" instead of a bare "Expense".
+    private var purposeByTransaction: [UUID: TransactionPurpose] {
+        Dictionary(classifications.map { ($0.transactionId, TransactionPurpose(rawValue: $0.purposeRaw) ?? .unclassified) },
+                   uniquingKeysWith: { a, _ in a })
+    }
+
+    private func row(_ t: MoneyTransaction, category: SpendingCategory?, purpose: TransactionPurpose?) -> some View {
         let record = t.record
         return NavigationLink(value: t.id) {
-            TransactionRow(transaction: t, category: category)
+            TransactionRow(transaction: t, category: category, purpose: purpose)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { pendingDelete = record } label: { Label("Delete", systemImage: "trash") }

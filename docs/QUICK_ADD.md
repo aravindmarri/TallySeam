@@ -16,7 +16,7 @@ Tracking issue: #30.
   "Loan payment", "Transfer", "Expense"). A merchant is never made up.
 - **Nothing is reclassified silently.** Suggestions are shown and editable; existing records are never changed.
 - **Money is never converted.** Amounts are integer minor units; a change of currency clears the amount and says so.
-- Offline only, no new data stored outside schema 12.0.0, no network, no prices fetched.
+- Offline only, no new data stored outside schema 13.0.0 (13.0.0 adds only the purpose of a Finish Later draft), no network, no prices fetched.
 
 ## Screen order
 

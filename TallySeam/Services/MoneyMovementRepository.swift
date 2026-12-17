@@ -32,7 +32,15 @@ struct MovementReceipt: Sendable {
 @MainActor
 protocol MoneyMovementSaving: AnyObject {
     func record(_ plan: MovementPlan, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt
+    /// Records the movement and removes the inbox draft it finishes, in one save.
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt
     func undo(_ receipt: MovementReceipt) throws
+}
+
+extension MoneyMovementSaving {
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try record(plan, categoryKinds: categoryKinds, now: now)
+    }
 }
 
 @MainActor
@@ -43,6 +51,10 @@ final class MoneyMovementRepository: MoneyMovementSaving {
 
     func record(_ plan: MovementPlan, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
         try LiabilityRepository(context: context).recordMovement(plan, categoryKinds: categoryKinds, now: now)
+    }
+
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try LiabilityRepository(context: context).recordMovement(plan, finishingDraft: draftId, categoryKinds: categoryKinds, now: now)
     }
 
     func undo(_ receipt: MovementReceipt) throws {
