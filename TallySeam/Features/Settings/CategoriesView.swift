@@ -21,8 +21,8 @@ struct CategoriesView: View {
                                 Image(systemName: c.symbol).foregroundStyle(Theme.color(c.colorIdentifier))
                             }
                         }
-                        .swipeActions {
-                            Button(role: .destructive) { requestDelete(c) } label: { Label("Delete", systemImage: "trash") }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            AskFirstDeleteButton { requestDelete(c) }
                         }
                     }
                 }

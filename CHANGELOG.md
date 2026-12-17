@@ -172,6 +172,10 @@ The next version is 2.1.
 - A loan's payment reminder stays on the loan's next payment date. A quarterly reminder moved a day
   later every quarter, and a month-end reminder could say the 31st while the loan said the 28th.
 - Undoing a loan payment also removes a split or subscription that was added to it.
+- Swiping a transaction and tapping Delete no longer makes the list close up and jump back while the question is
+  showing. The swipe button only asks now (red, and a full swipe no longer acts on its own); the row leaves once,
+  after Delete in the alert is saved. The question names the merchant shown in the list. The same applies to
+  remittances, payment methods and categories.
 - A second tap on Save in the transaction editor no longer saves the transaction twice.
 - Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
   floated over the Save button, and category tiles showed through between the bar and the keyboard.
