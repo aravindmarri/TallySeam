@@ -3,7 +3,8 @@ import SwiftData
 
 struct TransactionsView: View {
     @Environment(AppContainer.self) private var app
-    @Query(sort: \MoneyTransaction.transactionDate, order: .reverse) private var transactions: [MoneyTransaction]
+    // Animated, so a confirmed delete removes its row once, after the delete is saved.
+    @Query(sort: \MoneyTransaction.transactionDate, order: .reverse, animation: .default) private var transactions: [MoneyTransaction]
     @Query(sort: \SpendingCategory.displayOrder) private var categories: [SpendingCategory]
     @Query private var settings: [AppSettings]
 
@@ -95,7 +96,7 @@ struct TransactionsView: View {
                 Button("Delete", role: .destructive) { delete(r) }
                 Button("Cancel", role: .cancel) {}
             } message: { r in
-                Text("\(r.title), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
+                Text("\(Self.listName(of: r)), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
             }
             .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -108,8 +109,8 @@ struct TransactionsView: View {
         return NavigationLink(value: t.id) {
             TransactionRow(transaction: t, category: category)
         }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { pendingDelete = record } label: { Label("Delete", systemImage: "trash") }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            AskFirstDeleteButton { pendingDelete = record }
         }
         .swipeActions(edge: .leading) {
             Button { app.presentQuickCapture(.repeating(record)) } label: { Label("Repeat", systemImage: "arrow.clockwise") }
@@ -125,9 +126,17 @@ struct TransactionsView: View {
         }
     }
 
+    /// The name the row shows first (the merchant when there is one), so the question names the row that was swiped.
+    static func listName(of r: TransactionRecord) -> String {
+        if let merchant = r.merchant?.trimmingCharacters(in: .whitespacesAndNewlines), !merchant.isEmpty { return merchant }
+        return r.title
+    }
+
+    /// Deletes after the alert's Delete. The repository saves the delete and its links in one save and rolls back on an
+    /// error, so a failed delete leaves the transaction and its row exactly as they were.
     private func delete(_ r: TransactionRecord) {
-        do { try app.transactions.delete(id: r.id) } catch { errorMessage = error.localizedDescription }
         pendingDelete = nil
+        do { try app.transactions.delete(id: r.id) } catch { errorMessage = error.localizedDescription }
     }
 }
 

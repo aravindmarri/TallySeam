@@ -69,8 +69,8 @@ struct PaymentMethodsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) { requestDelete(m) } label: { Label("Delete", systemImage: "trash") }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { requestDelete(m) }
                     }
                 }
             }
