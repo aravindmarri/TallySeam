@@ -23,6 +23,7 @@ final class ReleaseFindingsShowcaseUITests: XCTestCase {
         let app = launch(dark: true)
         guard openTransactions(in: app) else { return }
         swipeDeleteLowerRow(in: app, capturing: "rf11-swipe-delete-alert-dark")
+        confirmDeleteLowerRow(in: app, capturing: "rf12-after-confirmed-delete-dark")
     }
 
     // MARK: Steps
@@ -41,6 +42,11 @@ final class ReleaseFindingsShowcaseUITests: XCTestCase {
             .last { $0.isHittable && $0.frame.midY > screenHeight / 2 && $0.frame.midY < screenHeight * 0.85 }
             ?? cells.element(boundBy: min(3, cells.count - 1))
         let before = cells.count
+        let rowFrame = row.frame
+        // The rows under the swiped one. With the 2.1 swipe button they slid up while the confirmation was open.
+        let below = (0..<cells.count).map { cells.element(boundBy: $0) }
+            .filter { $0.exists && $0.frame.minY > rowFrame.maxY && $0.frame.maxY < screenHeight }
+        let belowFrames = below.map(\.frame)
         row.swipeLeft()
         let delete = app.buttons["Delete"].firstMatch
         guard delete.waitForExistence(timeout: 5) else {
@@ -52,11 +58,61 @@ final class ReleaseFindingsShowcaseUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "The confirmation is an alert.")
         XCTAssertTrue(alert.buttons["Delete"].exists)
         XCTAssertTrue(alert.buttons["Cancel"].exists, "The confirmation has a Cancel button.")
+        settle(seconds: 1)
+        assertListIsStill(row: row, at: rowFrame, below: below, at: belowFrames, "while the confirmation is open")
         capture(name)
         if alert.buttons["Cancel"].exists { alert.buttons["Cancel"].tap() }
         settle(seconds: 1)
         XCTAssertFalse(alert.exists)
         XCTAssertEqual(cells.count, before, "Cancel deleted nothing.")
+        assertListIsStill(row: row, at: rowFrame, below: below, at: belowFrames, "after Cancel")
+    }
+
+    /// Deletes a lower row for real: the row is gone after Delete in the alert, and only that one row.
+    @MainActor
+    private func confirmDeleteLowerRow(in app: XCUIApplication, capturing name: String) {
+        let cells = app.collectionViews.firstMatch.cells
+        let screenHeight = app.frame.height
+        guard let row = (0..<cells.count).map({ cells.element(boundBy: $0) })
+            .last(where: { $0.isHittable && $0.frame.midY > screenHeight / 2 && $0.frame.midY < screenHeight * 0.85 }) else {
+            XCTFail("No lower row to delete.")
+            return
+        }
+        // The row is one accessibility element whose label starts with the name the list shows.
+        let rowLabel = row.label
+        let label = rowLabel.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) ?? rowLabel
+        let sameLabelBefore = cells.matching(NSPredicate(format: "label == %@", rowLabel)).count
+        row.swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
+        guard delete.waitForExistence(timeout: 5) else {
+            XCTFail("No Delete swipe action.")
+            return
+        }
+        delete.tap()
+        let alert = app.alerts["Delete Transaction?"]
+        guard alert.waitForExistence(timeout: 5) else {
+            XCTFail("No confirmation.")
+            return
+        }
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists,
+                      "The question names the row that was swiped (\(label)).")
+        alert.buttons["Delete"].tap()
+        settle(seconds: 2)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "No error after a delete that saved.")
+        XCTAssertEqual(cells.matching(NSPredicate(format: "label == %@", rowLabel)).count, sameLabelBefore - 1,
+                       "Exactly the swiped transaction is gone.")
+        capture(name)
+    }
+
+    /// The swiped row and the rows under it are where they were: nothing closed up and came back.
+    @MainActor
+    private func assertListIsStill(row: XCUIElement, at rowFrame: CGRect, below: [XCUIElement], at belowFrames: [CGRect],
+                                   _ moment: String) {
+        XCTAssertTrue(row.exists, "The swiped row is still in the list \(moment).")
+        XCTAssertEqual(row.frame.minY, rowFrame.minY, accuracy: 1, "The swiped row did not move \(moment).")
+        for (element, frame) in zip(below, belowFrames) where element.exists {
+            XCTAssertEqual(element.frame.minY, frame.minY, accuracy: 1, "A row under it did not move \(moment).")
+        }
     }
 
     /// Opens the first transaction and asks to delete it from its own screen, then cancels.

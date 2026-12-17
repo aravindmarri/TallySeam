@@ -243,8 +243,8 @@ struct TallyGlobalView: View {
             }
             ForEach(report.lines) { line in
                 RemittanceRow(line: line, calendar: calendar)
-                    .swipeActions {
-                        Button("Delete", role: .destructive) { pendingDelete = line.remittance }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { pendingDelete = line.remittance }
                     }
             }
             if !report.totalSent.isEmpty {
