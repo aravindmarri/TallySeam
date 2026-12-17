@@ -23,9 +23,13 @@ struct CatchUpHomeRow: View {
                     Button("Not Now") { app.catchUp.preferences.postpone(until: today.adding(days: 1)) }
                     Button("Hide for a Week") { app.catchUp.preferences.postpone(until: today.adding(days: 7)) }
                 } label: {
-                    Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    // The name is on the label itself: on iOS 26 a label set only on the Menu can be lost, and
+                    // VoiceOver then reads the button as nothing.
+                    Label("Catch-up options", systemImage: "ellipsis").labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Catch-up options")
+                .accessibilityIdentifier("home.catchUp.options")
             }
             .accessibilityElement(children: .contain)
             Button { app.presentCatchUp(CatchUpRoute(start: suggestion.kind == .resume ? .resume : .welcome)) } label: {

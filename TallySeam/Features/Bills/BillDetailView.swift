@@ -44,10 +44,11 @@ struct BillDetailView: View {
         .toolbar { Button("Edit") { editing = .edit(bill) } }
         .sheet(item: $editing) { BillEditorView(route: $0) }
         .sheet(item: $payingBill) { BillPaymentView(bill: $0) }
-        .confirmationDialog("Skip this payment?", isPresented: $confirmSkip, titleVisibility: .visible) {
+        .alert("Skip this payment?", isPresented: $confirmSkip) {
             Button("Skip to Next Due Date") { run { try app.bills.skipPeriod(billId: bill.id) } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("No transaction is recorded. The bill moves to its next due date.") }
-        .confirmationDialog("Delete \(bill.title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete \(bill.title)?", isPresented: $confirmDelete) {
             Button("Delete Bill", role: .destructive) {
                 // Leave the screen first so nothing reads the bill after it is deleted.
                 let id = bill.id, bills = app.bills
@@ -57,6 +58,7 @@ struct BillDetailView: View {
                     try? bills.delete(id: id)
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Payments you already recorded stay in your transactions.") }
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

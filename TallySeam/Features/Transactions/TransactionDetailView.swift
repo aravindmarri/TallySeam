@@ -60,13 +60,14 @@ struct TransactionDetailView: View {
         .toolbar {
             Button("Edit") { editorRoute = .edit(record) }
         }
-        .confirmationDialog("Delete Transaction?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete Transaction?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 do {
                     try app.transactions.delete(id: record.id)
                     dismiss()
                 } catch { errorMessage = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("This can't be undone.")
         }

@@ -91,9 +91,9 @@ struct TransactionsView: View {
             }
             .sheet(item: $editorRoute) { route in TransactionEditorView(route: route) }
             .sheet(isPresented: $showFilters) { TransactionFilterView(filter: $filter) }
-            .confirmationDialog("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible, presenting: pendingDelete) { r in
+            .alert("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
                 Button("Delete", role: .destructive) { delete(r) }
+                Button("Cancel", role: .cancel) {}
             } message: { r in
                 Text("\(r.title), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
             }

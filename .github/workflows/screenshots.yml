@@ -317,6 +317,46 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # The delete confirmations fixed for issue #18, light and dark. Started by hand only, on one size. Every
+      # confirmation is cancelled, so nothing is deleted.
+      - name: Run the delete confirmation showcase UI test
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Confirmations-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/ReleaseFindingsShowcaseUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/confirmations-$FOLDER.log"
+
+      - name: Export the delete confirmation screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/confirmations
+          mkdir -p build/confirmations
+          if [ -d "build/Confirmations-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/Confirmations-$FOLDER.xcresult" \
+              --output-path build/confirmations
+          fi
+          ls -la build/confirmations
+
+      - name: Upload the delete confirmation screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: confirmation-screens-${{ matrix.folder }}
+          path: build/confirmations
+          if-no-files-found: warn
+          retention-days: 14
+
       # After the screenshots are uploaded, so a failure here never holds them back.
       # A normal Debug launch (no demo data): checks the launch animation plays on a cold launch only.
       - name: Run the launch animation UI test

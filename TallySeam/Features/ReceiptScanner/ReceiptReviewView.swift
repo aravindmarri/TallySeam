@@ -69,13 +69,13 @@ struct ReceiptReviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .fullScreenCover(isPresented: $showFullImage) { fullImage }
-            .confirmationDialog("Possible Duplicate", isPresented: $confirmDuplicate, titleVisibility: .visible) {
+            .alert("Possible Duplicate", isPresented: $confirmDuplicate) {
                 Button("Save Anyway") { save() }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(matches.first?.message ?? "")
             }
-            .confirmationDialog("Discard this receipt?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            .alert("Discard this receipt?", isPresented: $confirmDiscard) {
                 Button("Discard Receipt", role: .destructive) { discardStored() }
                 Button("Cancel", role: .cancel) {}
             } message: {

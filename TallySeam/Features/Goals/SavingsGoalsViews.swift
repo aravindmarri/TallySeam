@@ -275,11 +275,12 @@ struct GoalDetailView: View {
         .navigationTitle(p.goal.title)
         .sheet(item: $editing) { route in GoalEditorView(route: route) { try app.goals.save($0, now: .now) } }
         .sheet(item: $adding) { route in ContributionEditorView(route: route) { try app.goals.addContribution($0, now: .now) } }
-        .confirmationDialog("Delete \(p.goal.title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete \(p.goal.title)?", isPresented: $confirmDelete) {
             Button("Delete Goal and Its Records", role: .destructive) {
                 run { try app.goals.delete(goalId: p.id) }
                 dismiss()
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its contributions are deleted too. Your transactions aren't affected.")
         }

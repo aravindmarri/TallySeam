@@ -150,14 +150,14 @@ struct TallyGlobalView: View {
         .sheet(isPresented: $recording) {
             RemittanceEditorView(preferredCurrency: preferred)
         }
-        .confirmationDialog("Delete this transfer record?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { r in
+        .alert("Delete this transfer record?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
             if r.transactionId != nil || r.feeTransactionId != nil {
                 Button("Delete Record and Its Expenses", role: .destructive) { delete(r, expenses: true) }
                 Button("Delete Record, Keep Expenses") { delete(r, expenses: false) }
             } else {
                 Button("Delete Record", role: .destructive) { delete(r, expenses: false) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { r in
             if r.transactionId != nil || r.feeTransactionId != nil {
                 Text("The amount sent and any fee were also recorded as expenses. You can keep them or delete them too.")

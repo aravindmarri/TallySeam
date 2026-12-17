@@ -74,7 +74,7 @@ struct DailyReviewView: View {
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .screenshotImport(isPresented: $showScreenshots, currency: currency)
             .tallyVoice(isPresented: $showVoice, currency: currency, day: model.day)
-            .confirmationDialog(dialogTitle, isPresented: dialogBinding, titleVisibility: .visible) {
+            .alert(dialogTitle, isPresented: dialogBinding) {
                 if let d = pendingDeclaration {
                     Button(d == .noActivity ? "No Financial Activity" : "No Spending") { confirm(d) }
                 }

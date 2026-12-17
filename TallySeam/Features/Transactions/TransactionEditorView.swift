@@ -43,6 +43,8 @@ struct TransactionEditorView: View {
 
     @State private var draft: TransactionDraft
     @State private var errorMessage: String?
+    /// Set once the store saved: a second tap on Save while the sheet closes never inserts the transaction twice.
+    @State private var didSave = false
     /// The currency the record had when the editor opened (editing only).
     private let originalCurrency: String?
     @State private var addingMethodFor: MethodSlot?
@@ -308,7 +310,7 @@ struct TransactionEditorView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Save", action: save)
-                .disabled(draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
+                .disabled(didSave || draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
         }
     }
 
@@ -358,8 +360,10 @@ struct TransactionEditorView: View {
     }
 
     private func save() {
+        guard !didSave else { return }
         do {
             try app.transactions.save(draft, categoryKinds: categoryKinds)
+            didSave = true
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

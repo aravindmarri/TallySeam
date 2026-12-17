@@ -39,11 +39,11 @@ struct CategoriesView: View {
         }
         .sheet(item: $editing) { CategoryEditorView(route: $0) }
         .sheet(item: $reassigning) { ReassignCategoryView(category: $0) }
-        .confirmationDialog("Delete Category?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { c in
+        .alert("Delete Category?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { c in
             Button("Delete \(c.name)", role: .destructive) {
                 do { try app.referenceData.deleteCategory(id: c.id, reassignment: nil) } catch { errorMessage = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in Text("No transactions use this category.") }
         .alert("Can't Delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

@@ -161,6 +161,24 @@ The next version is 2.1.
 
 ### Fixed
 
+- Delete and other confirmations are alerts centred on the screen with a Cancel button. On iOS 26 they
+  floated at the top of the screen, away from the row, without Cancel (#18).
+- An amount pasted with a typographic minus sign ("−5.00", or a dash) is refused instead of being
+  saved as 5.00. Bank files read every kind of minus sign as negative.
+- Correcting an amount or a balance on a statement preview follows the typed-amount rules, so
+  "12.345" is no longer read as 12,345.00.
+- Payoff schedules and projections keep the payment day: a loan paid on the 31st shows Feb 28, then
+  Mar 31, instead of the 28th for every later month.
+- A loan's payment reminder stays on the loan's next payment date. A quarterly reminder moved a day
+  later every quarter, and a month-end reminder could say the 31st while the loan said the 28th.
+- Undoing a loan payment also removes a split or subscription that was added to it.
+- A second tap on Save in the transaction editor no longer saves the transaction twice.
+- Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
+  floated over the Save button, and category tiles showed through between the bar and the keyboard.
+- Quick Add: the Save button before an amount ("Enter an Amount") is teal text on a pale teal tint,
+  readable at above 4.5:1. The white text on half-transparent teal was about 2:1.
+- Quick Add: category names are in the label colour, with the category's colour on the symbol. Yellow,
+  orange, green, mint and cyan names on white were far below 4.5:1.
 - Leaving Merchant and Description blank in Quick Add and continuing in the full editor no longer stops Save with
   "Enter a title or merchant." (#30)
 - An amount typed as "12.345" in a currency with two decimals is refused instead of being saved as

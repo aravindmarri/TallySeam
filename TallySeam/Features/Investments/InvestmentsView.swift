@@ -335,8 +335,9 @@ struct InvestmentEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
             }
-            .confirmationDialog("Delete this investment?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .alert("Delete this investment?", isPresented: $confirmDelete) {
                 Button("Delete Investment", role: .destructive, action: delete)
+                Button("Cancel", role: .cancel) {}
             }
             .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

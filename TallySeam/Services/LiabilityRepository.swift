@@ -255,9 +255,11 @@ final class LiabilityRepository {
                 }
                 // The loan's bill is the same obligation: the payment is linked to it and it moves on once, so the
                 // bill is never left asking for a payment that was just recorded.
+                // A bill that was due on the loan's payment day follows the loan's own date, so a quarterly loan (whose
+                // reminder repeats every 91 days) and a loan paid on the 31st stay in step with their reminder.
                 if let billId = loan.billId, let bill = try billRow(billId), bill.currencyCode == record.currencyCode,
-                   let nextDue = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule,
-                                                         customIntervalDays: bill.customIntervalDays, calendar: calendar) {
+                   let nextDue = Self.nextBillDue(bill: bill, loanWasDue: advanced ? previousNext : nil, loanNext: loan.nextPaymentDate,
+                                                  calendar: calendar) {
                     previousBillDue = bill.nextDueDate
                     bill.nextDueDate = nextDue
                     t.recurringBillId = bill.id
@@ -276,8 +278,16 @@ final class LiabilityRepository {
         }
     }
 
+    /// The loan's bill's next due date after a regular payment: the loan's own next date when the bill was due on the
+    /// day the loan was, otherwise one bill period on.
+    private static func nextBillDue(bill: RecurringBill, loanWasDue: Date?, loanNext: Date?, calendar: Calendar) -> Date? {
+        if let was = loanWasDue, let loanNext, calendar.isDate(was, inSameDayAs: bill.nextDueDate) { return loanNext }
+        return BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays,
+                                        calendar: calendar)
+    }
+
     /// Undoes `recordPayment` exactly: the transaction, the payment and the purpose are removed and the schedule is
-    /// put back. Nothing else is touched.
+    /// put back. Links made to the transaction since are released the same way a delete releases them.
     func undo(_ recorded: RecordedLoanPayment) throws {
         try transaction {
             let transactionId = recorded.transaction.id
@@ -287,9 +297,12 @@ final class LiabilityRepository {
                     loan.nextPaymentDate = recorded.previousNextPaymentDate
                     if let due = recorded.previousBillDueDate, let billId = loan.billId, let bill = try billRow(billId) { bill.nextDueDate = due }
                 }
-                context.delete(p)
             }
-            if let c = try classificationRow(transactionId) { context.delete(c) }
+            // The same clean-up as deleting the transaction anywhere else, so nothing that was linked to it in the
+            // meantime (a split, a subscription, a reimbursement, a balance check-in) is left pointing at it.
+            try SplitRepository(context: context).transactionDeleted(transactionId)
+            try SubscriptionRepository(context: context).targetDeleted(transactionId)
+            try transactionDeleted(transactionId)
             context.delete(t)
         }
     }

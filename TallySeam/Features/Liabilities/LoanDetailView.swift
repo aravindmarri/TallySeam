@@ -64,13 +64,14 @@ struct LoanDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Edit") { editing = loan } }
         .sheet(item: $balanceRoute) { LoanBalanceEditorView(route: $0, currencyCode: loan.currencyCode) }
-        .confirmationDialog("Delete This Loan?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete This Loan?", isPresented: $confirmDelete) {
             Button("Delete Loan", role: .destructive) {
                 do {
                     try app.liabilities.deleteLoan(id: loan.id)
                     dismiss()
                 } catch { errorMessage = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its balance history and payment breakdowns are deleted. The transactions that paid it are kept and count as ordinary transactions again.")
         }

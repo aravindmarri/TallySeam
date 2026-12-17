@@ -47,13 +47,13 @@ struct CatchUpWelcomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: FinancialInboxDismissals.didChange)) { _ in workspace.inbox.generation &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: CatchUpPreferences.didChange)) { _ in workspace.generation &+= 1 }
         .financialInboxCapture($capture, currency: currency)
-        .confirmationDialog("Start fresh from today?", isPresented: $confirmFresh, titleVisibility: .visible) {
+        .alert("Start fresh from today?", isPresented: $confirmFresh) {
             Button("Start Fresh Today") { app.catchUp.startFresh(today: today) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Catch-up will count from today. Earlier days aren't marked as reviewed and nothing is deleted. They stay in your review history, and you can review them any time.")
         }
-        .confirmationDialog("End this catch-up session?", isPresented: $confirmEnd, titleVisibility: .visible) {
+        .alert("End this catch-up session?", isPresented: $confirmEnd) {
             Button("End Session") { app.catchUp.end() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Days you reviewed stay reviewed. Days you didn't get to stay open for later.") }
