@@ -532,7 +532,8 @@ enum LiabilityError: Error, Equatable, LocalizedError {
     case missingName, nameTooLong, notesTooLong, invalidCurrency, invalidAmount, invalidRate, invalidTerm, invalidDates
     case tooMany, notFound, cardAlreadyTracked, currencyMismatch
     case allocationDoesNotAddUp, transactionAlreadyLinked, transactionNotFound, notAnOutflow, transactionIsSplit
-    case repaymentTooLarge, paymentNotFound, loanClosed, statementMatchWouldBreak
+    case repaymentTooLarge, paymentNotFound, loanClosed, statementMatchWouldBreak, possibleDuplicatePayment
+    case editWouldOverpayDebt
 
     var errorDescription: String? {
         switch self {
@@ -557,6 +558,8 @@ enum LiabilityError: Error, Equatable, LocalizedError {
         case .paymentNotFound: "That payment no longer exists."
         case .loanClosed: "This loan is closed. Reopen it to record a payment."
         case .statementMatchWouldBreak: "This change would break a statement match."
+        case .possibleDuplicatePayment: "A payment of this amount on this day is already recorded for this loan."
+        case .editWouldOverpayDebt: "With this amount, more would be paid back than is owed. Change the repayment from the person's page first."
         }
     }
 }

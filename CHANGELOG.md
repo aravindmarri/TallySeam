@@ -173,6 +173,18 @@ The next version is 2.1.
   later every quarter, and a month-end reminder could say the 31st while the loan said the 28th.
 - Undoing a loan payment also removes a split or subscription that was added to it.
 - A second tap on Save in the transaction editor no longer saves the transaction twice.
+- Confirming a statement line with the statement's amount, and undoing it, now follow the same rules as editing the
+  transaction: a loan payment's breakdown that no longer adds up is cleared and asked for again, and a change that
+  would pay back more than a personal debt owes is refused.
+- Editing a transaction linked to a personal debt or a reimbursement keeps the link true: a repayment can't be edited
+  above what is owed, money lent can't be edited below what was repaid, an expense can't shrink below what was paid
+  back for it, a reimbursement can't grow past its expense, and an expense that becomes income releases its
+  reimbursements.
+- Marking a loan's bill paid now records a loan payment, exactly like the loan's own screen and Quick Add: the loan
+  and its bill move on together, and an expense already recorded is linked to the loan instead.
+- A second loan payment of the same amount on the same day is no longer recorded by a repeated tap; you're asked
+  first, on the loan, its bill and Quick Add.
+- An older loan payment entered late no longer pushes the next due date past a payment that is still owed.
 - Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
   floated over the Save button, and category tiles showed through between the bar and the keyboard.
 - Quick Add: the Save button before an amount ("Enter an Amount") is teal text on a pale teal tint,

@@ -84,6 +84,12 @@ struct QuickCaptureView: View {
             .alert("Can't Save", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: { Text(model.errorMessage ?? "") }
+            .alert("Record Another Payment?", isPresented: $model.confirmDuplicateLoanPayment) {
+                Button("Record Anyway") { model.saveConfirmingDuplicate() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
+            }
             .task {
                 load()
                 amountInput = model.entry.inputText(decimalSeparator: decimalSeparator)

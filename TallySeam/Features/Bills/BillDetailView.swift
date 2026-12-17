@@ -109,6 +109,8 @@ struct BillPaymentView: View {
     @State private var paymentMethodId: UUID?
     @State private var selectedTransactionId: UUID?
     @State private var errorMessage: String?
+    @State private var confirmDuplicate = false
+    @State private var didSave = false
 
     init(bill: RecurringBill) {
         self.bill = bill
@@ -150,7 +152,13 @@ struct BillPaymentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!canSave || didSave) }
+            }
+            .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
+                Button("Record Anyway") { save(allowsSameDayDuplicate: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
             }
             .alert("Couldn't Record Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -205,7 +213,9 @@ struct BillPaymentView: View {
         }
     }
 
-    private func save() {
+    private func save(allowsSameDayDuplicate: Bool = false) {
+        // A second tap while the sheet closes never records the payment twice.
+        guard !didSave else { return }
         let payment: BillPayment
         if mode == .new {
             guard let amount else { return }
@@ -215,8 +225,11 @@ struct BillPaymentView: View {
             payment = .existingTransaction(id: id)
         }
         do {
-            try app.bills.markPaid(billId: bill.id, payment: payment)
+            try app.bills.markPaid(billId: bill.id, payment: payment, allowsSameDayDuplicate: allowsSameDayDuplicate)
+            didSave = true
             dismiss()
+        } catch LiabilityError.possibleDuplicatePayment {
+            confirmDuplicate = true
         } catch {
             errorMessage = error.localizedDescription
         }

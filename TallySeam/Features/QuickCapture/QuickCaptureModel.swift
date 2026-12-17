@@ -127,6 +127,10 @@ final class QuickCaptureModel {
     private(set) var categories: [QuickCaptureCategory] = []
     private(set) var methods: [QuickCaptureMethod] = []
     var errorMessage: String?
+    /// Set when the loan already has a payment of this amount on this day; the person confirms or cancels.
+    var confirmDuplicateLoanPayment = false
+    /// Set only by "Record Anyway" for the one save that follows.
+    private var allowsSameDayDuplicate = false
     /// Bumped after each successful save (drives the success haptic).
     private(set) var savedCount = 0
     /// Bumped after an undo.
@@ -506,6 +510,7 @@ final class QuickCaptureModel {
     /// When finishing an inbox draft, the transaction is saved and the draft removed in one save.
     func save(now: Date = .now) {
         guard phase == .editing else { return }
+        defer { allowsSameDayDuplicate = false }
         // Anything still missing is already shown inline; Save never reveals an unexplained error.
         if let first = issues.first {
             errorMessage = first.message
@@ -539,10 +544,19 @@ final class QuickCaptureModel {
             suggestions?.recordSaved(record)
             savedCount += 1
             phase = .saved(record)
+        } catch LiabilityError.possibleDuplicatePayment {
+            phase = .editing
+            confirmDuplicateLoanPayment = true
         } catch {
             phase = .editing
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "The transaction couldn't be saved. Nothing was changed."
         }
+    }
+
+    /// Records the loan payment after the person confirmed that a second one on the same day is intended.
+    func saveConfirmingDuplicate(now: Date = .now) {
+        allowsSameDayDuplicate = true
+        save(now: now)
     }
 
     /// Saves the form to the Financial Inbox to finish later. Nothing is recorded or counted. Only
@@ -859,6 +873,7 @@ final class QuickCaptureModel {
             var d = LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: toSave.date, paymentMethodId: toSave.paymentMethodId,
                                      kind: loanPaymentKind, allocation: allocation)
             d.advancesSchedule = loanPaymentKind == .regular
+            d.allowsSameDayDuplicate = allowsSameDayDuplicate
             d.title = draft.title
             d.notes = draft.notes
             return .loanPayment(d)
