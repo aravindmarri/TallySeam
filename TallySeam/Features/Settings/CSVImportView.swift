@@ -90,8 +90,9 @@ struct CSVImportView: View {
                     }
                 }
             }
-            .confirmationDialog("Add \(count) transactions?", isPresented: $confirmImport, titleVisibility: .visible) {
+            .alert("Add \(count) transactions?", isPresented: $confirmImport) {
                 Button("Add \(count) Transactions") { Task { await save() } }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("They're added to your existing data. Nothing already in the app is changed.")
             }

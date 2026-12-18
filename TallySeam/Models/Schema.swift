@@ -193,12 +193,19 @@ enum TallySeamSchemaV12: VersionedSchema {
     }
 }
 
+/// 13.0.0 (2026-12-17): the purpose kept with a Financial Inbox draft (`InboxDraftPurpose`), so Finish Later keeps
+/// what the entry was for. New model only, so a lightweight stage adds the table and every existing record is kept.
+enum TallySeamSchemaV13: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(13, 0, 0) }
+    static var models: [any PersistentModel.Type] { TallySeamSchemaV12.models + [InboxDraftPurpose.self] }
+}
+
 /// The schema every container opens with.
-typealias TallySeamCurrentSchema = TallySeamSchemaV12
+typealias TallySeamCurrentSchema = TallySeamSchemaV13
 
 enum TallySeamMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self, TallySeamSchemaV12.self]
+        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self, TallySeamSchemaV12.self, TallySeamSchemaV13.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: TallySeamSchemaV1.self, toVersion: TallySeamSchemaV2.self),
@@ -211,6 +218,7 @@ enum TallySeamMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: TallySeamSchemaV8.self, toVersion: TallySeamSchemaV9.self),
          .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self),
          .lightweight(fromVersion: TallySeamSchemaV10.self, toVersion: TallySeamSchemaV11.self),
-         .lightweight(fromVersion: TallySeamSchemaV11.self, toVersion: TallySeamSchemaV12.self)]
+         .lightweight(fromVersion: TallySeamSchemaV11.self, toVersion: TallySeamSchemaV12.self),
+         .lightweight(fromVersion: TallySeamSchemaV12.self, toVersion: TallySeamSchemaV13.self)]
     }
 }

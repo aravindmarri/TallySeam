@@ -101,7 +101,7 @@ struct TallyGlobalView: View {
     @State private var target: String?
     @State private var recording = false
     @State private var pendingDelete: RemittanceRecord?
-    @State private var errorMessage: String?
+    @State private var deleteFailure: String?
 
     private var preferred: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
     private var calendar: Calendar { app.finance.calendar }
@@ -150,23 +150,19 @@ struct TallyGlobalView: View {
         .sheet(isPresented: $recording) {
             RemittanceEditorView(preferredCurrency: preferred)
         }
-        .confirmationDialog("Delete this transfer record?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { r in
+        .deleteFailureNotice($deleteFailure)
+        .alert("Delete this transfer record?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
             if r.transactionId != nil || r.feeTransactionId != nil {
                 Button("Delete Record and Its Expenses", role: .destructive) { delete(r, expenses: true) }
                 Button("Delete Record, Keep Expenses") { delete(r, expenses: false) }
             } else {
                 Button("Delete Record", role: .destructive) { delete(r, expenses: false) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { r in
             if r.transactionId != nil || r.feeTransactionId != nil {
                 Text("The amount sent and any fee were also recorded as expenses. You can keep them or delete them too.")
             }
-        }
-        .alert("Couldn't Delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
         }
     }
 
@@ -174,7 +170,7 @@ struct TallyGlobalView: View {
         do {
             try app.global.deleteRemittance(id: r.id, alsoDeleteExpenses: expenses)
         } catch {
-            errorMessage = error.localizedDescription
+            deleteFailure = error.localizedDescription
         }
         pendingDelete = nil
     }
@@ -243,8 +239,8 @@ struct TallyGlobalView: View {
             }
             ForEach(report.lines) { line in
                 RemittanceRow(line: line, calendar: calendar)
-                    .swipeActions {
-                        Button("Delete", role: .destructive) { pendingDelete = line.remittance }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { pendingDelete = line.remittance }
                     }
             }
             if !report.totalSent.isEmpty {
@@ -320,7 +316,8 @@ struct ExchangeRatesView: View {
     @Query(sort: \ExchangeRate.effectiveDate, order: .reverse) private var rates: [ExchangeRate]
     @Query private var settings: [AppSettings]
     @State private var editing: ExchangeRateRecord?
-    @State private var errorMessage: String?
+    @State private var pendingDelete: ExchangeRateRecord?
+    @State private var deleteFailure: String?
 
     private var preferred: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
@@ -344,10 +341,8 @@ struct ExchangeRatesView: View {
                     }
                 }
                 .foregroundStyle(.primary)
-                .swipeActions {
-                    Button("Delete", role: .destructive) {
-                        do { try app.global.deleteRate(id: r.id) } catch { errorMessage = error.localizedDescription }
-                    }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    AskFirstDeleteButton { pendingDelete = r }
                 }
             }
         }
@@ -360,10 +355,11 @@ struct ExchangeRatesView: View {
         .sheet(item: $editing) { r in
             ExchangeRateEditorView(rate: r, isNew: !rates.contains { $0.id == r.id })
         }
-        .alert("Couldn't Delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete Exchange Rate?", item: $pendingDelete) { r in
+            "1 \(r.fromCurrency) = \(r.rateText) \(r.toCurrency), from \(GlobalText.day(r.effectiveDate, calendar: app.finance.calendar))."
+        } perform: { r in
+            do { try app.global.deleteRate(id: r.id) } catch { deleteFailure = error.localizedDescription }
         }
     }
 

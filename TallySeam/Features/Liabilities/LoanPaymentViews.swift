@@ -83,6 +83,8 @@ struct RecordLoanPaymentView: View {
     @State private var message: String?
     @State private var loaded = false
     @State private var recorded: RecordedLoanPayment?
+    /// Set when the store found a payment of the same amount on the same day: the person decides.
+    @State private var confirmDuplicate = false
 
     var body: some View {
         let ledger = self.ledger
@@ -98,6 +100,12 @@ struct RecordLoanPaymentView: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
+                Button("Record Anyway") { save(ledger, allowsSameDayDuplicate: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
+            }
             .toolbar {
                 if recorded == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -215,9 +223,10 @@ struct RecordLoanPaymentView: View {
         if kind == .regular, let p = loan.paymentMinorUnits { amountText = TransactionDraft.editableAmount(p, currencyCode: loan.currencyCode) }
     }
 
-    private func save(_ ledger: LiabilityLedger) {
+    private func save(_ ledger: LiabilityLedger, allowsSameDayDuplicate: Bool = false) {
         message = nil
-        guard let loan = loan(ledger) else { return }
+        // Once recorded, the screen shows the confirmation: a second tap never records the payment again.
+        guard recorded == nil, let loan = loan(ledger) else { return }
         var allocation: LoanAllocation?
         if knowsBreakdown {
             guard let a = parts.allocation(currencyCode: loan.currencyCode) else { message = "One of the breakdown amounts isn't valid."; return }
@@ -233,9 +242,12 @@ struct RecordLoanPaymentView: View {
                     return
                 }
                 recorded = try app.liabilities.recordPayment(LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: date,
-                                                                              paymentMethodId: methodId, kind: kind, allocation: allocation), now: .now)
+                                                                              paymentMethodId: methodId, kind: kind, allocation: allocation,
+                                                                              allowsSameDayDuplicate: allowsSameDayDuplicate), now: .now)
                 app.reminders.refresh()
             }
+        } catch LiabilityError.possibleDuplicatePayment {
+            confirmDuplicate = true
         } catch {
             message = error.localizedDescription
         }

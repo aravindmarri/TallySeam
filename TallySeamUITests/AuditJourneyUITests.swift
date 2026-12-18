@@ -78,8 +78,8 @@ final class AuditJourneyUITests: XCTestCase {
         let save = a.button(startingWith: "Save")
         a.log(save.exists && !save.isEnabled ? .pass : .issue,
               "Quick Add Save with no amount: exists=\(save.exists) enabled=\(save.exists && save.isEnabled).")
-        // Quick Add's amount is a text field typed with the iPhone number pad.
-        let amount = a.app.textFields["Amount"].firstMatch
+        // Quick Add's amount is a text field typed with the iPhone number pad (label "Amount in <currency>").
+        let amount = a.app.textFields["quickAdd.amount"].firstMatch
         func key(_ k: String) {
             guard amount.exists else { a.log(.issue, "No Amount field in Quick Add."); return }
             if !a.app.keyboards.firstMatch.exists { amount.tap() }
@@ -260,7 +260,10 @@ final class AuditJourneyUITests: XCTestCase {
             search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "zzqqxx"); a.settle(1.2)
             a.shot("search-no-results")
             a.audit(screen: "Search, no results", nodes: a.nodes())
+            // iOS 26 search has no Cancel button: clear the text so the whole list shows again.
+            search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
             if a.app.buttons["Cancel"].exists { a.app.buttons["Cancel"].firstMatch.tap() }
+            a.dismissKeyboard()
             a.settle(1)
         } else { a.log(.issue, "No search field on Transactions.") }
 
@@ -607,6 +610,9 @@ final class AuditJourneyUITests: XCTestCase {
                     }
                     if let s = a.readAndDismissAlert(context: "backup-done") { a.log(.info, "After export: \(s)") }
                     a.shot("backup-after")
+                    // The "Backup saved" note can arrive after the share sheet closes: read it too.
+                    a.settle(2)
+                    if let s = a.readAndDismissAlert(context: "backup-saved") { a.log(.info, "Then: \(s)") }
                 }
             }
             if pw.exists { a.back() }

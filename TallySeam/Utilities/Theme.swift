@@ -8,6 +8,9 @@ enum Theme {
 
     /// Icon teal (15, 118, 110); brighter in dark mode so it stays readable.
     static let brand = dynamic(light: (15, 118, 110), dark: (45, 190, 175))
+    /// Teal for text on a pale brand tint (such as a disabled Save button): deep teal in light mode, the bright brand
+    /// teal in dark mode. Both stay above 4.5:1 on the tint.
+    static let brandText = dynamic(light: (8, 82, 76), dark: (45, 190, 175))
     /// Darker teal for the hero gradient's far end.
     static let brandDeep = dynamic(light: (8, 82, 76), dark: (10, 70, 65))
     /// Screen background: white with a faint teal cast; near-black teal in dark mode.

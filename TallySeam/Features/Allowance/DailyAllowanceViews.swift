@@ -148,7 +148,8 @@ struct DailyAllowanceView: View {
     @AppStorage(AllowancePreferences.rolloverKey) private var rollover: AllowanceRolloverMode = .off
     @AppStorage(AllowancePreferences.includeBillsKey) private var includeBills = true
     @AppStorage(AllowancePreferences.showOnHomeKey) private var showOnHome = true
-    @State private var errorMessage: String?
+    @State private var pendingRemove: SpendingReserveRecord?
+    @State private var removeFailure: String?
 
     init(initialCurrency: String) {
         _currency = State(initialValue: initialCurrency)
@@ -214,10 +215,11 @@ struct DailyAllowanceView: View {
                 }
             }
         }
-        .alert("Couldn't Remove", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
+        .deleteFailureNotice($removeFailure)
+        .askFirstDelete("Remove Money Set Aside?", item: $pendingRemove, actionTitle: "Remove") { r in
+            "\(r.title), \(r.amountMinorUnits.money(r.currencyCode)). It is counted in today's allowance again."
+        } perform: { r in
+            remove(r)
         }
         .sensoryFeedback(.selection, trigger: rollover)
     }
@@ -320,8 +322,8 @@ struct DailyAllowanceView: View {
                     LabeledContent(reserve.title, value: reserve.amountMinorUnits.money(reserve.currencyCode))
                 }
                 .foregroundStyle(.primary)
-                .swipeActions {
-                    Button(role: .destructive) { remove(reserve) } label: { Label("Remove", systemImage: "trash") }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    AskFirstDeleteButton(title: "Remove") { pendingRemove = reserve }
                 }
             }
             Button {
@@ -381,7 +383,7 @@ struct DailyAllowanceView: View {
         do {
             try app.reserves.delete(id: reserve.id)
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "This couldn't be removed."
+            removeFailure = (error as? LocalizedError)?.errorDescription ?? "This couldn't be removed."
         }
     }
 }

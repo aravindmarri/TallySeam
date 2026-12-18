@@ -344,7 +344,7 @@ struct OptionalMoneyRow: View {
 
     private func commit() {
         let t = text.trimmingCharacters(in: .whitespaces)
-        value = t.isEmpty ? nil : CSVAmountParser.parse(t, currencyCode: currencyCode)
+        value = t.isEmpty ? nil : CSVAmountParser.parseTyped(t, currencyCode: currencyCode)
         text = display
     }
 }
@@ -418,7 +418,7 @@ struct StatementLineEditorView: View {
         }
     }
 
-    private var amount: Int64? { CSVAmountParser.parse(amountText, currencyCode: currencyCode).map(abs) }
+    private var amount: Int64? { CSVAmountParser.parseTyped(amountText, currencyCode: currencyCode).map(abs) }
 
     var body: some View {
         NavigationStack {

@@ -311,6 +311,7 @@ enum ClassificationError: Error, Equatable, LocalizedError {
     case transactionNotFound, wrongDirection, loanRequired, loanNotFound, personalDebtRequired, personalDebtNotFound
     case linkedExpenseNotFound, linkedExpenseNotAnExpense, linkedExpenseIsSplit, linkedExpenseOtherCurrency, linkedToItself
     case reimbursementTooLarge, invalidExpectedAmount, nameTooLong, currencyMismatch, tooMany, alreadyLoanPayment
+    case expenseSmallerThanReimbursements
 
     var errorDescription: String? {
         switch self {
@@ -331,6 +332,7 @@ enum ClassificationError: Error, Equatable, LocalizedError {
         case .currencyMismatch: "The transaction is in a different currency."
         case .tooMany: "You've reached the most TallySeam keeps here."
         case .alreadyLoanPayment: "This transaction is a loan payment. Change it from the loan."
+        case .expenseSmallerThanReimbursements: "More has already been paid back for this expense than the new amount. Unlink a reimbursement first."
         }
     }
 }

@@ -60,7 +60,7 @@ struct CatchUpSessionView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: FinancialInboxDismissals.didChange)) { _ in workspace.inbox.generation &+= 1 }
         .sheet(isPresented: $showDays) { daysSheet }
-        .confirmationDialog("End this catch-up session?", isPresented: $confirmEnd, titleVisibility: .visible) {
+        .alert("End this catch-up session?", isPresented: $confirmEnd) {
             Button("End and See Summary") { endedEarly = true }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Days you reviewed stay reviewed. Days you didn't get to stay open for later.") }
@@ -288,9 +288,8 @@ struct CatchUpDayContent: View {
             QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
         }
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
-        .confirmationDialog(pendingDeclaration == .noActivity ? "No financial activity on this day?" : "No spending on this day?",
-                            isPresented: Binding(get: { pendingDeclaration != nil }, set: { if !$0 { pendingDeclaration = nil } }),
-                            titleVisibility: .visible) {
+        .alert(pendingDeclaration == .noActivity ? "No financial activity on this day?" : "No spending on this day?",
+                            isPresented: Binding(get: { pendingDeclaration != nil }, set: { if !$0 { pendingDeclaration = nil } })) {
             if let d = pendingDeclaration {
                 Button(d == .noActivity ? "No Financial Activity" : "No Spending") { confirm(d) }
             }

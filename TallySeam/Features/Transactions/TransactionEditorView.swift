@@ -8,6 +8,8 @@ enum TransactionEditorRoute: Identifiable {
     case duplicate(TransactionRecord)
     /// A new transaction started in Quick Capture and continued in the full editor.
     case draft(TransactionDraft)
+    /// A Quick Add entry continued in the full editor with what it was for (a loan payment, money lent, a purpose).
+    case continued(TransactionDraft, CarriedPurpose)
 
     var id: String {
         switch self {
@@ -15,6 +17,7 @@ enum TransactionEditorRoute: Identifiable {
         case .edit(let r): "edit-\(r.id)"
         case .duplicate(let r): "dup-\(r.id)"
         case .draft: "draft"
+        case .continued: "continued"
         }
     }
     var title: String {
@@ -22,15 +25,25 @@ enum TransactionEditorRoute: Identifiable {
         case .new: "New Transaction"
         case .edit: "Edit Transaction"
         case .duplicate: "Duplicate"
-        case .draft: "New Transaction"
+        case .draft, .continued: "New Transaction"
         }
     }
     var draft: TransactionDraft {
         switch self {
-        case .new(let code): TransactionDraft(currencyCode: code)
-        case .edit(let r): TransactionDraft(editing: r)
-        case .duplicate(let r): TransactionDraft.duplicating(r)
-        case .draft(let d): d
+        case .new(let code): return TransactionDraft(currencyCode: code)
+        case .edit(let r): return TransactionDraft(editing: r)
+        case .duplicate(let r): return TransactionDraft.duplicating(r)
+        case .draft(let d): return d
+        case .continued(let d, let c):
+            // A loan payment is money paid out: Quick Add keeps it as a transfer to the loan, the editor as an expense.
+            if let type = c.requiredType, d.type != type {
+                var e = d
+                e.type = type
+                e.transferDestinationPaymentMethodId = nil
+                e.categoryId = nil
+                return e
+            }
+            return d
         }
     }
 }
@@ -43,14 +56,24 @@ struct TransactionEditorView: View {
 
     @State private var draft: TransactionDraft
     @State private var errorMessage: String?
+    /// Set once the store saved: a second tap on Save while the sheet closes never inserts the transaction twice.
+    @State private var didSave = false
+    /// Set when the loan already has a payment of this amount on this day: the person decides.
+    @State private var confirmDuplicate = false
     /// The currency the record had when the editor opened (editing only).
     private let originalCurrency: String?
     @State private var addingMethodFor: MethodSlot?
     @FocusState private var amountFocused: Bool
     private let navigationTitle: String
 
+    /// What the transaction is for, carried from Quick Add or from the transaction being duplicated. Saved with it.
+    @State private var carried: CarriedPurpose?
+    private let duplicatedFrom: UUID?
+
     init(route: TransactionEditorRoute) {
         _draft = State(initialValue: route.draft)
+        if case .continued(_, let c) = route { _carried = State(initialValue: c) }
+        if case .duplicate(let r) = route { duplicatedFrom = r.id } else { duplicatedFrom = nil }
         navigationTitle = route.title
         if case .edit(let r) = route { originalCurrency = r.currencyCode } else { originalCurrency = nil }
     }
@@ -88,9 +111,16 @@ struct TransactionEditorView: View {
                 } message: {
                     Text(errorMessage ?? "")
                 }
+                .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
+                    Button("Record Anyway") { save(allowsSameDayDuplicate: true) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
+                }
                 .onAppear {
                     if draft.editingId == nil && draft.amountText.isEmpty { amountFocused = true }
                     applyLastUsedMethod()
+                    loadDuplicatedPurpose()
                 }
                 .sheet(item: $addingMethodFor) { slot in
                     PaymentMethodEditorView(route: .new) { id in
@@ -112,6 +142,7 @@ struct TransactionEditorView: View {
             if draft.type.categoryKind != nil { categorySection }
             paymentSection
             notesSection
+            if let carried { purposeSection(carried) }
         }
     }
 
@@ -307,8 +338,8 @@ struct TransactionEditorView: View {
             Button("Cancel") { dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Save", action: save)
-                .disabled(draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
+            Button("Save") { save() }
+                .disabled(didSave || draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
         }
     }
 
@@ -357,10 +388,59 @@ struct TransactionEditorView: View {
         return s
     }
 
-    private func save() {
+    /// The purpose a duplicate copies from its original, where one still applies (never a link to one expense).
+    private func loadDuplicatedPurpose() {
+        guard carried == nil, let id = duplicatedFrom,
+              let c = try? app.liabilities.classification(transactionId: id) else { return }
+        carried = CarriedPurpose.forCopy(of: c, payment: try? app.liabilities.payment(transactionId: id))
+    }
+
+    private func purposeSection(_ c: CarriedPurpose) -> some View {
+        let loanName: (UUID) -> String? = { id in (try? app.liabilities.loan(id: id))?.name }
+        let amount = CurrencyMath.parseTyped(draft.amountText, currencyCode: draft.currencyCode)
+        return Section {
+            LabeledContent("For", value: c.summary(loanName: loanName))
+            if let a = c.allocation, let amount, !a.isValid(forPayment: amount) {
+                Text("The breakdown no longer adds up to this amount, so it's left out. Add it again from the loan.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let type = c.requiredType, draft.type != type {
+                Text("A loan payment is money paid out. Change the type back to \(type.displayName), or remove the loan payment.")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            }
+            Button("Remove", role: .destructive) { carried = nil }
+        } header: {
+            Text("What It Was")
+        } footer: {
+            Text("Saved with the transaction, the same way Quick Add saves it.")
+        }
+    }
+
+    private func save(allowsSameDayDuplicate: Bool = false) {
+        guard !didSave else { return }
         do {
+            if let carried, draft.editingId == nil {
+                if let type = carried.requiredType, draft.type != type {
+                    errorMessage = "A loan payment is money paid out. Change the type back to \(type.displayName), or remove the loan payment."
+                    return
+                }
+                let record = try draft.makeRecord(categoryKinds: categoryKinds, now: .now,
+                                                  fallbackTitle: TransactionRepository.fallbackTitle(for: draft, context: app.persistence.context))
+                var plan = carried.plan(for: draft, record: record)
+                if case .loanPayment(var payment) = plan {
+                    payment.allowsSameDayDuplicate = allowsSameDayDuplicate
+                    plan = .loanPayment(payment)
+                }
+                try app.movements.record(plan, categoryKinds: categoryKinds, now: .now)
+                didSave = true
+                dismiss()
+                return
+            }
             try app.transactions.save(draft, categoryKinds: categoryKinds)
+            didSave = true
             dismiss()
+        } catch LiabilityError.possibleDuplicatePayment {
+            confirmDuplicate = true
         } catch {
             errorMessage = error.localizedDescription
         }

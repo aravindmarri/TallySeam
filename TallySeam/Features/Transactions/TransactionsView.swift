@@ -3,15 +3,18 @@ import SwiftData
 
 struct TransactionsView: View {
     @Environment(AppContainer.self) private var app
-    @Query(sort: \MoneyTransaction.transactionDate, order: .reverse) private var transactions: [MoneyTransaction]
+    // Animated, so a confirmed delete removes its row once, after the delete is saved.
+    @Query(sort: \MoneyTransaction.transactionDate, order: .reverse, animation: .default) private var transactions: [MoneyTransaction]
     @Query(sort: \SpendingCategory.displayOrder) private var categories: [SpendingCategory]
     @Query private var settings: [AppSettings]
+    @Query private var classifications: [TransactionClassification]
 
     @State private var filter = TransactionFilter()
     @State private var showFilters = false
     @State private var editorRoute: TransactionEditorRoute?
     @State private var pendingDelete: TransactionRecord?
     @State private var errorMessage: String?
+    @State private var deleteFailure: String?
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
@@ -31,6 +34,7 @@ struct TransactionsView: View {
 
     var body: some View {
         let categoryByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
+        let purposes = purposeByTransaction
         let items = filtered
         NavigationStack {
             Group {
@@ -52,7 +56,7 @@ struct TransactionsView: View {
                         ForEach(sections(items), id: \.day) { section in
                             Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
                                 ForEach(section.items) { t in
-                                    row(t, category: t.categoryId.flatMap { categoryByID[$0] })
+                                    row(t, category: t.categoryId.flatMap { categoryByID[$0] }, purpose: purposes[t.id])
                                 }
                             }
                         }
@@ -91,11 +95,12 @@ struct TransactionsView: View {
             }
             .sheet(item: $editorRoute) { route in TransactionEditorView(route: route) }
             .sheet(isPresented: $showFilters) { TransactionFilterView(filter: $filter) }
-            .confirmationDialog("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible, presenting: pendingDelete) { r in
+            .deleteFailureNotice($deleteFailure)
+            .alert("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
                 Button("Delete", role: .destructive) { delete(r) }
+                Button("Cancel", role: .cancel) {}
             } message: { r in
-                Text("\(r.title), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
+                Text("\(Self.listName(of: r)), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
             }
             .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -103,13 +108,19 @@ struct TransactionsView: View {
         }
     }
 
-    private func row(_ t: MoneyTransaction, category: SpendingCategory?) -> some View {
+    /// Each transaction's purpose, so the list says "Loan payment" or "Money lent" instead of a bare "Expense".
+    private var purposeByTransaction: [UUID: TransactionPurpose] {
+        Dictionary(classifications.map { ($0.transactionId, TransactionPurpose(rawValue: $0.purposeRaw) ?? .unclassified) },
+                   uniquingKeysWith: { a, _ in a })
+    }
+
+    private func row(_ t: MoneyTransaction, category: SpendingCategory?, purpose: TransactionPurpose?) -> some View {
         let record = t.record
         return NavigationLink(value: t.id) {
-            TransactionRow(transaction: t, category: category)
+            TransactionRow(transaction: t, category: category, purpose: purpose)
         }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { pendingDelete = record } label: { Label("Delete", systemImage: "trash") }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            AskFirstDeleteButton { pendingDelete = record }
         }
         .swipeActions(edge: .leading) {
             Button { app.presentQuickCapture(.repeating(record)) } label: { Label("Repeat", systemImage: "arrow.clockwise") }
@@ -125,9 +136,17 @@ struct TransactionsView: View {
         }
     }
 
+    /// The name the row shows first (the merchant when there is one), so the question names the row that was swiped.
+    static func listName(of r: TransactionRecord) -> String {
+        if let merchant = r.merchant?.trimmingCharacters(in: .whitespacesAndNewlines), !merchant.isEmpty { return merchant }
+        return r.title
+    }
+
+    /// Deletes after the alert's Delete. The repository saves the delete and its links in one save and rolls back on an
+    /// error, so a failed delete leaves the transaction and its row exactly as they were.
     private func delete(_ r: TransactionRecord) {
-        do { try app.transactions.delete(id: r.id) } catch { errorMessage = error.localizedDescription }
         pendingDelete = nil
+        do { try app.transactions.delete(id: r.id) } catch { deleteFailure = error.localizedDescription }
     }
 }
 

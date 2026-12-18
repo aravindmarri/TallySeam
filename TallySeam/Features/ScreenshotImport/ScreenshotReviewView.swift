@@ -172,11 +172,12 @@ struct ScreenshotReviewForm: View {
         .alert("Can't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
-        .confirmationDialog("Remove this screenshot?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert("Remove this screenshot?", isPresented: $confirmDiscard) {
             Button("Remove Screenshot", role: .destructive) {
                 center.remove(item.id)
                 onFinish(.removed)
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Nothing has been saved from it. The image and what was read are forgotten.")
         }

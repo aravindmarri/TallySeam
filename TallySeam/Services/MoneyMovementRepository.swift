@@ -11,6 +11,12 @@ enum MovementPlan: Sendable {
     case newDebt(TransactionDraft, PersonalDebtRecord, fallbackTitle: String?)
     /// A new transaction and an entry on an existing personal debt (a repayment, or more lent or borrowed).
     case debtEntry(TransactionDraft, debtId: UUID, kind: PersonalDebtEntryKind, fallbackTitle: String?)
+
+    /// A transaction with nothing saved beside it.
+    var isPlainEntry: Bool {
+        if case .entry(_, nil, _) = self { return true }
+        return false
+    }
 }
 
 /// What a recorded movement needs to be undone exactly.
@@ -32,7 +38,17 @@ struct MovementReceipt: Sendable {
 @MainActor
 protocol MoneyMovementSaving: AnyObject {
     func record(_ plan: MovementPlan, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt
+    /// Records the movement and removes the inbox draft it finishes, in one save.
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt
     func undo(_ receipt: MovementReceipt) throws
+    /// Undoes a movement that finished an inbox draft and puts the draft back (same id, with its purpose), in one save.
+    func undo(_ receipt: MovementReceipt, restoringDraft draft: InboxDraftRecord, carrying carried: CarriedPurpose?) throws
+}
+
+extension MoneyMovementSaving {
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try record(plan, categoryKinds: categoryKinds, now: now)
+    }
 }
 
 @MainActor
@@ -45,8 +61,16 @@ final class MoneyMovementRepository: MoneyMovementSaving {
         try LiabilityRepository(context: context).recordMovement(plan, categoryKinds: categoryKinds, now: now)
     }
 
+    func record(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try LiabilityRepository(context: context).recordMovement(plan, finishingDraft: draftId, categoryKinds: categoryKinds, now: now)
+    }
+
     func undo(_ receipt: MovementReceipt) throws {
         try LiabilityRepository(context: context).undoMovement(receipt)
+    }
+
+    func undo(_ receipt: MovementReceipt, restoringDraft draft: InboxDraftRecord, carrying carried: CarriedPurpose?) throws {
+        try LiabilityRepository(context: context).undoMovement(receipt, restoringDraft: draft, carrying: carried)
     }
 }
 

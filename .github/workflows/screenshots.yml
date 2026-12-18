@@ -32,7 +32,7 @@ jobs:
   screenshots:
     name: Screenshots (${{ matrix.folder }})
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -314,6 +314,86 @@ jobs:
         with:
           name: quick-add-screens-${{ matrix.folder }}
           path: build/quick-add
+          if-no-files-found: warn
+          retention-days: 14
+
+      # The delete confirmations fixed for issue #18, light and dark. Started by hand only, on one size. Every
+      # confirmation is cancelled, so nothing is deleted.
+      - name: Run the delete confirmation showcase UI test
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Confirmations-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/ReleaseFindingsShowcaseUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/confirmations-$FOLDER.log"
+
+      - name: Export the delete confirmation screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/confirmations
+          mkdir -p build/confirmations
+          if [ -d "build/Confirmations-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/Confirmations-$FOLDER.xcresult" \
+              --output-path build/confirmations
+          fi
+          ls -la build/confirmations
+
+      - name: Upload the delete confirmation screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: confirmation-screens-${{ matrix.folder }}
+          path: build/confirmations
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Loan and investment journeys, light and dark, on the demo data plus one loan and two holdings. Started by
+      # hand only, on one size. The store is in memory.
+      - name: Run the loan and investment journey UI tests
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Journeys-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/MoneyJourneyShowcaseUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/journeys-$FOLDER.log"
+
+      - name: Export the loan and investment journey screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/journeys
+          mkdir -p build/journeys
+          if [ -d "build/Journeys-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/Journeys-$FOLDER.xcresult" \
+              --output-path build/journeys
+          fi
+          ls -la build/journeys
+
+      - name: Upload the loan and investment journey screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journey-screens-${{ matrix.folder }}
+          path: build/journeys
           if-no-files-found: warn
           retention-days: 14
 

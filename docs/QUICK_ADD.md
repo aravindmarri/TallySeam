@@ -16,7 +16,7 @@ Tracking issue: #30.
   "Loan payment", "Transfer", "Expense"). A merchant is never made up.
 - **Nothing is reclassified silently.** Suggestions are shown and editable; existing records are never changed.
 - **Money is never converted.** Amounts are integer minor units; a change of currency clears the amount and says so.
-- Offline only, no new data stored outside schema 12.0.0, no network, no prices fetched.
+- Offline only, no new data stored outside schema 13.0.0 (13.0.0 adds only the purpose of a Finish Later draft), no network, no prices fetched.
 
 ## Screen order
 
@@ -113,8 +113,10 @@ merchant.
   the transaction and its rows are written in one save; if any part is refused, nothing is kept and the form stays.
 - Undo removes exactly what the save created (including a personal debt that same save started) and is refused once
   a statement line is matched to the transaction.
-- While finishing a Financial Inbox entry, Quick Add offers ordinary entries and transfers between the person's own
-  accounts only (the inbox removes the draft in its own save). A purpose can be added afterwards from the transaction.
+- While finishing a Financial Inbox entry, Quick Add offers the same destinations and purposes as a new entry. A loan
+  payment or purpose kept with Finish Later is recorded with the transaction, and the draft is removed in that same
+  save. A draft with nothing beside it is finished by the inbox as before. A captured payment that still needs
+  confirming is never finished this way.
 
 ## Consistency across capture paths
 

@@ -236,8 +236,9 @@ struct BudgetEditorView: View {
                     Button("Save", action: save).disabled(draft.amountMinorUnits == nil)
                 }
             }
-            .confirmationDialog("Delete this budget?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .alert("Delete this budget?", isPresented: $confirmDelete) {
                 Button("Delete Budget", role: .destructive, action: delete)
+                Button("Cancel", role: .cancel) {}
             }
             .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

@@ -355,7 +355,11 @@ final class Auditor {
     func dismissKeyboard() {
         if app.keyboards.firstMatch.exists {
             let done = app.toolbars.buttons["Done"].firstMatch
-            if done.exists && done.isHittable { done.tap() } else if app.keyboards.buttons["Return"].exists {
+            // Quick Add keeps its Done button in its own bottom bar.
+            let quickAddDone = app.buttons["quickAdd.keyboardDone"].firstMatch
+            if done.exists && done.isHittable { done.tap() } else if quickAddDone.exists && quickAddDone.isHittable {
+                quickAddDone.tap()
+            } else if app.keyboards.buttons["Return"].exists {
                 app.keyboards.buttons["Return"].tap()
             } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()

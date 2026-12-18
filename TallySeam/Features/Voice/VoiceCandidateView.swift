@@ -157,8 +157,9 @@ struct VoiceCandidateForm: View {
         .alert("Can't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
-        .confirmationDialog("Discard this payment?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert("Discard this payment?", isPresented: $confirmDiscard) {
             Button("Discard", role: .destructive) { session.discard(item.id) }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Nothing has been saved from it.")
         }

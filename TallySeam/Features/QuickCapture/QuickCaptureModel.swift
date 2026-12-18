@@ -70,9 +70,11 @@ enum QuickCaptureLoader {
         /// Open loans and personal debts a transfer can pay (Quick Add 3.0).
         var loans: [MovementLoan] = []
         var debts: [MovementDebt] = []
+        /// What a repeated transaction or a resumed inbox draft was for, by its id.
+        var carried: [UUID: CarriedPurpose] = [:]
     }
 
-    static func load(context: ModelContext, limit: Int = historyLimit) throws -> Snapshot {
+    static func load(context: ModelContext, limit: Int = historyLimit, carryingFor ids: [UUID] = []) throws -> Snapshot {
         var recent = FetchDescriptor<MoneyTransaction>(sortBy: [SortDescriptor(\.transactionDate, order: .reverse)])
         recent.fetchLimit = limit
         let categories = try context.fetch(FetchDescriptor<SpendingCategory>(sortBy: [SortDescriptor(\.displayOrder)])).map {
@@ -84,8 +86,18 @@ enum QuickCaptureLoader {
         let records = try context.fetch(recent).map(\.record)
         // Loans and debts are a convenience here: without them Quick Add still records ordinary entries.
         let liabilities = (try? MovementLoader.load(context: context)) ?? (loans: [], debts: [])
+        var carried: [UUID: CarriedPurpose] = [:]
+        let repository = LiabilityRepository(context: context)
+        for id in ids {
+            if let c = try? InboxDraftPurposes.carried(draftId: id, context: context) {
+                carried[id] = c
+            } else if let c = try? repository.classification(transactionId: id),
+                      let copy = CarriedPurpose.forCopy(of: c, payment: try? repository.payment(transactionId: id)) {
+                carried[id] = copy
+            }
+        }
         return Snapshot(records: records, categories: categories, methods: methods, isComplete: records.count < limit,
-                        loans: liabilities.loans, debts: liabilities.debts)
+                        loans: liabilities.loans, debts: liabilities.debts, carried: carried)
     }
 
     /// Transactions on one day, for duplicate hints when the user picks a date older than the loaded history.
@@ -127,6 +139,10 @@ final class QuickCaptureModel {
     private(set) var categories: [QuickCaptureCategory] = []
     private(set) var methods: [QuickCaptureMethod] = []
     var errorMessage: String?
+    /// Set when the loan already has a payment of this amount on this day; the person confirms or cancels.
+    var confirmDuplicateLoanPayment = false
+    /// Set only by "Record Anyway" for the one save that follows.
+    private var allowsSameDayDuplicate = false
     /// Bumped after each successful save (drives the success haptic).
     private(set) var savedCount = 0
     /// Bumped after an undo.
@@ -165,6 +181,8 @@ final class QuickCaptureModel {
     /// The entry's currency before a loan or debt moved it, to put back when that selection is undone.
     private var currencyBeforeSelection: String?
     private var lastReceipt: MovementReceipt?
+    /// The inbox draft a money movement finished, so Undo can put it back.
+    private var finishedThroughMovement: (InboxDraftRecord, CarriedPurpose?)?
     private let calendar: Calendar
     /// The inbox draft being finished, when opened from the Financial Inbox.
     private(set) var resumingDraft: InboxDraftRecord?
@@ -174,6 +192,10 @@ final class QuickCaptureModel {
     private(set) var inboxSavedCount = 0
     private var userChoseCategory = false
     private var userChoseMethod = false
+    /// The merchant, description and note typed for each type in this form. Switching type takes them away (a shop's
+    /// name never becomes the payer of income, or a transfer's description), and switching back brings them back.
+    private var textByType: [TransactionType: TypedText] = [:]
+    private struct TypedText { var merchant: String; var title: String; var notes: String }
     private var lastSaved: TransactionDraft?
     private var oldestLoadedDay: Date?
 
@@ -239,9 +261,55 @@ final class QuickCaptureModel {
         if let r = pendingRepeat {
             pendingRepeat = nil
             applyRepeat(r, now: now)
+            // Repeat keeps what it was for; the breakdown belongs to that one payment, so it is asked for again.
+            if let c = snapshot.carried[r.id] { applyCarried(c, keepsBreakdownAndLink: false) }
         } else {
             if resumingDraft != nil { dropStaleDraftChoices() }
             suggestDefaultMethod()
+            if let id = resumingDraft?.id, let c = snapshot.carried[id] { applyCarried(c, keepsBreakdownAndLink: true) }
+        }
+    }
+
+    /// The ids whose purpose the loader should read: the transaction being repeated, or the inbox draft being finished.
+    var carryLookupIds: [UUID] { [pendingRepeat?.id, resumingDraft?.id].compactMap { $0 } }
+
+    /// What this entry is for, as it would be saved: carried to the full editor and kept with Finish Later.
+    var carriedPurpose: CarriedPurpose? {
+        guard allowsAdvanced, let plan = movementPlan(from: draftForSaving) else { return nil }
+        return CarriedPurpose(plan: plan) { id in debts.first { $0.id == id }?.direction }
+    }
+
+    /// Puts back what a repeated transaction or a saved draft was for. Only a loan or person that still exists (and
+    /// is still open) is chosen again; otherwise the entry stays ordinary and the person chooses.
+    func applyCarried(_ c: CarriedPurpose, keepsBreakdownAndLink: Bool) {
+        guard phase == .editing else { return }
+        switch c.purpose {
+        case .loanPayment:
+            guard let id = c.loanId, let loan = loans.first(where: { $0.id == id }) else { return }
+            draft.type = .transfer
+            draft.categoryId = nil
+            draft.isRefund = false
+            draft.transferDestinationPaymentMethodId = nil
+            destination = .loan(id)
+            chosenPurpose = nil
+            useCurrency(loan.currencyCode, reason: loan.name)
+            loanPaymentKind = c.loanPaymentKind ?? .regular
+            if keepsBreakdownAndLink, let a = c.allocation {
+                allocationText = AllocationText(a, currencyCode: draft.currencyCode)
+                addsBreakdownLater = false
+            }
+        case .unclassified, .expense, .income:
+            return
+        default:
+            if let id = c.personalDebtId {
+                guard let debt = debts.first(where: { $0.id == id }) else { return }
+                debtId = id
+                personName = debt.counterparty
+            } else {
+                personName = c.counterparty ?? ""
+            }
+            chosenPurpose = c.purpose
+            if keepsBreakdownAndLink { linkedExpenseId = c.linkedTransactionId }
         }
     }
 
@@ -280,7 +348,9 @@ final class QuickCaptureModel {
     var canSave: Bool { phase == .editing && (entry.minorUnits ?? 0) > 0 && issues.isEmpty && !needsHandOff }
 
     /// "Finish Later" is offered for expenses and income when the inbox is available.
-    var offersSaveToInbox: Bool { drafts != nil && InboxDraftRecord.allowedTypes.contains(draft.type) }
+    /// A loan payment can be finished later too: it is kept as an expense with the loan beside it, and becomes a payment
+    /// of that loan again when the draft is opened.
+    var offersSaveToInbox: Bool { drafts != nil && (InboxDraftRecord.allowedTypes.contains(draft.type) || activity == .loanPayment) }
 
     /// Something worth keeping: an amount, a name or a note.
     var canSaveToInbox: Bool {
@@ -367,6 +437,11 @@ final class QuickCaptureModel {
 
     func setType(_ type: TransactionType) {
         guard phase == .editing, type != draft.type, type != .adjustment else { return }
+        textByType[draft.type] = TypedText(merchant: draft.merchant, title: draft.title, notes: draft.notes)
+        let kept = textByType[type] ?? TypedText(merchant: "", title: "", notes: "")
+        draft.merchant = kept.merchant
+        draft.title = kept.title
+        draft.notes = kept.notes
         draft.type = type
         if let c = draft.categoryId, categoryKinds[c] != type.categoryKind {
             draft.categoryId = nil
@@ -506,6 +581,7 @@ final class QuickCaptureModel {
     /// When finishing an inbox draft, the transaction is saved and the draft removed in one save.
     func save(now: Date = .now) {
         guard phase == .editing else { return }
+        defer { allowsSameDayDuplicate = false }
         // Anything still missing is already shown inline; Save never reveals an unexplained error.
         if let first = issues.first {
             errorMessage = first.message
@@ -518,10 +594,15 @@ final class QuickCaptureModel {
         let toSave = draftForSaving
         do {
             let record: TransactionRecord
-            if allowsAdvanced, let movements, let plan = movementPlan(from: toSave) {
-                let receipt = try movements.record(plan, categoryKinds: categoryKinds, now: now)
+            if allowsAdvanced, let movements, let plan = movementPlan(from: toSave), !(resumingDraft != nil && plan.isPlainEntry) {
+                // Finishing an inbox draft removes it in the same save, so it can never be recorded twice. A draft with
+                // nothing beside it is finished by the inbox itself (below), as before.
+                let carried = carriedPurpose
+                let receipt = try movements.record(plan, finishingDraft: resumingDraft?.id, categoryKinds: categoryKinds, now: now)
                 lastReceipt = receipt
                 confirmedDraft = nil
+                finishedThroughMovement = resumingDraft.map { ($0, carried) }
+                if let id = resumingDraft?.id { drafts?.noteFinished(draftId: id, at: now) }
                 record = receipt.transaction
             } else if let resuming = resumingDraft, let drafts {
                 do {
@@ -539,10 +620,19 @@ final class QuickCaptureModel {
             suggestions?.recordSaved(record)
             savedCount += 1
             phase = .saved(record)
+        } catch LiabilityError.possibleDuplicatePayment {
+            phase = .editing
+            confirmDuplicateLoanPayment = true
         } catch {
             phase = .editing
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "The transaction couldn't be saved. Nothing was changed."
         }
+    }
+
+    /// Records the loan payment after the person confirmed that a second one on the same day is intended.
+    func saveConfirmingDuplicate(now: Date = .now) {
+        allowsSameDayDuplicate = true
+        save(now: now)
     }
 
     /// Saves the form to the Financial Inbox to finish later. Nothing is recorded or counted. Only
@@ -552,8 +642,15 @@ final class QuickCaptureModel {
         phase = .saving
         var d = draft
         d.amountText = entry.text
+        let carried = carriedPurpose ?? (activity == .loanPayment
+            ? selectedLoan.map { CarriedPurpose(purpose: .loanPayment, loanId: $0.id, loanPaymentKind: loanPaymentKind) } : nil)
+        if let type = carried?.requiredType, d.type != type {
+            d.type = type
+            d.transferDestinationPaymentMethodId = nil
+            d.categoryId = nil
+        }
         do {
-            let record = try drafts.saveDraft(d, replacing: resumingDraft?.id, now: now)
+            let record = try drafts.saveDraft(d, carrying: carried, replacing: resumingDraft?.id, now: now)
             resumingDraft = record
             inboxSavedCount += 1
             phase = .savedToInbox(record)
@@ -579,6 +676,8 @@ final class QuickCaptureModel {
         resumingDraft = nil
         confirmedDraft = nil
         lastReceipt = nil
+        // Text typed for another type belonged to the entry just saved, never to the new one.
+        textByType = [:]
         userChoseCategory = false
         provenance.categorySuggested = false
         resetMovement()
@@ -597,8 +696,16 @@ final class QuickCaptureModel {
         }
         do {
             if let receipt = lastReceipt, let movements {
-                try movements.undo(receipt)
+                if let finished = finishedThroughMovement {
+                    // The inbox draft it finished comes back, same draft and what it was for, in the same save.
+                    try movements.undo(receipt, restoringDraft: finished.0, carrying: finished.1)
+                    drafts?.forgetFinished(draftId: finished.0.id)
+                    resumingDraft = finished.0
+                } else {
+                    try movements.undo(receipt)
+                }
                 lastReceipt = nil
+                finishedThroughMovement = nil
             } else if let restored = confirmedDraft, let drafts {
                 // Finishing a draft is undone by deleting that transaction and putting the draft back.
                 try drafts.undoConfirmation(transactionId: record.id, restoring: restored)
@@ -619,10 +726,10 @@ final class QuickCaptureModel {
 
     // MARK: Money movement (Quick Add 3.0)
 
-    /// Loan payments, purposes and personal debts are offered when they can be saved in one save, which isn't the
-    /// case while finishing a Financial Inbox entry (the inbox removes the draft in its own save). A purpose can be
-    /// added to that transaction afterwards from its details.
-    var allowsAdvanced: Bool { movements != nil && resumingDraft == nil }
+    /// Loan payments, purposes and personal debts are offered whenever they can be saved in one save. Finishing a
+    /// Financial Inbox entry is included: the draft is removed in that same save (`record(_:finishingDraft:)`), so what
+    /// it was kept for with Finish Later is recorded once, with its purpose.
+    var allowsAdvanced: Bool { movements != nil }
 
     /// The purpose that will be saved: the person's choice, otherwise a transfer destination's suggestion.
     var effectivePurpose: TransactionPurpose? {
@@ -648,7 +755,7 @@ final class QuickCaptureModel {
         let all = MovementCatalog.destinations(sourceId: draft.paymentMethodId, methods: methods, loans: loans, debts: debts,
                                                currencyCode: draft.currencyCode)
         guard allowsAdvanced else {
-            // Finishing an inbox entry: only the person's own accounts and cards.
+            // Nothing can be saved beside the transaction here: only the person's own accounts and cards.
             return all.filter { $0.group == .myAccounts || $0.group == .creditCards || $0.group == .investments }
                 .map { (g, options) in (g, options.filter { $0.destination != .investmentTrade }) }
                 .filter { !$0.options.isEmpty }
@@ -859,6 +966,7 @@ final class QuickCaptureModel {
             var d = LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: toSave.date, paymentMethodId: toSave.paymentMethodId,
                                      kind: loanPaymentKind, allocation: allocation)
             d.advancesSchedule = loanPaymentKind == .regular
+            d.allowsSameDayDuplicate = allowsSameDayDuplicate
             d.title = draft.title
             d.notes = draft.notes
             return .loanPayment(d)

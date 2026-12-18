@@ -131,7 +131,8 @@ enum LoanAmortization {
             totalPaid = totalPaid.addingClamped(interest).addingClamped(principal)
             rows.append(AmortizationRow(index: rows.count + 1, date: date, rateMilliPercent: rate, interestMinorUnits: interest,
                                         principalMinorUnits: principal, extraMinorUnits: extraApplied, balanceMinorUnits: balance))
-            date = input.frequency.next(after: date, calendar: calendar)
+            // Counted from the first payment so the day of the month never drifts (31st, 28th, 31st, not 31st, 28th, 28th).
+            date = input.frequency.date(periods: rows.count, after: input.firstPaymentDate, calendar: calendar)
         }
         guard let last = rows.last else { return .failure(.nothingOwed) }
         return .success(AmortizationSchedule(rows: rows, totalInterestMinorUnits: totalInterest, totalPaidMinorUnits: totalPaid,
@@ -231,11 +232,13 @@ enum LoanProjection {
     /// Without one, a period from today.
     static func firstPaymentDate(loan: LoanRecord, now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
-        guard var date = loan.nextPaymentDate else { return loan.frequency.next(after: today, calendar: calendar) }
-        var guardCount = 0
-        while date < today && guardCount < 5_000 {
-            date = loan.frequency.next(after: date, calendar: calendar)
-            guardCount += 1
+        guard let anchor = loan.nextPaymentDate else { return loan.frequency.next(after: today, calendar: calendar) }
+        var date = anchor
+        var periods = 0
+        // Counted from the entered date, so a date on the 29th, 30th or 31st keeps its day where the month has it.
+        while date < today && periods < 5_000 {
+            periods += 1
+            date = loan.frequency.date(periods: periods, after: anchor, calendar: calendar)
         }
         return date
     }
