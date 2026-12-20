@@ -84,6 +84,17 @@ struct QuickCaptureView: View {
             .alert("Can't Save", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: { Text(model.errorMessage ?? "") }
+            .alert("Record Another Payment?", isPresented: $model.confirmDuplicateLoanPayment) {
+                Button("Record Anyway") { model.saveConfirmingDuplicate() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
+            }
+            .onChange(of: model.draft.type) {
+                // Each type keeps its own description and note: show the fields only when the new type has some.
+                showDescription = !model.draft.title.isEmpty
+                showNote = !model.draft.notes.isEmpty
+            }
             .task {
                 load()
                 amountInput = model.entry.inputText(decimalSeparator: decimalSeparator)
@@ -114,7 +125,7 @@ struct QuickCaptureView: View {
     private func load() {
         guard model.suggestions == nil else { return }
         do {
-            model.load(try QuickCaptureLoader.load(context: app.persistence.context))
+            model.load(try QuickCaptureLoader.load(context: app.persistence.context, carryingFor: model.carryLookupIds))
         } catch {
             // Suggestions are a convenience: without them Quick Capture still works.
             model.load(QuickCaptureLoader.Snapshot(records: [], categories: [], methods: [], isComplete: false))
@@ -232,13 +243,16 @@ struct QuickCaptureView: View {
                 ForEach(model.categoryShortcuts()) { c in
                     let selected = model.draft.categoryId == c.id
                     Button { model.selectCategory(selected ? nil : c.id) } label: {
+                        // The symbol carries the category's colour; the name is in the label colour, because yellow,
+                        // orange, green, mint and cyan text on white is far below 4.5:1.
                         VStack(spacing: 4) {
                             Image(systemName: c.symbol).font(.title3).accessibilityHidden(true)
+                                .foregroundStyle(selected ? Theme.onBrand : Theme.color(c.colorIdentifier))
                             Text(c.name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
+                                .foregroundStyle(selected ? Theme.onBrand : Color.primary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 58)
                         .padding(4)
-                        .foregroundStyle(selected ? Theme.onBrand : Theme.color(c.colorIdentifier))
                         .background(selected ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -361,12 +375,6 @@ struct QuickCaptureView: View {
                             }
                             .accessibilityAddTraits(model.destination == o.destination ? .isSelected : [])
                         }
-                    }
-                }
-                if !model.allowsAdvanced {
-                    Section {
-                        Text("While finishing an inbox entry, Quick Add records transfers between your own accounts. Loan payments and other purposes can be added from the transaction afterwards.")
-                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -830,9 +838,24 @@ struct QuickCaptureView: View {
 
     // MARK: Keypad and Save
 
+    private var keyboardShown: Bool { amountFocused || textFocused || descriptionFocused || noteFocused }
+
     private var bottomBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
+                // Closes the keyboard (the number pad has no return key). It sits in this bar rather than above the
+                // keyboard: on iOS 26 a keyboard toolbar button floats over the Save button.
+                if keyboardShown {
+                    Button { textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.headline)
+                            .frame(minWidth: 50, minHeight: 50)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Done")
+                    .accessibilityHint("Hides the keyboard.")
+                    .accessibilityIdentifier("quickAdd.keyboardDone")
+                }
                 if model.offersSaveToInbox {
                     Button { model.saveToInbox() } label: {
                         Label("Later", systemImage: "tray.and.arrow.down")
@@ -853,14 +876,17 @@ struct QuickCaptureView: View {
                         Text(model.canSave || model.phase == .saving ? saveTitle : disabledSaveTitle).font(.headline)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(Theme.onBrand.opacity(model.canSave ? 1 : 0.85))
-                    .background(Theme.brand.opacity(model.canSave ? 1 : 0.45),
+                    // Disabled: teal text on a pale teal tint (above 4.5:1 in both modes). The earlier white text on a
+                    // half-transparent teal was about 2:1, so "Enter an Amount" was hard to read.
+                    .foregroundStyle(model.canSave || model.phase == .saving ? Theme.onBrand : Theme.brandText)
+                    .background(model.canSave || model.phase == .saving ? Theme.brand : Theme.brand.opacity(0.14),
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canSave)
-                .accessibilityLabel(saveTitle)
+                // The visible words come first, so VoiceOver and Voice Control use what the button shows.
+                .accessibilityLabel(model.canSave || model.phase == .saving ? saveTitle : "\(disabledSaveTitle), \(saveTitle)")
                 .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? "Enter an amount first."))
                 .accessibilityIdentifier("quickAdd.save")
             }
@@ -984,10 +1010,6 @@ struct QuickCaptureView: View {
                 .accessibilityLabel("Open full editor")
                 .disabled(!model.isEditing)
         }
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false }
-        }
     }
 
     // MARK: Amount field
@@ -1019,7 +1041,12 @@ struct QuickCaptureView: View {
             model.errorMessage = InboxDraftError.paymentNotConfirmed.errorDescription
             return
         }
-        app.pendingEditorRoute = .draft(model.draftForSaving)
+        // What the entry was for (a loan and its breakdown, a person, a purpose) goes with it to the editor.
+        if let carried = model.carriedPurpose {
+            app.pendingEditorRoute = .continued(model.draftForSaving, carried)
+        } else {
+            app.pendingEditorRoute = .draft(model.draftForSaving)
+        }
         dismiss()
     }
 

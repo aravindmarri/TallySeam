@@ -113,7 +113,11 @@ The principal owed on a day is:
 ## Payments
 
 - **Record Loan Payment** writes the transaction, the payment row and the purpose in one save, moves the loan's next
-  payment date and its bill on once for a regular payment, and can be undone exactly.
+  payment date and its bill on once for a regular payment, and can be undone exactly. Undo also releases anything
+  linked to the transaction since (a split or a subscription), the same way deleting it does.
+- **Payment dates.** A regular payment moves the next payment date on one period by the calendar. A bill that was
+  due on the loan's payment day moves to the loan's next payment date, so a quarterly loan (whose reminder repeats
+  every 91 days) and its reminder never drift apart. A bill on another day keeps its own schedule.
 - The parts must add up to the payment exactly, with checked integer arithmetic. $662.77 = $562.77 principal +
   $100.00 interest + $0.00 fees is accepted; one cent off is refused.
 - **Associate with Loan** links a transaction that is already recorded. It shows the reporting change before saving
@@ -129,6 +133,8 @@ The principal owed on a day is:
 
 - Interest for one period is balance × yearly rate ÷ periods per year, rounded half away from zero to the smallest
   unit. A payment pays interest first, then principal. The longest schedule is 60 years.
+- Schedule dates are counted from the first payment date, so the day of the month is kept where the month has it
+  (Jan 30, Feb 28, Mar 30), never drifting step by step.
 - A schedule is refused, with the reason shown, when the payment doesn't cover one period's interest, when the rate is
   unknown, for revolving debt (cards, lines of credit), while payments are paused, and when no balance is reported.
   The loan is then tracked by hand.
@@ -190,4 +196,7 @@ skips it and loses only these rows.
   things the person owns.
 - A daily-accrual schedule is an approximation and says so.
 - Only payment reminders are notifications.
+- Only the next payment date is stored, so a loan paid on the 29th, 30th or 31st moves to the 28th after February
+  and stays there (a loan paid on the 28th or earlier keeps its day). Schedules and projections count from that date.
+  Keeping the day needs a stored payment day, which is a schema change.
 - Not yet checked on a physical iPhone. See [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md), section 22.

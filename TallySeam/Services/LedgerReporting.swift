@@ -107,7 +107,7 @@ struct CashFlowBreakdown: Equatable, Sendable {
     var interestAndFeesMinorUnits: Int64 = 0
     /// Escrow and insurance paid with loan payments (already inside spending).
     var escrowAndInsuranceMinorUnits: Int64 = 0
-    /// Moved to investments or savings, or lent: still the person's.
+    /// Moved to investments or savings (expenses or transfers with that confirmed purpose), or lent: still the person's.
     var movedOrLentMinorUnits: Int64 = 0
     /// Loan payments without a breakdown. They count as spending until the breakdown is entered.
     var unallocatedLoanPaymentsMinorUnits: Int64 = 0
@@ -147,9 +147,19 @@ extension LedgerReporting {
             guard r.transactionType == .expense || r.transactionType == .transfer, let purpose = purposes[r.id] else { continue }
             let amount = CurrencyMath.clampedAmount(r.amountMinorUnits)
             if r.transactionType == .transfer {
-                // Only a loan payment recorded as a transfer is money leaving the person's accounts.
-                guard purpose == .loanPayment else { continue }
-                b.cashOutMinorUnits = b.cashOutMinorUnits.addingClamped(amount)
+                // A transfer between the person's everyday accounts is neither cash out nor cash in. A loan payment
+                // leaves them, and so does money moved into an investment or savings account: it is still the
+                // person's, so it is shown on its own line ("Invested, saved or lent") and never as spending.
+                // Money taken back out of an investment account is cash in that is not income.
+                switch purpose {
+                case .loanPayment, .investmentContribution, .savingsContribution:
+                    b.cashOutMinorUnits = b.cashOutMinorUnits.addingClamped(amount)
+                case .investmentWithdrawal:
+                    b.cashInMinorUnits = b.cashInMinorUnits.addingClamped(amount)
+                    continue
+                default:
+                    continue
+                }
             }
             switch purpose {
             case .loanPayment:

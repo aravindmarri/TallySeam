@@ -92,9 +92,31 @@ final class BillRepository {
     }
 
     /// Records one payment and moves the bill to its next due date (one period after the current due date).
+    /// A bill that is a loan's reminder is paid through the loan instead (`LiabilityRepository`), the same way the
+    /// loan's own screen and Quick Add record it: one transaction, one loan payment, and the loan and its bill move on
+    /// together. `allowsSameDayDuplicate` is passed on after the person confirmed a second payment on the same day.
     @discardableResult
-    func markPaid(billId: UUID, payment: BillPayment, now: Date = .now) throws -> TransactionRecord {
+    func markPaid(billId: UUID, payment: BillPayment, allowsSameDayDuplicate: Bool = false, now: Date = .now) throws -> TransactionRecord {
         guard let bill = try fetch(id: billId) else { throw RepositoryError.notFound }
+        if let loan = try loanPaidBy(bill) {
+            let liabilities = LiabilityRepository(context: context, calendar: calendar)
+            switch payment {
+            case let .newTransaction(amount, date, paymentMethodId):
+                guard amount > 0 else { throw TransactionDraft.ValidationError.zeroAmount }
+                return try liabilities.recordPayment(LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: date,
+                                                                      paymentMethodId: paymentMethodId ?? loan.paymentMethodId,
+                                                                      allowsSameDayDuplicate: allowsSameDayDuplicate), now: now).transaction
+            case let .existingTransaction(id):
+                var d = FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.id == id })
+                d.fetchLimit = 1
+                guard let t = try context.fetch(d).first else { throw RepositoryError.notFound }
+                guard t.transactionType == .expense, !t.isRefund else { throw RepositoryError.billPaymentMustBeExpense }
+                guard t.recurringBillId == nil else { throw RepositoryError.transactionAlreadyLinkedToBill }
+                guard t.currencyCode == bill.currencyCode else { throw RepositoryError.billCurrencyMismatch }
+                try liabilities.associate(transactionId: id, loanId: loan.id, allocation: nil, advancesSchedule: true, now: now)
+                return t.record
+            }
+        }
         guard let next = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule,
                                                   customIntervalDays: bill.customIntervalDays, calendar: calendar) else {
             throw RepositoryError.invalidBillSchedule
@@ -138,6 +160,13 @@ final class BillRepository {
         }
         bill.nextDueDate = next
         return record
+    }
+
+    /// The open loan, in the bill's currency, whose payment reminder this bill is.
+    private func loanPaidBy(_ bill: RecurringBill) throws -> LoanRecord? {
+        let key: UUID? = bill.id
+        return try context.fetch(FetchDescriptor<LoanAccount>(predicate: #Predicate { $0.billId == key }))
+            .map(\.record).first { $0.status.isOpen && $0.currencyCode == bill.currencyCode }
     }
 
     /// Moves the bill to its next due date without recording a payment (for example a waived month).

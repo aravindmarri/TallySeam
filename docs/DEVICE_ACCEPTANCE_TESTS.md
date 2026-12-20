@@ -73,7 +73,7 @@ on the simulator, so nothing here has been checked on a device yet.
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
 | DEV-TXN-01 | Home > Add. Enter an expense of 12.50, title "Coffee Shop", a category. Save. | It appears on Home and in Transactions. Home totals include it. | | |
-| DEV-TXN-02 | Edit it, duplicate it (save the draft), then delete one copy. | Edit is saved. Duplicate opens an unsaved draft. Delete asks for confirmation. | | |
+| DEV-TXN-02 | Edit it, duplicate it (save the draft), then delete one copy: once from the row's swipe action in the lower half of the list, once from the transaction's own screen. | Edit is saved. Duplicate opens an unsaved draft. Delete asks for confirmation in an alert centred on the screen that names the transaction and has Delete and Cancel (issue #18; on iOS 26 it used to float at the top of the screen without Cancel). Cancel keeps the transaction. | | |
 | DEV-TXN-03 | Add an income, a refund of an expense and a transfer between two payment methods. | Income raises income. The refund lowers expenses. The transfer does not change income or expenses. | | |
 | DEV-TXN-04 | Set an expense to count in the previous month. | It counts in the previous month's totals. | | |
 | DEV-TXN-05 | Transactions: search by merchant, then use Filters. | Results match. Clear All Filters restores the list. | | |

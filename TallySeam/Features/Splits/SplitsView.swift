@@ -140,6 +140,8 @@ struct SplitPersonView: View {
     @State private var renaming = false
     @State private var name = ""
     @State private var errorMessage: String?
+    @State private var pendingEntryDelete: SplitLedgerEntry?
+    @State private var deleteFailure: String?
     private let personID: UUID
 
     init(personID: UUID) {
@@ -202,10 +204,8 @@ struct SplitPersonView: View {
                         Spacer()
                         Text(e.amountMinorUnits.money(e.currencyCode)).monospacedDigit()
                     }
-                    .swipeActions {
-                        Button("Delete", role: .destructive) {
-                            do { try app.splits.deleteEntry(e) } catch { errorMessage = error.localizedDescription }
-                        }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        AskFirstDeleteButton { pendingEntryDelete = e }
                     }
                 }
             }
@@ -230,6 +230,12 @@ struct SplitPersonView: View {
         .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete This Entry?", item: $pendingEntryDelete) { e in
+            "\(e.kind.displayName), \(e.amountMinorUnits.money(e.currencyCode)), \(e.date.formatted(date: .abbreviated, time: .omitted)). The balance with \(p.name) is worked out again without it."
+        } perform: { e in
+            do { try app.splits.deleteEntry(e) } catch { deleteFailure = error.localizedDescription }
+        }
     }
 }
 

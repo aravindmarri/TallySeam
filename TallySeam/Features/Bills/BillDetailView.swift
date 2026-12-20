@@ -44,10 +44,11 @@ struct BillDetailView: View {
         .toolbar { Button("Edit") { editing = .edit(bill) } }
         .sheet(item: $editing) { BillEditorView(route: $0) }
         .sheet(item: $payingBill) { BillPaymentView(bill: $0) }
-        .confirmationDialog("Skip this payment?", isPresented: $confirmSkip, titleVisibility: .visible) {
+        .alert("Skip this payment?", isPresented: $confirmSkip) {
             Button("Skip to Next Due Date") { run { try app.bills.skipPeriod(billId: bill.id) } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("No transaction is recorded. The bill moves to its next due date.") }
-        .confirmationDialog("Delete \(bill.title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete \(bill.title)?", isPresented: $confirmDelete) {
             Button("Delete Bill", role: .destructive) {
                 // Leave the screen first so nothing reads the bill after it is deleted.
                 let id = bill.id, bills = app.bills
@@ -57,6 +58,7 @@ struct BillDetailView: View {
                     try? bills.delete(id: id)
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Payments you already recorded stay in your transactions.") }
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -107,6 +109,8 @@ struct BillPaymentView: View {
     @State private var paymentMethodId: UUID?
     @State private var selectedTransactionId: UUID?
     @State private var errorMessage: String?
+    @State private var confirmDuplicate = false
+    @State private var didSave = false
 
     init(bill: RecurringBill) {
         self.bill = bill
@@ -148,7 +152,13 @@ struct BillPaymentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!canSave || didSave) }
+            }
+            .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
+                Button("Record Anyway") { save(allowsSameDayDuplicate: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
             }
             .alert("Couldn't Record Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -203,7 +213,9 @@ struct BillPaymentView: View {
         }
     }
 
-    private func save() {
+    private func save(allowsSameDayDuplicate: Bool = false) {
+        // A second tap while the sheet closes never records the payment twice.
+        guard !didSave else { return }
         let payment: BillPayment
         if mode == .new {
             guard let amount else { return }
@@ -213,8 +225,11 @@ struct BillPaymentView: View {
             payment = .existingTransaction(id: id)
         }
         do {
-            try app.bills.markPaid(billId: bill.id, payment: payment)
+            try app.bills.markPaid(billId: bill.id, payment: payment, allowsSameDayDuplicate: allowsSameDayDuplicate)
+            didSave = true
             dismiss()
+        } catch LiabilityError.possibleDuplicatePayment {
+            confirmDuplicate = true
         } catch {
             errorMessage = error.localizedDescription
         }

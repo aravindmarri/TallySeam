@@ -91,7 +91,7 @@ enum CSVAmountParser {
     /// "12.50 CR" / "12.50 DR", "+12.50", currency symbols and codes, and grouping separators.
     /// Returns nil when the cell is empty or not a number.
     static func parse(_ raw: String, currencyCode: String) -> Int64? {
-        var s = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{2212}", with: "-")
+        var s = String(raw.trimmingCharacters(in: .whitespaces).map { CurrencyMath.minusSigns.contains($0) ? "-" : $0 })
         guard s.contains(where: { $0.isASCII && $0.isNumber }) else { return nil }
         var negative = false
         let upper = s.uppercased()
@@ -126,6 +126,17 @@ enum CSVAmountParser {
         let number = leadingSeparator.map { "0" + String($0) + String(core) } ?? String(core)
         guard let value = CurrencyMath.parse(number, currencyCode: currencyCode) else { return nil }
         return negative ? -value : value
+    }
+}
+
+extension CSVAmountParser {
+    /// A signed amount a person typed (a statement line or balance they corrected), not a bank's cell. Stricter
+    /// than `parse` in the same way as `CurrencyMath.parseTyped`: letters are refused ("CR"/"DR" belong to bank
+    /// files), and "12.345" in a locale whose decimal separator is "." is refused instead of being read as 12,345.00.
+    static func parseTyped(_ raw: String, currencyCode: String, locale: Locale = .current) -> Int64? {
+        guard !raw.contains(where: \.isLetter),
+              !CurrencyMath.isAmbiguousThreeDigitDecimal(raw, currencyCode: currencyCode, locale: locale) else { return nil }
+        return parse(raw, currencyCode: currencyCode)
     }
 }
 

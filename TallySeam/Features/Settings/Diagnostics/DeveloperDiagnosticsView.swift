@@ -61,12 +61,13 @@ struct DeveloperDiagnosticsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)
         .sheet(isPresented: $showExport, onDismiss: refresh) { DiagnosticExportView() }
-        .confirmationDialog("Clear all diagnostics?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .alert("Clear all diagnostics?", isPresented: $confirmClear) {
             Button("Clear All", role: .destructive) {
                 diagnostics.clearAll()
                 CrashDiagnosticsService.shared.refresh()
                 refresh()
             }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Your financial records are not affected.") }
     }
 
@@ -175,12 +176,13 @@ struct LogViewerView: View {
         .onChange(of: query) { _, _ in load(more: false) }
         .onChange(of: limitToDay) { _, _ in applyDay() }
         .onChange(of: day) { _, _ in applyDay() }
-        .confirmationDialog("Clear all diagnostics?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .alert("Clear all diagnostics?", isPresented: $confirmClear) {
             Button("Clear All", role: .destructive) {
                 diagnostics.clearAll()
                 CrashDiagnosticsService.shared.refresh()
                 load(more: false)
             }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Your financial records are not affected.") }
     }
 

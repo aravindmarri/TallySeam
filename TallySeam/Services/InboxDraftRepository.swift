@@ -150,6 +150,21 @@ protocol InboxDraftSaving: AnyObject {
     func confirmDraft(id: UUID, as draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], now: Date) throws -> TransactionRecord
     /// Undo after confirming: deletes that transaction and puts the draft back, in one save.
     func undoConfirmation(transactionId: UUID, restoring draft: InboxDraftRecord) throws
+    /// Finish Later with what the entry was for kept beside the draft.
+    func saveDraft(_ draft: TransactionDraft, carrying carried: CarriedPurpose?, replacing id: UUID?, now: Date) throws -> InboxDraftRecord
+    /// A draft finished by another save (a loan payment or a purpose recorded with it), so Catch-Up counts it as finished.
+    func noteFinished(draftId: UUID, at date: Date)
+    /// That finish was undone: the draft is no longer counted as finished.
+    func forgetFinished(draftId: UUID)
+}
+
+extension InboxDraftSaving {
+    /// Stores that keep no purposes save the draft alone.
+    func saveDraft(_ draft: TransactionDraft, carrying carried: CarriedPurpose?, replacing id: UUID?, now: Date) throws -> InboxDraftRecord {
+        try saveDraft(draft, replacing: id, now: now)
+    }
+    func noteFinished(draftId: UUID, at date: Date) {}
+    func forgetFinished(draftId: UUID) {}
 }
 
 @MainActor
@@ -166,6 +181,10 @@ final class InboxDraftRepository: InboxDraftSaving {
         self.context = context
         self.logger = logger
     }
+
+    func noteFinished(draftId: UUID, at date: Date) { noteFinished(draftId, at: date) }
+
+    func forgetFinished(draftId: UUID) { finishedDrafts[draftId] = nil }
 
     private func noteFinished(_ id: UUID, at date: Date) {
         finishedDrafts[id] = date
@@ -195,6 +214,15 @@ final class InboxDraftRepository: InboxDraftSaving {
         try saveDraft(draft, replacing: id, source: .quickCapture, now: now)
     }
 
+    /// Finish Later from Quick Add: the draft and what it was for, in one save.
+    @discardableResult
+    func saveDraft(_ draft: TransactionDraft, carrying carried: CarriedPurpose?, replacing id: UUID?, now: Date) throws -> InboxDraftRecord {
+        try storeDraft(draft, replacing: id, source: .quickCapture, carried: .some(carried), now: now)
+    }
+
+    /// The purpose kept with a draft, if any.
+    func carriedPurpose(draftId: UUID) throws -> CarriedPurpose? { try InboxDraftPurposes.carried(draftId: draftId, context: context) }
+
     /// Tally Tap: a new draft with the capture's id, or the one that already has that id (never a second draft).
     @discardableResult
     func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date = .now) throws -> InboxDraftRecord {
@@ -214,6 +242,12 @@ final class InboxDraftRepository: InboxDraftSaving {
     /// Saves a draft from `source`. A draft that is replaced keeps the source it was first saved with.
     @discardableResult
     func saveDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, now: Date = .now) throws -> InboxDraftRecord {
+        try storeDraft(draft, replacing: id, source: source, carried: nil, now: now)
+    }
+
+    /// `carried`: nil keeps the draft's stored purpose as it is; `.some(nil)` removes it; `.some(p)` stores `p`.
+    private func storeDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, carried: CarriedPurpose??,
+                            now: Date) throws -> InboxDraftRecord {
         let existing = try id.flatMap { try row(id: $0) }
         if existing == nil, try count() >= InboxDraftRecord.maximumDrafts { throw InboxDraftError.limitReached }
         let storedSource = existing.flatMap { InboxDraftSource(rawValue: $0.sourceRaw) } ?? source
@@ -221,6 +255,8 @@ final class InboxDraftRepository: InboxDraftSaving {
                                                 source: storedSource)
         do {
             if let existing { existing.apply(record) } else { context.insert(InboxDraft(record: record)) }
+            // nil leaves a kept purpose as it is (a save from elsewhere); .some(nil) clears it.
+            if let carried { try InboxDraftPurposes.set(carried, draftId: record.id, context: context, now: now) }
             try logger.measure(.databaseSave) { try context.save() }
         } catch {
             context.rollback()
@@ -260,6 +296,7 @@ final class InboxDraftRepository: InboxDraftSaving {
         do {
             context.insert(MoneyTransaction(record: record))
             context.delete(stored)
+            try InboxDraftPurposes.set(nil, draftId: id, context: context, now: now)
             try logger.measure(.databaseSave) { try context.save() }
         } catch {
             context.rollback()
@@ -293,6 +330,7 @@ final class InboxDraftRepository: InboxDraftSaving {
         guard let stored = try row(id: id) else { throw RepositoryError.notFound }
         do {
             context.delete(stored)
+            try InboxDraftPurposes.set(nil, draftId: id, context: context, now: .now)
             try context.save()
         } catch {
             context.rollback()
@@ -307,17 +345,29 @@ final class InboxDraftRepository: InboxDraftSaving {
 /// skips it, which loses only unfinished drafts, so the payload version stays 1.
 struct BackupInboxDraftData: Codable, Equatable, Sendable {
     var drafts: [InboxDraftRecord] = []
+    /// What each draft was for (2.2 and later). Missing in older backups, which restore exactly as before.
+    var purposes: [BackupDraftPurpose]?
 
     var isEmpty: Bool { drafts.isEmpty }
 
     @MainActor
     static func make(from context: ModelContext) throws -> BackupInboxDraftData {
-        BackupInboxDraftData(drafts: try InboxDraftRepository(context: context).drafts())
+        let drafts = try InboxDraftRepository(context: context).drafts()
+        // Only purposes whose draft is still here: one left behind by a draft removed elsewhere would make the whole
+        // backup fail its own check on restore.
+        let ids = Set(drafts.map(\.id))
+        let purposes = try InboxDraftPurposes.all(context: context).filter { ids.contains($0.draftId) }
+        return BackupInboxDraftData(drafts: drafts, purposes: purposes.isEmpty ? nil : purposes)
     }
 
     /// Rejects anything the app could never have written.
     func validate() throws {
         guard drafts.count <= InboxDraftRecord.maximumDrafts, Set(drafts.map(\.id)).count == drafts.count else { throw BackupError.invalidContents }
+        if let purposes {
+            let ids = Set(drafts.map(\.id))
+            guard purposes.count <= drafts.count, Set(purposes.map(\.draftId)).count == purposes.count,
+                  purposes.allSatisfy({ ids.contains($0.draftId) }) else { throw BackupError.invalidContents }
+        }
         do {
             for d in drafts { try InboxDraftRules.validate(d) }
         } catch {
@@ -334,11 +384,21 @@ struct BackupInboxDraftData: Codable, Equatable, Sendable {
         var ids = Set(existing.map(\.id))
         var total = existing.count
         var added = 0, skipped = 0
+        let purposeByDraft = Dictionary((purposes ?? []).map { ($0.draftId, $0.carried) }, uniquingKeysWith: { a, _ in a })
+        let loanIds = Set(try context.fetch(FetchDescriptor<LoanAccount>()).map(\.id))
+        let debtIds = Set(try context.fetch(FetchDescriptor<PersonalDebt>()).map(\.id))
         for var d in drafts where !ids.contains(d.id) {
             guard total < InboxDraftRecord.maximumDrafts else { skipped += 1; continue }
             d.categoryId = d.categoryId.flatMap { categoryMap[$0] }
             if let m = d.paymentMethodId, !knownPaymentMethodIds.contains(m) { d.paymentMethodId = nil }
             context.insert(InboxDraft(record: d))
+            // A purpose comes back only with the draft it belongs to, and only when its loan or person is here.
+            if var carried = purposeByDraft[d.id] {
+                carried.linkedTransactionId = nil
+                let loanOK = carried.loanId.map(loanIds.contains) ?? true
+                let debtOK = carried.personalDebtId.map(debtIds.contains) ?? true
+                if loanOK && debtOK { try InboxDraftPurposes.set(carried, draftId: d.id, context: context, now: d.updatedAt) }
+            }
             ids.insert(d.id)
             total += 1
             added += 1

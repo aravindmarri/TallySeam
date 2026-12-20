@@ -85,8 +85,7 @@ struct FinancialInboxView: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in model.generation &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: FinancialInboxDismissals.didChange)) { _ in model.generation &+= 1 }
         .financialInboxCapture($capture, currency: currency, day: day)
-        .confirmationDialog(batchTitle, isPresented: Binding(get: { pendingBatch != nil }, set: { if !$0 { pendingBatch = nil } }),
-                            titleVisibility: .visible) {
+        .alert(batchTitle, isPresented: Binding(get: { pendingBatch != nil }, set: { if !$0 { pendingBatch = nil } })) {
             if let op = pendingBatch {
                 Button(batchButtonTitle(op), role: .destructive) { runBatch(op) }
             }

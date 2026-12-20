@@ -16,6 +16,9 @@ struct LoanPaymentDraft: Sendable {
     var title: String?
     /// The person's note for the transaction.
     var notes: String?
+    /// Set only after the person confirmed that a second payment of the same amount on the same day is intended.
+    /// Without it such a payment is refused as a likely duplicate (a repeated tap, or the same bill paid twice).
+    var allowsSameDayDuplicate = false
 }
 
 /// A payment that was just recorded, with what is needed to undo it exactly.
@@ -245,25 +248,15 @@ final class LiabilityRepository {
                                       title: typedTitle.isEmpty ? "\(record.name) payment" : typedTitle,
                                       notes: typedNotes.isEmpty ? nil : typedNotes, transactionType: .expense,
                                       paymentMethodId: draft.paymentMethodId ?? record.paymentMethodId)
-            let previousNext = loan.nextPaymentDate
-            var previousBillDue: Date?
-            var advanced = false
-            if draft.kind == .regular, draft.advancesSchedule {
-                if let next = loan.nextPaymentDate {
-                    loan.nextPaymentDate = record.frequency.next(after: next, calendar: calendar)
-                    advanced = true
-                }
-                // The loan's bill is the same obligation: the payment is linked to it and it moves on once, so the
-                // bill is never left asking for a payment that was just recorded.
-                if let billId = loan.billId, let bill = try billRow(billId), bill.currencyCode == record.currencyCode,
-                   let nextDue = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule,
-                                                         customIntervalDays: bill.customIntervalDays, calendar: calendar) {
-                    previousBillDue = bill.nextDueDate
-                    bill.nextDueDate = nextDue
-                    t.recurringBillId = bill.id
-                    advanced = true
-                }
+            if !draft.allowsSameDayDuplicate, try hasSameDayPayment(loanId: record.id, amountMinorUnits: draft.amountMinorUnits, on: draft.date) {
+                throw LiabilityError.possibleDuplicatePayment
             }
+            let step = draft.kind == .regular && draft.advancesSchedule
+                ? try advanceSchedule(loan, paymentDate: draft.date) : ScheduleStep(previousNext: loan.nextPaymentDate)
+            if let billId = step.billId { t.recurringBillId = billId }
+            let previousNext = step.previousNext
+            let previousBillDue = step.previousBillDue
+            let advanced = step.advanced
             let payment = LoanPaymentRecord(loanId: record.id, transactionId: t.id, kind: draft.kind, allocation: draft.allocation, createdAt: now)
             context.insert(MoneyTransaction(record: t))
             context.insert(LoanPayment(record: payment))
@@ -276,8 +269,62 @@ final class LiabilityRepository {
         }
     }
 
+    /// What one regular payment did to the loan's schedule, so undo can put it back exactly.
+    private struct ScheduleStep {
+        var previousNext: Date?
+        var previousBillDue: Date?
+        /// The loan's bill, when the payment belongs to it (the payment is then listed as that bill's payment).
+        var billId: UUID?
+        var advanced = false
+    }
+
+    /// Moves a loan, and its bill, on one period for a regular payment made on `paymentDate`. The one place a payment
+    /// advances a schedule, whether it was recorded from the loan, from its bill or from Quick Add.
+    /// A payment dated before the period that is due now (an older payment entered late) is history: it is counted,
+    /// but it never moves the schedule, so the next due date is never pushed past a payment that is still owed.
+    private func advanceSchedule(_ loan: LoanAccount, paymentDate: Date) throws -> ScheduleStep {
+        let record = loan.record
+        var step = ScheduleStep(previousNext: loan.nextPaymentDate)
+        let bill = try loan.billId.flatMap { try billRow($0) }.flatMap { $0.currencyCode == record.currencyCode ? $0 : nil }
+        step.billId = bill?.id
+        if let next = loan.nextPaymentDate {
+            let periodStart = record.frequency.date(periods: -1, after: next, calendar: calendar)
+            guard calendar.startOfDay(for: paymentDate) >= calendar.startOfDay(for: periodStart) else { return step }
+            loan.nextPaymentDate = record.frequency.next(after: next, calendar: calendar)
+            step.advanced = true
+        }
+        // The loan's bill is the same obligation: it moves on once, so it never asks for a payment just recorded.
+        // A bill that was due on the loan's payment day follows the loan's own date, so a quarterly loan (whose
+        // reminder repeats every 91 days) and a loan paid on the 31st stay in step with their reminder.
+        if let bill, let nextDue = Self.nextBillDue(bill: bill, loanWasDue: step.advanced ? step.previousNext : nil,
+                                                    loanNext: loan.nextPaymentDate, calendar: calendar) {
+            step.previousBillDue = bill.nextDueDate
+            bill.nextDueDate = nextDue
+            step.advanced = true
+        }
+        return step
+    }
+
+    /// True when the loan already has a payment of exactly this amount on the same day.
+    private func hasSameDayPayment(loanId: UUID, amountMinorUnits: Int64, on date: Date) throws -> Bool {
+        let key = loanId
+        for p in try context.fetch(FetchDescriptor<LoanPayment>(predicate: #Predicate { $0.loanId == key })) {
+            if let t = try transactionRow(p.transactionId), t.amountMinorUnits == amountMinorUnits,
+               calendar.isDate(t.transactionDate, inSameDayAs: date) { return true }
+        }
+        return false
+    }
+
+    /// The loan's bill's next due date after a regular payment: the loan's own next date when the bill was due on the
+    /// day the loan was, otherwise one bill period on.
+    private static func nextBillDue(bill: RecurringBill, loanWasDue: Date?, loanNext: Date?, calendar: Calendar) -> Date? {
+        if let was = loanWasDue, let loanNext, calendar.isDate(was, inSameDayAs: bill.nextDueDate) { return loanNext }
+        return BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays,
+                                        calendar: calendar)
+    }
+
     /// Undoes `recordPayment` exactly: the transaction, the payment and the purpose are removed and the schedule is
-    /// put back. Nothing else is touched.
+    /// put back. Links made to the transaction since are released the same way a delete releases them.
     func undo(_ recorded: RecordedLoanPayment) throws {
         try transaction {
             let transactionId = recorded.transaction.id
@@ -287,9 +334,12 @@ final class LiabilityRepository {
                     loan.nextPaymentDate = recorded.previousNextPaymentDate
                     if let due = recorded.previousBillDueDate, let billId = loan.billId, let bill = try billRow(billId) { bill.nextDueDate = due }
                 }
-                context.delete(p)
             }
-            if let c = try classificationRow(transactionId) { context.delete(c) }
+            // The same clean-up as deleting the transaction anywhere else, so nothing that was linked to it in the
+            // meantime (a split, a subscription, a reimbursement, a balance check-in) is left pointing at it.
+            try SplitRepository(context: context).transactionDeleted(transactionId)
+            try SubscriptionRepository(context: context).targetDeleted(transactionId)
+            try transactionDeleted(transactionId)
             context.delete(t)
         }
     }
@@ -299,7 +349,7 @@ final class LiabilityRepository {
     /// this, one transaction at a time.
     @discardableResult
     func associate(transactionId: UUID, loanId: UUID, allocation: LoanAllocation?, kind: LoanPaymentKind = .regular,
-                   now: Date) throws -> LoanPaymentRecord {
+                   advancesSchedule: Bool = false, now: Date) throws -> LoanPaymentRecord {
         try transaction {
             guard let t = try transactionRow(transactionId) else { throw LiabilityError.transactionNotFound }
             guard let loan = try loanRow(loanId) else { throw LiabilityError.notFound }
@@ -314,6 +364,12 @@ final class LiabilityRepository {
             guard try context.fetchCount(FetchDescriptor<LoanPayment>()) < LoanPaymentRecord.maximumPayments else { throw LiabilityError.tooMany }
             let payment = LoanPaymentRecord(loanId: loanId, transactionId: transactionId, kind: kind, allocation: allocation, createdAt: now)
             context.insert(LoanPayment(record: payment))
+            // Marking the loan's bill paid with a transaction already recorded moves the schedule the same way a new
+            // payment does; linking an old transaction from its own screen never does.
+            if advancesSchedule, kind == .regular, loan.record.status.isOpen {
+                let step = try advanceSchedule(loan, paymentDate: r.transactionDate)
+                if let billId = step.billId { t.recurringBillId = billId }
+            }
             let purpose = TransactionClassificationRecord(transactionId: transactionId, purpose: .loanPayment,
                                                           counterparty: loan.lender.isEmpty ? nil : loan.lender, loanId: loanId, confirmedAt: now)
             if let existing = try classificationRow(transactionId) {
@@ -668,14 +724,65 @@ final class LiabilityRepository {
             }
         }
         let key: UUID? = id
+        var touchedDebts = Set<UUID>()
         for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.transactionId == key })) {
             e.amountMinorUnits = CurrencyMath.clampedAmount(new.amountMinorUnits)
             e.date = new.transactionDate
+            touchedDebts.insert(e.debtId)
         }
         for d in try context.fetch(FetchDescriptor<PersonalDebt>(predicate: #Predicate { $0.transactionId == key })) {
             d.originalMinorUnits = max(1, CurrencyMath.clampedAmount(new.amountMinorUnits))
             d.date = new.transactionDate
+            touchedDebts.insert(d.id)
         }
+        // A larger repayment, or a smaller amount lent, may not leave more paid back than was owed.
+        for debtId in touchedDebts where try isOverpaid(debtId: debtId) { throw LiabilityError.editWouldOverpayDebt }
+        try keepReimbursementLinksTrue(from: old, to: new)
+    }
+
+    /// Reimbursements stay true when either side of the link is edited:
+    /// - An expense that is no longer an expense (or now in another currency) loses its links, as if it were deleted;
+    ///   the reimbursements stay marked as reimbursements, clearly unlinked.
+    /// - An expense can't shrink below what was already paid back for it.
+    /// - A linked reimbursement can't grow past what is still unpaid on its expense.
+    private func keepReimbursementLinksTrue(from old: TransactionRecord, to new: TransactionRecord) throws {
+        let key: UUID? = new.id
+        let linked = try context.fetch(FetchDescriptor<TransactionClassification>(predicate: #Predicate { $0.linkedTransactionId == key }))
+            .filter { $0.transactionId != new.id && !$0.isDeleted }
+        if !linked.isEmpty {
+            if new.transactionType != .expense || new.isRefund || new.currencyCode != old.currencyCode {
+                for c in linked { c.linkedTransactionId = nil }
+            } else if new.amountMinorUnits < old.amountMinorUnits {
+                var paidBack: Int64 = 0
+                for c in linked { paidBack = paidBack.addingClamped(CurrencyMath.clampedAmount(try transactionRow(c.transactionId)?.amountMinorUnits ?? 0)) }
+                guard paidBack <= new.amountMinorUnits else { throw ClassificationError.expenseSmallerThanReimbursements }
+            }
+        }
+        if new.amountMinorUnits > old.amountMinorUnits, let c = try classificationRow(new.id), !c.isDeleted, let expenseId = c.linkedTransactionId,
+           let expense = try transactionRow(expenseId) {
+            let expenseKey: UUID? = expenseId
+            var paidBack = CurrencyMath.clampedAmount(new.amountMinorUnits)
+            for o in try context.fetch(FetchDescriptor<TransactionClassification>(predicate: #Predicate { $0.linkedTransactionId == expenseKey }))
+                where o.transactionId != new.id {
+                paidBack = paidBack.addingClamped(CurrencyMath.clampedAmount(try transactionRow(o.transactionId)?.amountMinorUnits ?? 0))
+            }
+            guard paidBack <= expense.amountMinorUnits else { throw ClassificationError.reimbursementTooLarge }
+        }
+    }
+
+    /// True when the debt's repayments and forgiven amounts are more than was lent or borrowed in total.
+    private func isOverpaid(debtId: UUID) throws -> Bool {
+        guard let debt = try debtRow(debtId)?.record else { return false }
+        let key = debtId
+        var total = CurrencyMath.clampedAmount(debt.originalMinorUnits), settled: Int64 = 0
+        for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == key })).compactMap(\.record) {
+            switch e.kind {
+            case .increase: total = total.addingClamped(CurrencyMath.clampedAmount(e.amountMinorUnits))
+            case .repayment, .forgiven: settled = settled.addingClamped(CurrencyMath.clampedAmount(e.amountMinorUnits))
+            case .interest: break
+            }
+        }
+        return settled > total
     }
 
     // MARK: Integrity
@@ -733,6 +840,31 @@ final class LiabilityRepository {
 
     // MARK: Quick Add (one real-world money movement = one save)
 
+    /// `recordMovement` that also finishes the Financial Inbox draft it came from, in the same save: the draft and its
+    /// kept purpose are removed, or nothing is saved when the draft is already gone.
+    @discardableResult
+    func recordMovement(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try transaction {
+            // The draft is checked before anything is recorded.
+            var row: InboxDraft?
+            if let draftId {
+                let key = draftId
+                guard let found = try context.fetch(FetchDescriptor<InboxDraft>(predicate: #Predicate { $0.id == key })).first else {
+                    throw QuickCaptureInboxError.draftAlreadyGone
+                }
+                // A captured payment is finished only through its own review, once the person confirmed it went through.
+                if InboxDraftSource(rawValue: found.sourceRaw)?.needsPaymentConfirmation == true { throw InboxDraftError.paymentNotConfirmed }
+                row = found
+            }
+            let receipt = try recordMovement(plan, categoryKinds: categoryKinds, now: now)
+            if let row, let draftId {
+                context.delete(row)
+                try InboxDraftPurposes.set(nil, draftId: draftId, context: context, now: now)
+            }
+            return receipt
+        }
+    }
+
     /// Records what Quick Add built: a new transaction together with what it means (its purpose, a new personal debt
     /// or a debt entry), or a loan payment through `recordPayment`, all in one save. If any part is refused, nothing
     /// is kept. A transaction is never created twice, and nothing besides the one transaction moves money.
@@ -775,6 +907,25 @@ final class LiabilityRepository {
     /// Undoes `recordMovement` exactly, in one save: the transaction and everything linked to it, and a personal debt
     /// only when that same save created it.
     func undoMovement(_ receipt: MovementReceipt) throws {
+        try undoMovement(receipt, restoringDraft: nil, carrying: nil)
+    }
+
+    /// Undoes a movement that finished an inbox draft: the draft comes back with the same id and what it was kept for,
+    /// in the same save that removes the transaction, so a failure keeps both as they were.
+    func undoMovement(_ receipt: MovementReceipt, restoringDraft draft: InboxDraftRecord?, carrying carried: CarriedPurpose?) throws {
+        try transaction {
+            try removeMovement(receipt)
+            if let draft {
+                let key = draft.id
+                if try context.fetch(FetchDescriptor<InboxDraft>(predicate: #Predicate { $0.id == key })).isEmpty {
+                    context.insert(InboxDraft(record: draft))
+                }
+                try InboxDraftPurposes.set(carried, draftId: draft.id, context: context, now: draft.updatedAt)
+            }
+        }
+    }
+
+    private func removeMovement(_ receipt: MovementReceipt) throws {
         if let payment = receipt.loanPayment { return try undo(payment) }
         try transaction {
             let id = receipt.transaction.id

@@ -146,11 +146,12 @@ struct DataManagementView: View {
             exportDocument = nil
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .data]) { result in readImport(result) }
-        .confirmationDialog("Delete \(unattachedCount) unattached receipts?", isPresented: $confirmReceiptCleanup, titleVisibility: .visible) {
+        .alert("Delete \(unattachedCount) unattached receipts?", isPresented: $confirmReceiptCleanup) {
             Button("Delete Receipts", role: .destructive) { run {
                 let n = try app.backup.deleteUnattachedReceipts()
                 return "Deleted \(n) receipts."
             } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("This can't be undone. Transactions are not affected.") }
         .background {
             // A second exporter and importer on the same view conflict, so these live on a background view.
@@ -168,11 +169,12 @@ struct DataManagementView: View {
         .sheet(item: $csvImport) { request in
             CSVImportView(table: request.table) { message in resultMessage = message }
         }
-        .confirmationDialog("Delete \(savedStatements.count) saved statements?", isPresented: $confirmDeleteStatements, titleVisibility: .visible) {
+        .alert("Delete \(savedStatements.count) saved statements?", isPresented: $confirmDeleteStatements) {
             Button("Delete Statements", role: .destructive) { run {
                 let n = try app.statements.deleteAllStatementData()
                 return "Deleted \(n) statements. Your transactions were kept."
             } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("This can't be undone. Transactions are not affected.") }
         .sheet(isPresented: $showDeleteAll) {
             DeleteAllDataView { run {

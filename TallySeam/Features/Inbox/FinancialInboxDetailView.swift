@@ -91,15 +91,13 @@ struct FinancialInboxDetailView: View {
                 }
             }
         }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } }),
-                            titleVisibility: .visible) {
+        .alert(confirmTitle, isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } })) {
             if let action = confirmAction {
                 Button(action.title, role: action == .notADuplicate ? nil : .destructive) { perform(action) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text(confirmMessage) }
-        .confirmationDialog("Attach this receipt?", isPresented: Binding(get: { attachTarget != nil }, set: { if !$0 { attachTarget = nil } }),
-                            titleVisibility: .visible, presenting: attachTarget) { t in
+        .alert("Attach this receipt?", isPresented: Binding(get: { attachTarget != nil }, set: { if !$0 { attachTarget = nil } }), presenting: attachTarget) { t in
             Button("Attach to \(t.title)") { attach(to: t) }
             Button("Cancel", role: .cancel) {}
         } message: { t in

@@ -145,15 +145,15 @@ struct TallyTapReviewForm: View {
         }
         .onChange(of: matchKey) { _, _ in refreshMatches() }
         .onChange(of: tap.review.event) { _, _ in clearMismatchedCategory() }
-        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            titleVisibility: .visible, presenting: confirming) { purpose in
+        .alert(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { purpose in
             Button(purpose == .record ? "It Went Through: Record" : "It Went Through: Continue") { proceed(purpose) }
             Button("Not Yet", role: .cancel) {}
         } message: { _ in
             Text(confirmMessage)
         }
-        .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) { discard() }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("It was never recorded, so no total changes. This can't be undone.")
         }

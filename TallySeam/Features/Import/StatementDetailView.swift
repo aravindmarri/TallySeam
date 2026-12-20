@@ -112,8 +112,9 @@ struct StatementDetailView: View {
             .brandScreen()
             .navigationTitle(statement.institutionName ?? statement.originalFilename)
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Undo this import?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .alert("Undo this import?", isPresented: $confirmDelete) {
                 Button("Undo Import", role: .destructive) { deleteImport() }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 let added = lines.filter { $0.status == .created }.count
                 Text(added > 0 ? "\(added) transaction(s) added from this statement will be deleted. Confirmed matches are released; your other transactions stay as they are."

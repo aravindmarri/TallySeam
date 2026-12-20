@@ -116,6 +116,7 @@ struct ImportCenterSection: View {
     @State private var csvFileId: UUID?
     @State private var passwordFor: ImportedDocument?
     @State private var resultMessage: String?
+    @State private var pendingRemove: ImportedDocument?
 
     var body: some View {
         Section {
@@ -157,7 +158,9 @@ struct ImportCenterSection: View {
             Section {
                 ForEach($model.documents) { $doc in
                     row($doc)
-                        .swipeActions { Button("Remove", role: .destructive) { model.remove(doc.id) } }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            AskFirstDeleteButton(title: "Remove") { pendingRemove = doc }
+                        }
                 }
             } header: {
                 Text("Imported Files")
@@ -183,6 +186,11 @@ struct ImportCenterSection: View {
                                                   set: { if !$0 { resultMessage = nil; model.errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(resultMessage ?? model.errorMessage ?? "") }
+            .askFirstDelete("Remove This File?", item: $pendingRemove, actionTitle: "Remove") { d in
+                "\(d.filename). What was read from it and not saved is lost; nothing already saved changes."
+            } perform: { d in
+                model.remove(d.id)
+            }
         }
     }
 

@@ -4,7 +4,8 @@
 This is NOT a compiler. It catches structural mistakes that are easy to make
 without Xcode: unbalanced brackets, duplicate top-level type names, and files
 that would be added to the wrong target. It also fails if app code uses any
-network or iCloud API, since the app must work fully offline. Run: python tools/check_sources.py
+network or iCloud API, since the app must work fully offline, and it checks that confirmations are
+alerts with a Cancel button (issue #18). Run: python tools/check_sources.py
 """
 import pathlib
 import re
@@ -93,6 +94,46 @@ def check_offline(path: pathlib.Path, errors: list) -> None:
             errors.append(f"{path.relative_to(ROOT)}:{n}: network or cloud API in app code: {line.strip()}")
 
 
+def _closing(code: str, start: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    for j in range(start, len(code)):
+        if code[j] == open_ch:
+            depth += 1
+        elif code[j] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return j
+    return -1
+
+
+def dialog_problems(code: str) -> list:
+    """Issue #18: on iOS 26 a confirmation dialog is a pop-up anchored to the view it is attached to, so one
+    on a list or a whole screen floats away from the row and has no Cancel button. Confirmations are alerts,
+    and an alert with a destructive button also has a Cancel button. `code` has strings and comments removed."""
+    problems = []
+    for m in re.finditer(r"\.confirmationDialog\(", code):
+        problems.append((code.count("\n", 0, m.start()) + 1, "use .alert with a Cancel button, not .confirmationDialog"))
+    for m in re.finditer(r"\.alert\(", code):
+        args_end = _closing(code, m.end() - 1, "(", ")")
+        if args_end < 0:
+            continue
+        rest = code[args_end + 1:]
+        brace = len(rest) - len(rest.lstrip())
+        if not rest[brace:].startswith("{"):
+            continue
+        body_start = args_end + 1 + brace
+        body_end = _closing(code, body_start, "{", "}")
+        body = code[body_start:body_end]
+        if "role: .destructive" in body and "role: .cancel" not in body:
+            problems.append((code.count("\n", 0, m.start()) + 1, "destructive alert without a Cancel button"))
+    return problems
+
+
+def check_dialogs(path: pathlib.Path, errors: list) -> None:
+    for line, problem in dialog_problems(strip_strings_and_comments(path.read_text(encoding="utf-8"))):
+        errors.append(f"{path.relative_to(ROOT)}:{line}: {problem}")
+
+
 def main() -> int:
     errors: list = []
     # The app, the code it shares with the widget extensions and the watch app (Momentum Phases 12 and 16), and those
@@ -113,6 +154,7 @@ def main() -> int:
             seen[key] = f.relative_to(ROOT)
         if not is_test:
             check_offline(f, errors)
+            check_dialogs(f, errors)
         if is_test and "@testable import TallySeam" not in text:
             errors.append(f"{f.relative_to(ROOT)}: test file missing '@testable import TallySeam'")
     print(f"Checked {len(files)} Swift files.")

@@ -132,7 +132,8 @@ final class AuditTourUITests: XCTestCase {
         let types = [XCUIElement.ElementType.button, .cell, .link, .staticText].map(\.rawValue)
         let exact = a.app.descendants(matching: .any).matching(NSPredicate(format: "(label == %@ AND elementType IN %@) OR identifier == %@", label, types, label)).firstMatch
         let prefixed = a.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", label, types)).firstMatch
-        for _ in 0..<7 {
+        // At the largest text sizes Settings and Home are several screens long: keep scrolling until the row shows.
+        for _ in 0..<16 {
             if exact.exists && exact.isHittable && exact.frame.maxY < a.screenSize.height - 100 { exact.tap(); break }
             if prefixed.exists && prefixed.isHittable && prefixed.frame.maxY < a.screenSize.height - 100 { prefixed.tap(); break }
             a.swipeUpGently()

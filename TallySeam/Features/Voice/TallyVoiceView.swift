@@ -63,9 +63,10 @@ struct TallyVoiceSheet: View {
             }
         }
         .interactiveDismissDisabled(openCount > 0 || controller.isRecording)
-        .confirmationDialog(openCount == 1 ? "Close without saving 1 payment?" : "Close without saving \(openCount) payments?",
-                            isPresented: $confirmClose, titleVisibility: .visible) {
+        .alert(openCount == 1 ? "Close without saving 1 payment?" : "Close without saving \(openCount) payments?",
+                            isPresented: $confirmClose) {
             Button("Close Without Saving", role: .destructive) { forget(); dismiss() }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Payments you haven't recorded or saved to the inbox are forgotten, along with what you said.")
         }

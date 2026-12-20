@@ -45,7 +45,9 @@ enum CurrencyMath {
     /// "0.125", ".125" and "1234.567" are rejected.
     static func parse(_ text: String, currencyCode: String) -> Int64? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.contains("-") else { return nil }
+        // Any minus sign, including the typographic ones that Numbers, Notes and bank apps paste ("−5.00"),
+        // makes the amount negative, which an amount field never takes. They were dropped, so "−5" read as 5.00.
+        guard !trimmed.contains(where: { minusSigns.contains($0) }) else { return nil }
         let s = trimmed.filter { ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "," }
         guard s.contains(where: { $0.isNumber }) else { return nil }
         let exp = exponent(for: currencyCode)
@@ -94,7 +96,8 @@ enum CurrencyMath {
     /// as likely as digit grouping ("12.345" in the US is never saved as 12,345.00). In a locale whose decimal
     /// separator is a comma, "1.234" is still 1,234. Currencies with three decimals (KWD) read it as decimals.
     static func parseTyped(_ text: String, currencyCode: String, locale: Locale = .current) -> Int64? {
-        guard !text.contains(where: { $0.isLetter }) else { return nil }
+        // Letters, and brackets (accounting notation for a negative amount), are refused.
+        guard !text.contains(where: { $0.isLetter || $0 == "(" || $0 == ")" }) else { return nil }
         if isAmbiguousThreeDigitDecimal(text, currencyCode: currencyCode, locale: locale) { return nil }
         return parse(text, currencyCode: currencyCode)
     }
@@ -110,6 +113,9 @@ enum CurrencyMath {
         let whole = s[..<index]
         return fraction.count == 3 && (1...3).contains(whole.count) && whole.first != "0"
     }
+
+    /// "-" and the other dashes and minus signs a pasted amount can carry.
+    static let minusSigns: Set<Character> = ["-", "\u{2212}", "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{FE63}", "\u{FF0D}"]
 
     /// Digit groups split by one kind of separator: a first group of 1 to 3 digits, then groups of exactly
     /// 3 ("12,345,678"), or the Indian form with groups of 2 and a final group of 3 ("1,23,45,678").

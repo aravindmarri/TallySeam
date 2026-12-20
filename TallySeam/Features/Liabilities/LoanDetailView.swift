@@ -15,6 +15,9 @@ struct LoanDetailView: View {
     @State private var editing: LoanRecord?
     @State private var confirmDelete = false
     @State private var errorMessage: String?
+    @State private var pendingEventDelete: LoanBalanceEventRecord?
+    @State private var pendingRateDelete: LoanRateChangeRecord?
+    @State private var deleteFailure: String?
 
     private var calendar: Calendar { app.finance.calendar }
 
@@ -32,6 +35,19 @@ struct LoanDetailView: View {
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .deleteFailureNotice($deleteFailure)
+        .askFirstDelete("Delete Balance Entry?", item: $pendingEventDelete) { e in
+            "\(e.kind.title) on \(LoanText.day(e.date)). The loan's balance is worked out again without it."
+        } perform: { e in
+            do { try app.liabilities.deleteBalanceEvent(id: e.id) } catch {
+                deleteFailure = "A loan keeps at least one reported balance. Add a newer balance before deleting this one."
+            }
+        }
+        .askFirstDelete("Delete Rate Change?", item: $pendingRateDelete) { c in
+            "\(LoanRate.format(c.rateMilliPercent)) from \(LoanText.day(c.effectiveDate))."
+        } perform: { c in
+            do { try app.liabilities.deleteRateChange(id: c.id) } catch { deleteFailure = error.localizedDescription }
+        }
     }
 
     private func content(_ loan: LoanRecord, ledger: LiabilityLedger) -> some View {
@@ -64,13 +80,14 @@ struct LoanDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Edit") { editing = loan } }
         .sheet(item: $balanceRoute) { LoanBalanceEditorView(route: $0, currencyCode: loan.currencyCode) }
-        .confirmationDialog("Delete This Loan?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete This Loan?", isPresented: $confirmDelete) {
             Button("Delete Loan", role: .destructive) {
                 do {
                     try app.liabilities.deleteLoan(id: loan.id)
                     dismiss()
                 } catch { errorMessage = error.localizedDescription }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its balance history and payment breakdowns are deleted. The transactions that paid it are kept and count as ordinary transactions again.")
         }
@@ -226,12 +243,8 @@ struct LoanDetailView: View {
                         Text(e.note.isEmpty ? LoanText.day(e.date) : "\(LoanText.day(e.date)) · \(e.note)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .swipeActions(edge: .trailing) {
-                    Button("Delete", role: .destructive) {
-                        do { try app.liabilities.deleteBalanceEvent(id: e.id) } catch {
-                            errorMessage = "A loan keeps at least one reported balance. Add a newer balance before deleting this one."
-                        }
-                    }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    AskFirstDeleteButton { pendingEventDelete = e }
                 }
             }
             Button { balanceRoute = .change(loanId: loan.id) } label: { Label("Add a Balance Change", systemImage: "plus") }
@@ -249,10 +262,8 @@ struct LoanDetailView: View {
             Section("Rate Changes") {
                 ForEach(changes) { c in
                     LabeledContent(LoanRate.format(c.rateMilliPercent), value: "from \(LoanText.day(c.effectiveDate))")
-                        .swipeActions(edge: .trailing) {
-                            Button("Delete", role: .destructive) {
-                                do { try app.liabilities.deleteRateChange(id: c.id) } catch { errorMessage = error.localizedDescription }
-                            }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            AskFirstDeleteButton { pendingRateDelete = c }
                         }
                 }
                 Button { balanceRoute = .rate(loanId: loan.id) } label: { Label("Add a Rate Change", systemImage: "plus") }

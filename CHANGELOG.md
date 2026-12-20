@@ -161,6 +161,72 @@ The next version is 2.1.
 
 ### Fixed
 
+- Delete and other confirmations are alerts centred on the screen with a Cancel button. On iOS 26 they
+  floated at the top of the screen, away from the row, without Cancel (#18).
+- An amount pasted with a typographic minus sign ("−5.00", or a dash) is refused instead of being
+  saved as 5.00. Bank files read every kind of minus sign as negative.
+- Correcting an amount or a balance on a statement preview follows the typed-amount rules, so
+  "12.345" is no longer read as 12,345.00.
+- Payoff schedules and projections keep the payment day: a loan paid on the 31st shows Feb 28, then
+  Mar 31, instead of the 28th for every later month.
+- A loan's payment reminder stays on the loan's next payment date. A quarterly reminder moved a day
+  later every quarter, and a month-end reminder could say the 31st while the loan said the 28th.
+- Undoing a loan payment also removes a split or subscription that was added to it.
+- Swiping a transaction and tapping Delete no longer makes the list close up and jump back while the question is
+  showing. The swipe button only asks now (red, and a full swipe no longer acts on its own); the row leaves once,
+  after Delete in the alert is saved. The question names the merchant shown in the list. The same applies to
+  remittances, payment methods and categories.
+- Nine more lists ask before a swipe deletes: a loan's balance history and rate changes, personal debt entries,
+  split entries, savings goal records, money set aside, exchange rates, subscription types and imported files.
+  A full swipe no longer deletes in these lists.
+- When a confirmed delete fails, the reason now shows above the list (and VoiceOver reads it). It was an alert
+  that could be dropped while the question was still closing, so nothing said the delete hadn't happened.
+- The transaction editor asks "Record Another Payment?" for a second loan payment of the same amount on the same
+  day, like Quick Add and the loan screen, instead of only refusing it.
+- Restoring a backup on a new iPhone keeps a Finish Later draft's loan or personal debt (drafts are now restored
+  after loans and debts). A backup leaves out a purpose whose draft is gone, so it can't fail its own check.
+- Undoing a Quick Add that finished an inbox entry puts the same draft back, with what it was for, in the same save
+  that removes the transaction.
+- After Add Another in Quick Add, switching type no longer brings back the merchant and notes of the entry just
+  saved.
+- VoiceOver and Voice Control read Quick Add's disabled Save by the words it shows, such as "Enter an Amount".
+- A second tap on Save in the transaction editor no longer saves the transaction twice.
+- Confirming a statement line with the statement's amount, and undoing it, now follow the same rules as editing the
+  transaction: a loan payment's breakdown that no longer adds up is cleared and asked for again, and a change that
+  would pay back more than a personal debt owes is refused.
+- Editing a transaction linked to a personal debt or a reimbursement keeps the link true: a repayment can't be edited
+  above what is owed, money lent can't be edited below what was repaid, an expense can't shrink below what was paid
+  back for it, a reimbursement can't grow past its expense, and an expense that becomes income releases its
+  reimbursements.
+- Marking a loan's bill paid now records a loan payment, exactly like the loan's own screen and Quick Add: the loan
+  and its bill move on together, and an expense already recorded is linked to the loan instead.
+- A second loan payment of the same amount on the same day is no longer recorded by a repeated tap; you're asked
+  first, on the loan, its bill and Quick Add.
+- An older loan payment entered late no longer pushes the next due date past a payment that is still owed.
+- Opening the full editor from Quick Add keeps the chosen loan, its breakdown and the purpose. A breakdown that no
+  longer adds up after the amount is changed is left out and the payment is recorded unallocated.
+- Repeat keeps the loan and the purpose (the breakdown is asked for again, as interest changes every month).
+  Duplicate keeps the purpose but never the link to one particular expense. Finish Later keeps the purpose and
+  the loan, and finishing the draft records it once, in the same save (finishing an inbox entry now offers loan
+  payments and purposes too). Schema 13.0.0 adds one model for this
+  (InboxDraftPurpose); older backups restore unchanged and new backups carry the drafts' purposes.
+- Switching between Expense, Income and Transfer in Quick Add no longer carries the merchant, description, notes
+  or purpose typed for one type into another. Switching back brings back what was typed for that type.
+- The transaction list names the purpose (for example "Loan payment" or "Money lent") instead of a plain
+  "Expense" or "Income".
+- Reports' "Where the Money Went" now shows money moved into investment and savings accounts (recorded as transfers
+  with that purpose) under "Invested, saved or lent", and money taken out of an investment account as cash in that
+  is not income. Spending and income totals don't change.
+- A trade entered late, dated before a price you typed since, no longer replaces that newer price. Its shares and
+  average cost still change.
+- Choosing a holding in another currency in Record a Purchase or Sale clears the price and fees typed so far, and
+  says why, so a price is never read in the wrong currency.
+- Quick Add: the Done button that hides the keyboard sits in the bottom bar next to Save. On iOS 26 it
+  floated over the Save button, and category tiles showed through between the bar and the keyboard.
+- Quick Add: the Save button before an amount ("Enter an Amount") is teal text on a pale teal tint,
+  readable at above 4.5:1. The white text on half-transparent teal was about 2:1.
+- Quick Add: category names are in the label colour, with the category's colour on the symbol. Yellow,
+  orange, green, mint and cyan names on white were far below 4.5:1.
 - Leaving Merchant and Description blank in Quick Add and continuing in the full editor no longer stops Save with
   "Enter a title or merchant." (#30)
 - An amount typed as "12.345" in a currency with two decimals is refused instead of being saved as

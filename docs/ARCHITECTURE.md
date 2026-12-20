@@ -47,6 +47,7 @@ View ──@Query──▶ SwiftData (read)
   | 10.0.0 | Momentum: `TallyAchievementRecord` (facts only, no amounts) |
   | 11.0.0 | Momentum Part 2: `SpendingReserve`, `SavingsGoal`, `GoalContribution`, `ExchangeRate`, `Remittance` (new models only) |
   | 12.0.0 | Tally Liabilities: `TransactionClassification`, `LoanAccount`, `LoanPayment`, `LoanBalanceEvent`, `LoanRateChange`, `PersonalDebt`, `PersonalDebtEntry` (new models only; `MoneyTransaction` unchanged) |
+  | 13.0.0 | `InboxDraftPurpose`: the purpose, loan or person of a Finish Later draft, kept until the draft is finished or discarded (new model only) |
 - **Fixed identifiers:** bundle ID `io.github.aravindmarri.tallyseam`, store file `Application Support/Store/TallySeam.store`,
   backup tag `TallySeam-Backup` (the tag used by early builds is still read).
 

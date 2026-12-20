@@ -149,8 +149,7 @@ extension StatementRepository {
         match.confirmedAt = now
         if useStatementAmount, t.amountMinorUnits != line.amountMinorUnits {
             match.previousAmountMinorUnits = t.amountMinorUnits
-            t.amountMinorUnits = line.amountMinorUnits
-            t.updatedAt = now
+            try changeAmount(of: t, to: line.amountMinorUnits, now: now)
         }
         line.status = .matched
         line.matchedTransactionId = transactionId
@@ -327,7 +326,7 @@ extension StatementRepository {
                             throw RepositoryError.splitNoLongerFits
                         }
                     }
-                    t.amountMinorUnits = old
+                    try changeAmount(of: t, to: old, now: .now)
                 }
                 m.previousAmountMinorUnits = nil
                 m.status = .suggested
@@ -364,6 +363,20 @@ extension StatementRepository {
         if !remaining.isEmpty, !remaining.contains(where: \.isPrimary) { remaining.max { $0.score < $1.score }?.isPrimary = true }
         line.status = remaining.isEmpty ? .unmatched : .suggested
         try updateStatus(statementId: line.statementId)
+    }
+
+    /// Changes a transaction's amount the way an edit in the transaction editor does: a loan payment's breakdown that
+    /// no longer adds up is cleared (the payment waits for a new one), a personal debt entry follows the amount, and a
+    /// change that would pay back more than an expense or a debt is refused. Inside the caller's save.
+    private func changeAmount(of t: MoneyTransaction, to amount: Int64, now: Date) throws {
+        guard t.amountMinorUnits != amount else { return }
+        let before = t.record
+        var after = before
+        after.amountMinorUnits = amount
+        after.updatedAt = now
+        try LiabilityRepository(context: context).transactionEdited(from: before, to: after, now: now)
+        t.amountMinorUnits = amount
+        t.updatedAt = now
     }
 
     // MARK: Bulk

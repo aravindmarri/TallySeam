@@ -318,6 +318,7 @@ final class UpdateSafetyTests: XCTestCase {
         purpose.expectedBackMinorUnits = 18_400
         purpose.updatedAt = later
         context.insert(TransactionClassification(record: purpose))
+        context.insert(InboxDraftPurpose(id: UUID(), draftId: UUID(), payload: Data("{\"purpose\":\"giftGiven\"}".utf8), updatedAt: later))
     }
 
     /// The text form of a stored value. nil stays "nil", so an unset optional is easy to spot.
@@ -621,6 +622,11 @@ final class UpdateSafetyTests: XCTestCase {
             "insuranceMinorUnits": text(lp.insuranceMinorUnits), "interestMinorUnits": text(lp.interestMinorUnits), "isAllocated": text(lp.isAllocated), "kindRaw": text(lp.kindRaw),
             "loanId": text(lp.loanId), "otherMinorUnits": text(lp.otherMinorUnits), "principalMinorUnits": text(lp.principalMinorUnits), "transactionId": text(lp.transactionId),
             "updatedAt": text(lp.updatedAt),
+        ]
+
+        let dp = try only(InboxDraftPurpose.self, in: context)
+        all["InboxDraftPurpose"] = [
+            "draftId": text(dp.draftId), "id": text(dp.id), "payload": text(dp.payload.base64EncodedString()), "updatedAt": text(dp.updatedAt),
         ]
 
         return all

@@ -12,6 +12,9 @@ enum ScreenshotDemo {
     static let launchArgument = "--tallyseam-screenshots"
     /// With the demo argument: show the app in dark mode (Momentum showcase).
     static let darkArgument = "--tallyseam-screenshots-dark"
+    /// With the demo argument: also add a loan and two holdings (loan and investment journeys). Never used for the
+    /// App Store screenshots, so their figures stay as they were.
+    static let moneyArgument = "--tallyseam-screenshots-money"
 
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -138,6 +141,19 @@ private struct ScreenshotDemoData {
         for budget in makeBudgets(records: records, categoryIds: categoryIds) { context.insert(budget) }
         try context.save()
         insertMomentum()
+        if ProcessInfo.processInfo.arguments.contains(ScreenshotDemo.moneyArgument) { try insertLoanAndHoldings() }
+    }
+
+    /// A car loan with a reported balance, a US dollar holding and a euro holding, through the normal repositories.
+    private func insertLoanAndHoldings() throws {
+        let loan = LoanRecord(name: "Car loan", kind: .auto, lender: "Northwind Auto Finance", currencyCode: "USD",
+                              interestType: .fixed, rateMilliPercent: 6_000, paymentMinorUnits: 66_277,
+                              nextPaymentDate: date(daysAhead: 12), createdAt: now)
+        try app.liabilities.createLoan(loan, balanceMinorUnits: 1_840_000, asOf: date(daysAgo: 20, hour: 9) ?? now, now: now)
+        try app.investments.add(ticker: "TOTL", name: "Total Market Fund", kind: .etf, shareMicros: 12_000_000,
+                                purchasePriceMinorUnits: 21_450, currentPriceMinorUnits: 24_810, currencyCode: "USD", now: now)
+        try app.investments.add(ticker: "WRLD", name: "World Equity Fund", kind: .etf, shareMicros: 30_000_000,
+                                purchasePriceMinorUnits: 8_920, currentPriceMinorUnits: 9_640, currencyCode: "EUR", now: now)
     }
 
     /// Momentum demo data: reviewed days, money set aside, savings goals, an exchange rate and money sent noted
