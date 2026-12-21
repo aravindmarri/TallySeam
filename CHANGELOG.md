@@ -13,8 +13,8 @@ of the app, or contributors, would notice are listed.
 
 Open-source project files, repository security, security hardening of the app, App Store
 readiness, the fixes from the production validation (version 1.6),
-Momentum (Phases 1–20, version 2.0), and the fixes from the 2.0 simulator UI audit.
-The next version is 2.1.
+Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
+Quick Add 3.0 (version 2.1), and the fixes from the 2.1 review. The next version is 2.1.1.
 
 ### Added
 
@@ -127,7 +127,8 @@ The next version is 2.1.
   saved statements that were skipped.
 - Settings > Privacy links to the privacy policy, and About links to the support website. Both
   open in Safari; the app itself still makes no network requests.
-- Version 2.1, with the fixes from the 2.0 simulator UI audit.
+- Version 2.1.1, with the fixes from the 2.1 review.
+- Version 2.1, with loans and debts, Quick Add 3.0 and the fixes from the 2.0 simulator UI audit.
 - Version 2.0, the first version with Momentum.
 - Version 1.6. Backups made by 1.6 use the new file format; releases 1.5 and earlier cannot open
   them. Update every device before restoring a backup on it.
