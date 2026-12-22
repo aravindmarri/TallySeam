@@ -1,4 +1,4 @@
-# App Store checklist for 2.2.1
+# App Store checklist for 2.2.2
 
 Step by step instructions stay in [APP_STORE_SUBMISSION.md](../APP_STORE_SUBMISSION.md), and the guideline table in
 [APP_STORE_READINESS.md](../APP_STORE_READINESS.md). **App Store Connect was not looked at during this audit**, so every row
@@ -6,14 +6,14 @@ marked Maintainer is unconfirmed.
 
 | Item | State | Who |
 |---|---|---|
-| Version 2.2.1 in `project.yml`, bundle ID `io.github.aravindmarri.tallyseam` | Done | |
+| Version 2.2.2 in `project.yml`, bundle ID `io.github.aravindmarri.tallyseam` | Done | |
 | Built with Xcode 26 and the iOS 26 SDK; iOS 17 or later | Done, checked in CI | |
 | Description, keywords, subtitle, promotional text | Done, limits checked | Paste |
 | Review notes for every feature | Done, limits checked | Paste |
 | Screenshots 6.9 and 6.3 inch from the current app | Done | Upload |
 | Privacy policy and support page text | Done in the repository | **Run "Publish website (manual)" and open both pages** |
 | Privacy manifest, permission texts | Done, checked in the device build | |
-| Export compliance: Apple's encryption only | Read again for 2.2.1, no change | Maintainer confirms |
+| Export compliance: Apple's encryption only | Read again for 2.2.2, no change | Maintainer confirms |
 | App Privacy: Data Not Collected | Matches the code | Maintainer |
 | Age rating, content rights, category, price Free | | Maintainer |
 | EU trader status; France; Mac and Vision Pro availability | Decisions | Maintainer |

@@ -1,7 +1,7 @@
-# Production audit: 2.2, for release 2.2.1
+# Production audit: 2.2, for release 2.2.2
 
 Audited: `main` at `39908e98f4a6f529a1bf492cfb79a5b242e9263e` (tag `v2.2`, schema 14.0.0), 22 December 2026.
-Corrections: branch `release/2.2-production-audit`, version 2.2.1, no database change.
+Corrections: branch `release/2.2-production-audit`, version 2.2.2, no database change.
 
 ## How it was checked
 
@@ -10,7 +10,7 @@ Corrections: branch `release/2.2-production-audit`, version 2.2.1, no database c
 - The app's own tests on the simulator, new tests for each confirmed defect, and simulator screenshots.
 - "Read" means the code was followed by hand. Nothing here was run on a physical iPhone.
 
-| Severity | Found | Fixed in 2.2.1 | Left |
+| Severity | Found | Fixed in 2.2.2 | Left |
 |---|---|---|---|
 | P0 | 1 | 1 | None |
 | P1 | 16 | 15 | PA-01 |
@@ -171,7 +171,7 @@ P0: loss of data in ordinary use. P1: must be right before release. P2: should b
 - **Steps:** Compare with the app.
 - **Expected:** The current screens. **Actual in 2.2:** The old Home and Reports.
 - **Cause:** Not replaced since 8 December. **Effect:** A guideline 2.3 risk.
-- **Correction:** Replaced with images from the 2.2 simulator runs; these six screens look the same in 2.2.1.
+- **Correction:** Replaced with images from the 2.2 simulator runs; these six screens look the same in 2.2.2.
 - **Test:** `check_app_store.py` (size and format). **Status:** Fixed
 
 ### QA-L1 · P2 · A bill on the 29th, 30th or 31st drifted after February

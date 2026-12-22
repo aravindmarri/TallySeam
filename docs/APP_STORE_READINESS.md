@@ -1,6 +1,6 @@
 # App Store readiness
 
-Checklist for submitting TallySeam 2.2.1, mapped to the
+Checklist for submitting TallySeam 2.2.2, mapped to the
 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) (last updated 16 October 2026) and
 Apple's [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/). First checked on 2026-12-06 for 1.6, and
 again on 2026-12-22. The result and what is open are in
@@ -90,7 +90,7 @@ look finished, but App Store Connect was not looked at again.
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
 | Screenshots: 1 to 10 per size (we provide 6), PNG or JPEG, no alpha ([specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)) | Done: 1320 x 2868 and 1206 x 2622; no iPad screenshots needed |
 | Metadata limits ([app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information), [version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)) | Done: checked by `tools/check_app_store.py` |
-| Version 2.2.1, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
+| Version 2.2.2, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
 | Bundle ID registered as an explicit App ID | **Maintainer** |
 
 ## App Store Connect answers
@@ -111,9 +111,9 @@ look finished, but App Store Connect was not looked at again.
 
 | Item | Status |
 |---|---|
-| No stored property of a shipped SwiftData model changed; 2.2.1 uses schema 14.0.0 | Done |
+| No stored property of a shipped SwiftData model changed; 2.2.2 uses schema 14.0.0 | Done |
 | Upgrade tests from schema V1 to V13 stores | Done (CI) |
-| Installing 2.2.1 over an earlier version keeps all data | **Device** (DEV-UPD and DEV-UPG tests) |
+| Installing 2.2.2 over an earlier version keeps all data | **Device** (DEV-UPD and DEV-UPG tests) |
 | Bundle ID unchanged, so sideloaded data carries over to the App Store build | **Maintainer** (App ID) and **Device** |
 | Restore asks before restoring amounts above the limit; Cancel imports nothing | Done; **Device** |
 | Users are told that TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later | Done: on the support page (App Store Connect does not show What's New for a first version; `release_notes.txt` is kept for the next version) |

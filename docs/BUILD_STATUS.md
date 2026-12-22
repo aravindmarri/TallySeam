@@ -4,14 +4,15 @@ _Last updated: 2026-12-22_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-26` runner with Xcode 26.6 pinned, XcodeGen).
 
-## Version 2.2 and the 2.2.1 release audit
+## Version 2.2 and the 2.2.2 release audit
 
 | Check | Result |
 |---|---|
 | 2.2: simulator compile and tests | **Pass: 1,567 of 1,567** (iOS Build run 51077429492, commit `e7be81f`, the same files as `main` at `39908e9`) |
 | 2.2: unsigned device build | **Pass:** verified, 7,099,582 bytes, privacy manifest present |
 | 2.2: iOS Build on `main` | Cancelled: no Mac became free |
-| 2.2.1 | The checks on its pull request. Findings and decision: [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md), [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md) |
+| 2.2.1 | Tagged, not uploaded. Its TestFlight run 51158297215 compiled the app and every test, then two tests failed: one split a loan payment, which is refused now, and one crashed, most likely because it closed its own database too early. The app's code is the same in 2.2.2 |
+| 2.2.2 | The tests in its TestFlight run. Findings and decision: [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md), [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md) |
 | Real iPhone | **Not done.** [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md) |
 
 Below is the history up to version 1.6.

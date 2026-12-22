@@ -363,7 +363,7 @@ Design: [NAVIGATION.md](NAVIGATION.md) and [TRANSACTIONS.md](TRANSACTIONS.md). U
 | DEV-UPG-03 | Install the last release with bills, then update to this build. | Everything is kept; schema 14 migrates without a prompt; bills behave as before. | | |
 | DEV-ACC-23 | Repeat DEV-NAV-02, DEV-OBL-01 and DEV-OBL-03 with VoiceOver, at AX5 text size, in Dark Mode and with Reduce Motion. | Every control is read with its label; nothing is cut off; paid and overdue never rely on colour alone. | | |
 
-## 25. Release 2.2.1
+## 25. Release 2.2.2
 
 The short list for the release is [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md).
 

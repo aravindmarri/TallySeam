@@ -191,14 +191,14 @@ Check with `gh secret list --env app-store --repo aravindmarri/TallySeam` and
 ## Each release
 
 1. **Merge** the release changes into `main` through a pull request. Wait for the **iOS Build** run on `main` to pass.
-2. **Version:** `MARKETING_VERSION` in `project.yml` must equal the tag without the `v` (for example `2.2.1` for `v2.2.1`).
+2. **Version:** `MARKETING_VERSION` in `project.yml` must equal the tag without the `v` (for example `2.2.2` for `v2.2.2`).
    Raise it in a pull request if needed, and wait for green CI again.
 3. **Tag** the tested commit with an annotated tag. Sign it if you have a Git signing key set up (`-s`); otherwise use `-a`:
 
    ```bash
    git fetch origin
-   git tag -s v2.2.1 <commit-on-main> -m "TallySeam 2.2.1"
-   git push origin v2.2.1
+   git tag -s v2.2.2 <commit-on-main> -m "TallySeam 2.2.2"
+   git push origin v2.2.2
    ```
 
    Tags cannot be moved or deleted once pushed, so check the commit first.

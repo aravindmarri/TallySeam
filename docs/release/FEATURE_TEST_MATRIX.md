@@ -1,6 +1,6 @@
 # Feature test matrix
 
-Every feature of TallySeam 2.2.1, where it opens, what it stores and what checks it. Unit tests are in `TallySeam/Tests`,
+Every feature of TallySeam 2.2.2, where it opens, what it stores and what checks it. Unit tests are in `TallySeam/Tests`,
 simulator journeys in `TallySeamUITests`. Findings are in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md).
 
 **Manual status:** *Seen* means simulator screenshots were looked at. *Code only* means read, not seen running. *Device
