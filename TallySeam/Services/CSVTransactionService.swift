@@ -56,6 +56,7 @@ enum CSVDateParser {
         guard let year = y, let month = m, let day = d, (1900...2200).contains(year), (1...12).contains(month), (1...31).contains(day)
         else { return nil }
         let comps = DateComponents(year: year, month: month, day: day, hour: 12)
+        let calendar = calendar.forStoredYears
         guard let date = calendar.date(from: comps), calendar.component(.day, from: date) == day else { return nil }
         return date
     }
@@ -166,6 +167,9 @@ struct CSVColumnMapping: Equatable, Sendable, Codable {
     var refund: Int?
     /// TallySeam's own "Counts In Month" column ("2026-11").
     var countedMonth: Int?
+    /// A "Currency" column. Its value decides a row's currency, and a row in one TallySeam doesn't know is refused, so an
+    /// amount is never relabelled.
+    var currency: Int?
     /// Running balance column. Read for reference only; it never changes an amount.
     var balance: Int?
     /// Status column; rows whose status says "pending" are marked pending.
@@ -251,6 +255,11 @@ struct CSVImportSource: Equatable, Sendable {
             }
             m.refund = find(["refund"])
             m.countedMonth = find(["counts in month"])
+            // Only a column with exactly this name, holding only three-letter codes: "Foreign currency amount" is something else.
+            m.currency = ["currency", "currency code"].lazy.compactMap { (name: String) -> Int? in names.firstIndex(of: name) }.first { i in
+                let values = samples(column: i).map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { !$0.isEmpty }
+                return !values.isEmpty && values.allSatisfy { $0.count == 3 && $0.allSatisfy { $0.isASCII && $0.isLetter } }
+            }
             m.balance = find(["balance", "running balance", "available balance", "ledger balance"], excluding: [m.amount, m.debit, m.credit])
             m.status = find(["status", "transaction status", "pending"], excluding: [m.description])
             if m.amount == nil, m.debit != nil || m.credit != nil { m.amountMode = .debitCredit }
@@ -386,19 +395,25 @@ enum CSVTransactionImporter {
             return .failure("Can't read the date \"\(dateText.prefix(30))\"")
         }
 
+        let currencyText = cell(mapping.currency).uppercased()
+        guard currencyText.isEmpty || currencyText == options.currencyCode || CurrencyMath.supportedCodes.contains(currencyText) else {
+            return .failure("Can't use the currency \"\(currencyText.prefix(10))\"")
+        }
+        let currencyCode = currencyText.isEmpty ? options.currencyCode : currencyText
+
         var signed: Int64
         switch mapping.amountMode {
         case .single:
             let text = cell(mapping.amount)
             guard !text.isEmpty else { return .failure("No amount") }
-            guard let v = CSVAmountParser.parse(text, currencyCode: options.currencyCode) else {
+            guard let v = CSVAmountParser.parse(text, currencyCode: currencyCode) else {
                 return .failure("Can't read the amount \"\(text.prefix(30))\"")
             }
             signed = mapping.negativeIsExpense ? v : -v
         case .debitCredit:
             let debitText = cell(mapping.debit), creditText = cell(mapping.credit)
-            let debit = debitText.isEmpty ? 0 : CSVAmountParser.parse(debitText, currencyCode: options.currencyCode)
-            let credit = creditText.isEmpty ? 0 : CSVAmountParser.parse(creditText, currencyCode: options.currencyCode)
+            let debit = debitText.isEmpty ? 0 : CSVAmountParser.parse(debitText, currencyCode: currencyCode)
+            let credit = creditText.isEmpty ? 0 : CSVAmountParser.parse(creditText, currencyCode: currencyCode)
             guard let d = debit else { return .failure("Can't read the debit \"\(debitText.prefix(30))\"") }
             guard let c = credit else { return .failure("Can't read the credit \"\(creditText.prefix(30))\"") }
             if d != 0 && c != 0 { return .failure("Has both a debit and a credit") }
@@ -454,7 +469,7 @@ enum CSVTransactionImporter {
 
         let record = TransactionRecord(
             transactionDate: date, createdAt: now, updatedAt: now, amountMinorUnits: abs(signed),
-            currencyCode: options.currencyCode, merchant: merchantText.isEmpty ? nil : merchantText, title: title,
+            currencyCode: currencyCode, merchant: merchantText.isEmpty ? nil : merchantText, title: title,
             notes: notes.isEmpty ? nil : notes, transactionType: type, categoryId: categoryId,
             paymentMethodId: options.paymentMethodId, source: .csvImport, isVerified: true, isRefund: isRefund,
             countedMonth: countedMonth)
@@ -484,7 +499,7 @@ enum CSVTransactionImporter {
                 // Either the merchant or the title can match.
                 let names = [r.merchant, r.title].compactMap { $0 }.map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
                 let entry = Entry(id: r.id, names: names, allowsWindow: r.source == .manual || r.source == .receiptOCR || r.source == .screenshot
-                                  || r.source == .shortcutsPayment)
+                                  || r.source == .shortcutsPayment || r.source == .voice)
                 entries[Self.key(r, day: calendar.startOfDay(for: r.transactionDate)), default: []].append(entry)
             }
         }
@@ -537,7 +552,7 @@ enum CSVTransactionExporter {
         }
         var rows = [header]
         for r in sorted {
-            let c = calendar.dateComponents([.year, .month, .day], from: r.transactionDate)
+            let c = calendar.forStoredYears.dateComponents([.year, .month, .day], from: r.transactionDate)
             let date = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
             let amount = plainAmount(r.amountMinorUnits, currencyCode: r.currencyCode)
             let signed: String

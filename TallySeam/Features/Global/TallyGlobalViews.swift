@@ -407,6 +407,7 @@ struct ExchangeRateEditorView: View {
                     Section { Text(errorMessage).foregroundStyle(Theme.expense) }
                 }
             }
+            .keepsTyping(rate)
             .navigationTitle(isNew ? "New Rate" : "Edit Rate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -517,6 +518,7 @@ struct RemittanceEditorView: View {
                     Section { Text(errorMessage).foregroundStyle(Theme.expense) }
                 }
             }
+            .keepsTyping([recipient, country, sentText, feeText, receivedText])
             .navigationTitle("Record Money Sent")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

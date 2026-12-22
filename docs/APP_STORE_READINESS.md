@@ -1,9 +1,11 @@
 # App Store readiness
 
-Checklist for submitting TallySeam 1.6, mapped to the
+Checklist for submitting TallySeam 2.2.1, mapped to the
 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) (last updated 16 October 2026) and
-Apple's [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/). Checked on 2026-12-06, and
-validated again in Phase F the same day.
+Apple's [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/). First checked on 2026-12-06 for 1.6, and
+again on 2026-12-22. The result and what is open are in
+[release/APP_STORE_FINAL_CHECKLIST.md](release/APP_STORE_FINAL_CHECKLIST.md) and
+[release/RELEASE_DECISION.md](release/RELEASE_DECISION.md).
 
 Status values:
 
@@ -16,7 +18,8 @@ How to submit: [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md).
 ## Remaining blockers
 
 The app cannot be submitted until all of these are resolved. Every one is an owner action; none can be done in the
-repository.
+repository. This list was written before the first TestFlight upload: 2.0 and 2.1 have been uploaded since, so items 1 to 3
+look finished, but App Store Connect was not looked at again.
 
 1. **Owner action, needs Apple enrollment:** Apple Developer Program enrollment (individual), two-factor authentication,
    and the pending agreements accepted in App Store Connect.
@@ -58,19 +61,19 @@ repository.
 | [2.3.14](https://developer.apple.com/app-store/review/guidelines/#2.3.14) Creative assets | Assets relate to the app and suit all audiences | Own icon and screenshots of the app | Done |
 | [2.4.1](https://developer.apple.com/app-store/review/guidelines/#2.4.1) iPhone apps on iPad | iPhone apps should run on iPad where possible | iPhone-only build; App Review may run it on iPad in compatibility mode | **Device** ([DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) section 20; do it before App Store submission) |
 | [2.5.1](https://developer.apple.com/app-store/review/guidelines/#2.5.1), [2.5.2](https://developer.apple.com/app-store/review/guidelines/#2.5.2) Public APIs, self-contained | Public APIs only; no downloaded code | Apple frameworks only, no packages, no network code | Done |
-| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill reminders only. The Tally Tap Shortcuts action runs when the user's own automation starts it, writes one protected file and opens the app; it does no other background work | Done; **Device** (Tally Tap) |
+| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4) Background services | Only intended background uses | Local bill and Daily Tally reminders only. The Tally Tap Shortcuts action runs when the user's own automation starts it, writes one protected file and opens the app; it does no other background work | Done; **Device** (Tally Tap) |
 | [2.5.13](https://developer.apple.com/app-store/review/guidelines/#2.5.13) Face ID | Use LocalAuthentication; offer an alternative | `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` falls back to the passcode; lock is off by default | Done; **Device** |
 | [2.5.14](https://developer.apple.com/app-store/review/guidelines/#2.5.14) Recording | Clear consent for camera and microphone use | Camera only on Take Photo; microphone and speech recognition only after tapping the microphone in Tally Voice, with an in-app explanation first and usage strings. A visible timer and waveform while listening; on-device recognition only; the recording is never kept | Written; **Device** |
 | [3.1.1](https://developer.apple.com/app-store/review/guidelines/#3.1.1) In-app purchase | IAP rules | Free, no purchases | Not applicable |
 | [3.2.1(viii)](https://developer.apple.com/app-store/review/guidelines/#3.2.1) Financial services | Trading, investing or money management apps from the institution | Record-keeping only: no bank connection, money movement, trading, lending or advice. Stated in the description and reviewer notes | Done; residual review risk |
 | [4.2](https://developer.apple.com/app-store/review/guidelines/#4.2) Minimum functionality | More than a repackaged website | Native app with full offline features | Done |
-| [4.5.4](https://developer.apple.com/app-store/review/guidelines/#4.5.4) Notifications | Not required; no marketing | Local, opt-in, off by default, no marketing | Done |
+| [4.5.4](https://developer.apple.com/app-store/review/guidelines/#4.5.4) Notifications | Not required; no marketing | Local bill and Daily Tally reminders, opt-in, off by default, no marketing | Done |
 | [5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#5.1.1) Privacy policy | Link in App Store Connect and inside the app | `site/privacy.html`; link on Settings > Privacy | Done; **Maintainer** (Pages live, URL field) |
 | [5.1.1(ii)–(iii)](https://developer.apple.com/app-store/review/guidelines/#5.1.1) Permission, minimisation | Ask only when needed; prefer system pickers | Permissions asked on first use; PhotosPicker and Files picker; no full Photos access | Done |
 | [5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/#5.1.1) Account deletion | Apps with accounts must offer deletion | No accounts; Delete All Data erases everything on the device | Not applicable |
 | [5.1.1(ix)](https://developer.apple.com/app-store/review/guidelines/#5.1.1) Regulated fields | Banking and financial services from a legal entity | Not a financial service; record-keeping only | Done; residual review risk |
 | [5.1.2](https://developer.apple.com/app-store/review/guidelines/#5.1.2) Data use and sharing | No sharing without consent; third-party AI consent | No data leaves the device; Apple Intelligence runs on device only | Done |
-| [5.2.1](https://developer.apple.com/app-store/review/guidelines/#5.2.1) Intellectual property | No third-party trademarks or logos | No third-party logos. Bank and card issuer names appear as plain text: the Home "Set Up Accounts" card says "See spending by Wells Fargo debit, Capital One, Amex, cash, or whatever you use.", Set Up Accounts offers bank and issuer names as naming presets, the payment method name field has the placeholder "Wells Fargo Debit", and the Splits payment screen mentions Zelle. No affiliation is claimed. Apple trademarks are named only as references | **Open risk, owner decision:** keep the names and accept the residual review risk, or remove them from the UI text (copy only) |
+| [5.2.1](https://developer.apple.com/app-store/review/guidelines/#5.2.1) Intellectual property | No third-party trademarks or logos | No third-party logos. Payment service names appear as plain text where the person says how money moved, and bank names are recognized in imported statements and screenshots. Account name suggestions are generic. No affiliation is claimed | Done; residual review risk |
 | [Foundation Models acceptable use](https://developer.apple.com/apple-intelligence/acceptable-use-requirements-for-the-foundation-models-framework/) | No unsupervised high-impact decisions; no guardrail bypass | Suggestions only: validated, never change amounts, applied only on tap; labelled as suggestions | Done |
 
 ## Apple platform and SDK requirements
@@ -87,7 +90,7 @@ repository.
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
 | Screenshots: 1 to 10 per size (we provide 6), PNG or JPEG, no alpha ([specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)) | Done: 1320 x 2868 and 1206 x 2622; no iPad screenshots needed |
 | Metadata limits ([app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information), [version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)) | Done: checked by `tools/check_app_store.py` |
-| Version 1.6, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
+| Version 2.2.1, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
 | Bundle ID registered as an explicit App ID | **Maintainer** |
 
 ## App Store Connect answers
@@ -108,9 +111,9 @@ repository.
 
 | Item | Status |
 |---|---|
-| No stored property of a shipped SwiftData model changed; v1.5 and 1.6 use schema 7.0.0 | Done |
-| Upgrade tests from schema V1 to V6 stores | Done (CI) |
-| Installing 1.6 over 1.5 keeps all data | **Device** (DEV-UPD tests) |
+| No stored property of a shipped SwiftData model changed; 2.2.1 uses schema 14.0.0 | Done |
+| Upgrade tests from schema V1 to V13 stores | Done (CI) |
+| Installing 2.2.1 over an earlier version keeps all data | **Device** (DEV-UPD and DEV-UPG tests) |
 | Bundle ID unchanged, so sideloaded data carries over to the App Store build | **Maintainer** (App ID) and **Device** |
 | Restore asks before restoring amounts above the limit; Cancel imports nothing | Done; **Device** |
 | Users are told that TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later | Done: on the support page (App Store Connect does not show What's New for a first version; `release_notes.txt` is kept for the next version) |

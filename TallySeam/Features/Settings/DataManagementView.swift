@@ -20,7 +20,7 @@ struct SecuritySection: View {
             Text("Security")
         } footer: {
             Text(app.lock.isAvailable
-                 ? "Locks the app when you leave it. The app is always hidden in the app switcher."
+                 ? "Locks the app when you leave it, so an entry you haven't saved is cleared. The app is always hidden in the app switcher."
                  : "Set up a passcode in the iPhone Settings app to use the app lock.")
         }
         .alert("App Lock", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -32,6 +32,8 @@ struct SecuritySection: View {
         Task {
             if await app.lock.confirmChange() {
                 settings.requireBiometricUnlock = enabled
+                // Saved now, so closing the app at once can't lose the choice.
+                do { try settings.modelContext?.saveOrRollBack() } catch { message = error.localizedDescription }
             } else {
                 message = "The setting wasn't changed because authentication didn't succeed."
             }
@@ -72,6 +74,7 @@ struct DataManagementView: View {
     @State private var exportDocument: BackupDocument?
     /// Receipts in the last export whose image file couldn't be found.
     @State private var exportMissingImages = 0
+    @State private var exportIsRestorable = true
     @State private var showImporter = false
     @State private var working = false
     @State private var resultMessage: String?
@@ -118,7 +121,7 @@ struct DataManagementView: View {
             Section {
                 Button("Delete All Data", role: .destructive) { showDeleteAll = true }
             } footer: {
-                Text("Permanently erases every transaction, receipt, bill, budget, payment method and custom category on this iPhone.")
+                Text("Permanently erases everything you recorded in TallySeam on this iPhone, including transactions, receipts, bills, budgets, loans and debts, splits, investments and goals.")
             }
         }
         .brandScreen()
@@ -140,6 +143,9 @@ struct DataManagementView: View {
                 var message = "Backup saved. Keep the password safe: without it the backup can't be opened."
                 if exportMissingImages > 0 {
                     message += "\n\n\(exportMissingImages) receipt image(s) couldn't be found on this iPhone, so they aren't in the backup."
+                }
+                if !exportIsRestorable {
+                    message = "The backup was saved, but TallySeam found a record in it that it can't import, so don't rely on it. Keep your data on this iPhone, export your transactions as CSV too, and contact support from Settings > About."
                 }
                 resultMessage = message
             }
@@ -222,7 +228,7 @@ struct DataManagementView: View {
         } header: {
             Text("Backup")
         } footer: {
-            Text("Backups are encrypted with your password (AES-256-GCM) and include receipt images. You choose where the file is saved. Importing only adds items that aren't already on this iPhone.")
+            Text("Backups are encrypted with your password (AES-256-GCM) and include receipt images. You choose where the file is saved. Importing only adds items that aren't already on this iPhone. Settings such as currency, appearance, app lock and reminders aren't in the backup.")
         }
     }
 
@@ -318,6 +324,7 @@ struct DataManagementView: View {
                 switch result {
                 case .success(let file):
                     exportMissingImages = file.missingImages
+                    exportIsRestorable = file.isRestorable
                     exportDocument = BackupDocument(data: file.data)
                 case .failure(let error): resultMessage = error.localizedDescription
                 }
@@ -408,8 +415,8 @@ struct DataManagementView: View {
     static func summaryMessage(_ s: ImportSummary) -> String {
         var lines: [String] = ["Added \(s.transactionsAdded) transactions, \(s.receiptsAdded) receipts, \(s.billsAdded) bills, \(s.budgetsAdded) budgets, \(s.paymentMethodsAdded) payment methods and \(s.categoriesAdded) categories."]
         if s.transactionsSkipped > 0 { lines.append("\(s.transactionsSkipped) transactions were already on this iPhone and were skipped.") }
-        if s.statementsAdded > 0 { lines.append("\(s.statementsAdded) saved statement(s) were restored with their matches.") }
-        if s.statementsSkipped > 0 { lines.append("\(s.statementsSkipped) saved statement(s) were already on this iPhone and were skipped.") }
+        if s.statementsAdded > 0 { lines.append("Restored \(s.statementsAdded.counted("saved statement")) with their matches.") }
+        if s.statementsSkipped > 0 { lines.append("Skipped \(s.statementsSkipped.counted("saved statement")) already on this iPhone.") }
         if s.budgetsPaused > 0 { lines.append("\(s.budgetsPaused) budgets were added as paused because a matching budget already exists.") }
         if s.investmentsAdded > 0 || s.snapshotsAdded > 0 {
             lines.append("Added \(s.investmentsAdded) investments and \(s.snapshotsAdded) monthly snapshots.")
@@ -426,6 +433,10 @@ struct DataManagementView: View {
         }
         if s.liabilityItemsSkipped > 0 {
             lines.append("\(s.liabilityItemsSkipped) loan, debt or purpose records were not added because they were already on this iPhone or belong to a record that was. Nothing already here was changed.")
+        }
+        if s.loansMissingPayments > 0 {
+            let loans = s.loansMissingPayments == 1 ? "1 loan" : "\(s.loansMissingPayments) loans"
+            lines.append("\(loans) came back without some payments, because those transactions were already on this iPhone. Check the balance in Loans & Debts and link the payments again.")
         }
         if s.receiptImagesSkipped > 0 {
             lines.append("\(s.receiptImagesSkipped) receipt images weren't restored because they weren't normal receipt photos or were too large. Those receipts show no image.")
@@ -499,7 +510,7 @@ struct DeleteAllDataView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("This permanently erases all your transactions, receipts and their images, bills, budgets, payment methods and custom categories, and resets currency and appearance. The app lock and your reminder and suggestion settings stay as they are. It can't be undone.")
+                    Text("This permanently erases everything you recorded: transactions, receipts and their images, bills, budgets, loans, money lent and borrowed, splits, investments, monthly check-ins, savings goals, statements, inbox drafts, payment methods and custom categories. It also resets currency and appearance. The app lock and your reminder and suggestion settings stay as they are. It can't be undone.")
                     Text("Export a backup first if you might need this data again.").foregroundStyle(.secondary)
                 }
                 Section("Type DELETE to confirm") {

@@ -102,15 +102,20 @@ struct ObligationFields: View {
     @ViewBuilder
     private var dateRow: some View {
         if !setup.isPaid {
-            DatePicker(kind == .bill ? "Due on" : "Starts on", selection: Binding(get: { setup.dueDate ?? draft.date }, set: { d in change { $0.dueDate = d } }),
+            DatePicker(kind == .bill ? "Due on" : "Starts on", selection: Binding(get: { firstDue }, set: { d in change { $0.dueDate = d } }),
                        displayedComponents: .date)
                 .accessibilityIdentifier("obligation.due")
+            LastDayToggle(rule: setup.rule, dueDate: firstDue, dueDay: field(\.dueDay))
         } else if setup.rule != .once, let next = setup.resolvedDueDate(paidOn: draft.date, now: .now, calendar: .current) {
             DatePicker(kind == .bill ? "Next due" : "Next renewal", selection: Binding(get: { next }, set: { d in change { $0.dueDate = d } }),
                        displayedComponents: .date)
                 .accessibilityIdentifier("obligation.due")
+            LastDayToggle(rule: setup.rule, dueDate: next, dueDay: Binding(get: { setup.resolvedDueDay(paidOn: draft.date, calendar: .current) },
+                                                                           set: { d in change { $0.dueDay = d } }))
         }
     }
+
+    private var firstDue: Date { setup.resolvedDueDate(paidOn: draft.date, now: .now, calendar: .current) ?? draft.date }
 
     @ViewBuilder
     private var moreRows: some View {
@@ -154,6 +159,28 @@ struct ObligationFields: View {
     }
 }
 
+/// Shown only when a monthly bill is due on a month's last day before the 31st, where the date alone can't say whether
+/// it is due on that day or on the last day of every month.
+struct LastDayToggle: View {
+    let rule: RecurrenceRule
+    let dueDate: Date
+    @Binding var dueDay: Int?
+
+    private var day: Int { Calendar.current.component(.day, from: dueDate) }
+    private var isLast: Bool { dueDay == BillSchedule.lastDayOfMonth }
+
+    var body: some View {
+        if rule == .monthly, day < BillSchedule.lastDayOfMonth, BillSchedule.isLastDayOfMonth(dueDate, calendar: .current) {
+            Toggle("Due on the last day of every month", isOn: Binding(get: { isLast }, set: { dueDay = $0 ? BillSchedule.lastDayOfMonth : day }))
+                .accessibilityIdentifier("bill.lastDay")
+            if !isLast {
+                Text("Due on day \(BillSchedule.chosenDay(dueDay, dueDate: dueDate, calendar: .current)) of each month. A shorter month uses its last day.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// A date that may be left out: a switch, and the date once it is on.
 struct OptionalDateToggle: View {
     let title: String
@@ -187,17 +214,27 @@ struct ObligationEffectView: View {
 }
 
 extension View {
-    /// The duplicate question, asked once. The answer carries the question, because closing the alert clears the binding. `onUseExisting` is offered when a bill with this name is already set up.
+    /// The question before a likely duplicate, or a payment below the expected amount, is saved. Asked once. The answer carries the question, because closing the alert clears the binding. `onUseExisting` is offered when a bill with this name is already set up.
     func obligationDuplicateAlert(_ duplicate: Binding<ObligationDuplicate?>, onRecordAnyway: @escaping (ObligationDuplicate) -> Void,
                                   onUseExisting: ((ObligationDuplicate) -> Void)? = nil) -> some View {
-        alert(duplicate.wrappedValue?.title ?? "Already Recorded?",
+        // The answer is acted on once this question has closed: saving can lead to the next question, and an alert set
+        // while another one is closing isn't shown.
+        func afterClosing(_ action: @escaping (ObligationDuplicate) -> Void, _ d: ObligationDuplicate) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                action(d)
+            }
+        }
+        return alert(duplicate.wrappedValue?.title ?? "Already Recorded?",
               isPresented: Binding(get: { duplicate.wrappedValue != nil }, set: { if !$0 { duplicate.wrappedValue = nil } }),
               presenting: duplicate.wrappedValue) { d in
             if case .nameAlreadyUsed = d {
-                if let onUseExisting { Button("Pay That One") { onUseExisting(d) } }
-                Button("Set Up Another") { onRecordAnyway(d) }
+                if let onUseExisting { Button("Pay That One") { afterClosing(onUseExisting, d) } }
+                Button("Set Up Another") { afterClosing(onRecordAnyway, d) }
+            } else if case .lessThanExpected = d {
+                Button("Record as Paid") { afterClosing(onRecordAnyway, d) }
             } else {
-                Button("Record Anyway") { onRecordAnyway(d) }
+                Button("Record Anyway") { afterClosing(onRecordAnyway, d) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { d in Text(d.message(now: .now, calendar: .current)) }

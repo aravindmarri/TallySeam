@@ -533,7 +533,7 @@ enum LiabilityError: Error, Equatable, LocalizedError {
     case tooMany, notFound, cardAlreadyTracked, currencyMismatch
     case allocationDoesNotAddUp, transactionAlreadyLinked, transactionNotFound, notAnOutflow, transactionIsSplit
     case repaymentTooLarge, paymentNotFound, loanClosed, statementMatchWouldBreak, possibleDuplicatePayment
-    case editWouldOverpayDebt
+    case editWouldOverpayDebt, debtCurrencyInUse, removalWouldOverpayDebt
 
     var errorDescription: String? {
         switch self {
@@ -560,6 +560,8 @@ enum LiabilityError: Error, Equatable, LocalizedError {
         case .statementMatchWouldBreak: "This change would break a statement match."
         case .possibleDuplicatePayment: "A payment of this amount on this day is already recorded for this loan."
         case .editWouldOverpayDebt: "With this amount, more would be paid back than is owed. Change the repayment from the person's page first."
+        case .debtCurrencyInUse: "A transaction in this currency is linked to it, so the currency can't change. Unlink that transaction first."
+        case .removalWouldOverpayDebt: "Without this, more would be paid back than was lent or borrowed. Remove the repayment from the person's page first."
         }
     }
 }
@@ -606,7 +608,8 @@ enum LiabilityRules {
         guard validCurrency(d.currencyCode) else { throw LiabilityError.invalidCurrency }
         guard validAmount(d.originalMinorUnits) else { throw LiabilityError.invalidAmount }
         if let r = d.rateMilliPercent { guard validRate(r) else { throw LiabilityError.invalidRate } }
-        if let due = d.dueDate { guard due >= d.date else { throw LiabilityError.invalidDates } }
+        // By day, wherever the iPhone was: a debt can be due on the day it was made, whatever the time of either.
+        if let due = d.dueDate { guard due.addingTimeInterval(86_400) > d.date else { throw LiabilityError.invalidDates } }
     }
 
     static func validate(_ e: PersonalDebtEntryRecord) throws {

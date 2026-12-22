@@ -100,8 +100,7 @@ struct BillDetailView: View {
     }
 
     private var repeatText: String {
-        if bill.recurrenceRule == .custom, let n = bill.customIntervalDays { return "Every \(n) days" }
-        return bill.recurrenceRule.displayName
+        BillSchedule.repeatText(rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays, dueDate: bill.nextDueDate, calendar: .current)
     }
 
     @ViewBuilder
@@ -192,8 +191,8 @@ struct BillPaymentView: View {
     @State private var paymentMethodId: UUID?
     @State private var selectedTransactionId: UUID?
     @State private var errorMessage: String?
-    @State private var confirmDuplicate = false
     @State private var didSave = false
+    @State private var answers: Set<ObligationDuplicate.Check> = []
     @State private var pendingDuplicate: ObligationDuplicate?
 
     init(bill: RecurringBill) {
@@ -233,19 +232,22 @@ struct BillPaymentView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping(amountText)
             .navigationTitle("Pay \(bill.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!canSave || didSave) }
             }
-            .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
-                Button("Record Anyway") { save(allowsSameDayDuplicate: true) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
-            }
-            .obligationDuplicateAlert($pendingDuplicate, onRecordAnyway: { _ in save(allowsSameDayDuplicate: true) })
+            .obligationDuplicateAlert($pendingDuplicate, onRecordAnyway: { d in
+                answers.insert(d.check)
+                save()
+            })
+            // An answer is for the payment it was asked about.
+            .onChange(of: amountText) { answers = [] }
+            .onChange(of: date) { answers = [] }
+            .onChange(of: selectedTransactionId) { answers = [] }
+            .onChange(of: mode) { answers = [] }
             .alert("Couldn't Record Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
@@ -309,7 +311,7 @@ struct BillPaymentView: View {
         }
     }
 
-    private func save(allowsSameDayDuplicate: Bool = false) {
+    private func save() {
         // A second tap while the sheet closes never records the payment twice.
         guard !didSave else { return }
         let payment: BillPayment
@@ -321,11 +323,11 @@ struct BillPaymentView: View {
             payment = .existingTransaction(id: id)
         }
         do {
-            try app.bills.markPaid(billId: bill.id, payment: payment, allowsSameDayDuplicate: allowsSameDayDuplicate)
+            try app.bills.markPaid(billId: bill.id, payment: payment, allowing: answers)
             didSave = true
             dismiss()
         } catch LiabilityError.possibleDuplicatePayment {
-            confirmDuplicate = true
+            pendingDuplicate = .periodAlreadyPaid(title: bill.title, paidOn: date, nextDueDate: bill.nextDueDate)
         } catch let duplicate as ObligationDuplicate {
             pendingDuplicate = duplicate
         } catch {

@@ -12,6 +12,8 @@ struct BudgetsView: View {
     @Query private var splitLedger: [SplitLedgerEntry]
     @ReportingLedger private var reportingLedger
     @State private var month = Calendar.current.monthRange(containing: .now).start
+    /// The month it was when this screen last looked, so it can move on after midnight on the last day.
+    @State private var currentMonth = Calendar.current.monthRange(containing: .now).start
     @State private var editing: BudgetEditorRoute?
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
@@ -38,6 +40,11 @@ struct BudgetsView: View {
                 .accessibilityLabel("Add budget")
         }
         .sheet(item: $editing) { BudgetEditorView(route: $0) }
+        .onPossibleNewDay {
+            let calendar = Calendar.current
+            month = calendar.monthFollowing(month, from: currentMonth, now: .now)
+            currentMonth = calendar.monthRange(containing: .now).start
+        }
     }
 
     private var list: some View {
@@ -51,7 +58,7 @@ struct BudgetsView: View {
         let paused = budgets.filter { !$0.isActive }
         return List {
             Section { monthSelector }
-            Section("This Month") {
+            Section(month == Calendar.current.monthRange(containing: .now).start ? "This Month" : month.formatted(.dateTime.month(.wide).year())) {
                 if progress.isEmpty {
                     Text("No active budgets apply to this month.").foregroundStyle(.secondary)
                 }
@@ -68,7 +75,9 @@ struct BudgetsView: View {
                     ForEach(paused) { b in
                         Button { editing = .edit(b) } label: {
                             LabeledContent(Self.name(b.record, names), value: CurrencyMath.format(b.amountMinorUnits, currencyCode: b.currencyCode))
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -151,10 +160,11 @@ struct BudgetProgressRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            AdaptiveRow {
                 Text(name).foregroundStyle(.primary)
-                Spacer()
+            } trailing: {
                 Text(remainingText).font(.subheadline).foregroundStyle(progress.status == .over ? Theme.expense : Color.secondary)
+                    .amountLine()
             }
             ProgressView(value: min(progress.fraction, 1)).tint(tint)
             Text("\(CurrencyMath.format(max(progress.spentMinorUnits, 0), currencyCode: code)) of \(CurrencyMath.format(progress.budget.amountMinorUnits, currencyCode: code))")
@@ -203,7 +213,7 @@ struct BudgetEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Monthly Limit") {
+                Section {
                     Picker("Applies to", selection: $draft.categoryId) {
                         Text("All Spending").tag(UUID?.none)
                         ForEach(categories.filter { $0.kind == .expense }) { (c: SpendingCategory) in
@@ -218,6 +228,10 @@ struct BudgetEditorView: View {
                         .labelsHidden()
                     }
                     Toggle("Active", isOn: $draft.isActive)
+                } header: {
+                    Text("Monthly Limit")
+                } footer: {
+                    if draft.editingId != nil { Text("A new limit also applies to earlier months, so their progress is shown against it.") }
                 }
                 if draft.editingId != nil {
                     Section {
@@ -228,6 +242,7 @@ struct BudgetEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping(draft)
             .navigationTitle(draft.editingId == nil ? "New Budget" : "Edit Budget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

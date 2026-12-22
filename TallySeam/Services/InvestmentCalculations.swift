@@ -137,13 +137,13 @@ struct NetWorth: Equatable, Sendable {
 enum SnapshotMonth {
     /// yyyymm for a date.
     static func key(for date: Date, calendar: Calendar) -> Int {
-        let c = calendar.dateComponents([.year, .month], from: date)
+        let c = calendar.forStoredYears.dateComponents([.year, .month], from: date)
         return (c.year ?? 0) * 100 + (c.month ?? 0)
     }
 
     /// The first day of a yyyymm month, for charts.
     static func date(for key: Int, calendar: Calendar) -> Date? {
-        calendar.date(from: DateComponents(year: key / 100, month: key % 100, day: 1))
+        calendar.forStoredYears.date(from: DateComponents(year: key / 100, month: key % 100, day: 1))
     }
 
     /// The check-in is due from the 1st of a month until that month has a snapshot.

@@ -350,6 +350,8 @@ extension StatementRepository {
                 try SplitRepository(context: context).transactionDeleted(id)
                 try SubscriptionRepository(context: context).targetDeleted(id)
                 try LiabilityRepository(context: context).transactionDeleted(id)
+                // A bill it paid is owed again, as when it is deleted anywhere else.
+                if let bill = t.recurringBillId { try BillRepository(context: context).paymentRemoved(id: id, billId: bill, paidOn: t.transactionDate) }
                 context.delete(t)
             }
             for m in matches where m.transactionId == id { deleted.insert(m.id); context.delete(m) }
@@ -587,4 +589,24 @@ extension StatementRepository {
             throw error
         }
     }
+}
+
+/// The suggestions for the lines of one statement, grouped once so that finding a line's suggestion doesn't look through
+/// every saved match again.
+@MainActor
+struct StatementSuggestions {
+    private var primaries: [UUID: ReconciliationMatch] = [:]
+    private var others: [UUID: [ReconciliationMatch]] = [:]
+
+    init(_ matches: [ReconciliationMatch], lineIds: Set<UUID>) {
+        for m in matches {
+            let line = m.statementTransactionId
+            guard lineIds.contains(line), m.status == .suggested else { continue }
+            if !m.isPrimary { others[line, default: []].append(m) } else if primaries[line] == nil { primaries[line] = m }
+        }
+    }
+
+    func primary(_ lineId: UUID) -> ReconciliationMatch? { primaries[lineId] }
+    /// The other possible transactions, best first.
+    func alternatives(_ lineId: UUID) -> [ReconciliationMatch] { (others[lineId] ?? []).sorted { $0.score > $1.score } }
 }

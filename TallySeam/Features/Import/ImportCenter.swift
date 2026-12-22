@@ -12,6 +12,8 @@ final class ImportCenterModel {
     var documents: [ImportedDocument] = []
     var readingMessage: String?
     var errorMessage: String?
+    /// What a CSV import added, shown once its screen has closed.
+    var resultMessage: String?
     /// The running file import, so it can be cancelled.
     private var importTask: Task<Void, Never>?
     /// Identifies the latest import, so an older one that finishes late doesn't clear its task.
@@ -90,6 +92,7 @@ final class ImportCenterModel {
         documents = []
         readingMessage = nil
         errorMessage = nil
+        resultMessage = nil
     }
 
     private static func readFile(_ url: URL) -> Data? {
@@ -115,7 +118,7 @@ struct ImportCenterSection: View {
     @State private var csvRequest: CSVImportRequest?
     @State private var csvFileId: UUID?
     @State private var passwordFor: ImportedDocument?
-    @State private var resultMessage: String?
+    @State private var csvResult: String?
     @State private var pendingRemove: ImportedDocument?
 
     var body: some View {
@@ -167,12 +170,8 @@ struct ImportCenterSection: View {
             } footer: {
                 Text("Open a statement to check what was read, then save it to find matching transactions. Swipe to remove a file from this list.")
             }
-            .sheet(item: $csvRequest) { request in
-                CSVImportView(table: request.table) { message in
-                    // Imported: the file leaves the list (and the Financial Inbox) so it isn't imported twice by accident.
-                    if let id = csvFileId { model.remove(id) }
-                    resultMessage = message
-                }
+            .sheet(item: $csvRequest, onDismiss: finishCSV) { request in
+                CSVImportView(table: request.table) { message in csvResult = message }
             }
             .sheet(item: $passwordFor) { doc in
                 PDFPasswordView(filename: doc.filename) { password in
@@ -182,16 +181,21 @@ struct ImportCenterSection: View {
                     }
                 }
             }
-            .alert("Import", isPresented: Binding(get: { resultMessage != nil || model.errorMessage != nil },
-                                                  set: { if !$0 { resultMessage = nil; model.errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(resultMessage ?? model.errorMessage ?? "") }
             .askFirstDelete("Remove This File?", item: $pendingRemove, actionTitle: "Remove") { d in
                 "\(d.filename). What was read from it and not saved is lost; nothing already saved changes."
             } perform: { d in
                 model.remove(d.id)
             }
         }
+    }
+
+    /// Once the CSV screen has closed. The file leaves the list (and the Financial Inbox) so it isn't imported twice by
+    /// accident; the result is shown by the Import tab, because this section goes away with its last file.
+    private func finishCSV() {
+        guard let message = csvResult else { return }
+        csvResult = nil
+        if let id = csvFileId { model.remove(id) }
+        model.resultMessage = message
     }
 
     @ViewBuilder
@@ -227,7 +231,7 @@ struct ImportCenterSection: View {
 
     private func statementDetail(_ d: ImportedDocument) -> String {
         guard case .statement(let p) = d.content else { return "" }
-        var parts = [p.kind.displayName, "\(p.parse.lines.count) transactions"]
+        var parts = [p.kind.displayName, p.parse.lines.count.counted("transaction")]
         if !p.parse.issues.isEmpty { parts.append("\(p.parse.issues.count) to check") }
         return parts.joined(separator: " · ")
     }

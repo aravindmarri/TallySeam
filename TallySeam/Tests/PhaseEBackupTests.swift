@@ -298,7 +298,7 @@ final class PhaseEBackupTests: XCTestCase {
         let message = DataManagementView.summaryMessage(again)
         XCTAssertTrue(message.contains("25 amounts in this backup were above the largest amount TallySeam accepts"))
         XCTAssertTrue(message.contains("where they were added"))
-        XCTAssertTrue(message.contains("1 saved statement(s) were already on this iPhone and were skipped."))
+        XCTAssertTrue(message.contains("Skipped 1 saved statement already on this iPhone."))
         XCTAssertFalse(DataManagementView.summaryMessage(ImportSummary()).contains("above the largest amount"))
         XCTAssertEqual(try p.context.fetchCount(FetchDescriptor<MoneyTransaction>()), 1, "the second restore added no transaction")
     }

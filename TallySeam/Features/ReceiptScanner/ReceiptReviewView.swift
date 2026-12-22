@@ -65,6 +65,8 @@ struct ReceiptReviewView: View {
                 laterSection
             }
             .brandScreen()
+            // Not stored yet: only Save, Save for Later or Discard closes it.
+            .keepsTyping(draft, always: state.storedReceiptId == nil && !finished)
             .navigationTitle("Review Receipt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
@@ -343,9 +345,9 @@ struct ConfidenceBadge: View {
     var body: some View {
         let label = confidence?.label ?? "Not found"
         let color: Color = switch confidence {
-        case .high: .green
-        case .medium: .blue
-        case .low, .none: .orange
+        case .high: Theme.income
+        case .medium: Theme.brandText
+        case .low, .none: Theme.warning
         }
         Text(label)
             .font(.caption2.weight(.semibold))

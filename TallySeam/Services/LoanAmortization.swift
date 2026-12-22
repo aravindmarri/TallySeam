@@ -201,7 +201,9 @@ enum LoanProjection {
             steps = [RateStep(from: .distantPast, milliPercent: promo), RateStep(from: end, milliPercent: after)]
             assumptions.append("The promotional rate of \(LoanRate.format(promo)) is used until it ends, then \(LoanRate.format(after)).")
         }
-        for change in rateChanges where change.loanId == loan.id && change.effectiveDate > now {
+        // A change that falls inside the promotion is already the rate used from the day it ends.
+        let fixedUntil = steps.count > 1 ? steps[1].from : now
+        for change in rateChanges where change.loanId == loan.id && change.effectiveDate > fixedUntil {
             steps.append(RateStep(from: change.effectiveDate, milliPercent: change.rateMilliPercent))
         }
         steps.sort { $0.from < $1.from }

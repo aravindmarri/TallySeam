@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
+import AVFoundation
 
 struct ReceiptScannerView: View {
     @Environment(AppContainer.self) private var app
@@ -12,6 +13,7 @@ struct ReceiptScannerView: View {
     @State private var model = ReceiptScannerViewModel()
     @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var cameraDenied = false
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
@@ -39,6 +41,11 @@ struct ReceiptScannerView: View {
             .sheet(item: $model.review) { state in
                 ReceiptReviewView(state: state)
             }
+            .alert("Import", isPresented: Binding(get: { app.importCenter.resultMessage != nil || app.importCenter.errorMessage != nil },
+                                                  set: { if !$0 { app.importCenter.resultMessage = nil; app.importCenter.errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(app.importCenter.resultMessage ?? app.importCenter.errorMessage ?? "") }
+            .cameraDeniedAlert(isPresented: $cameraDenied)
             .alert("Couldn't Import", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -63,7 +70,7 @@ struct ReceiptScannerView: View {
                 Label("Choose Photo or Screenshot", systemImage: "photo.on.rectangle")
             }
             if cameraAvailable {
-                Button { showCamera = true } label: { Label("Take Photo", systemImage: "camera") }
+                Button { if CameraAccess.isRefused { cameraDenied = true } else { showCamera = true } } label: { Label("Take Photo", systemImage: "camera") }
             }
         }
         .disabled(model.isProcessing)
@@ -212,6 +219,26 @@ struct CameraPicker: UIViewControllerRepresentable {
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
+        }
+    }
+}
+
+/// Whether the camera can be opened. iOS asks the first time; after a refusal it only shows a black picture, so the
+/// person is told where to change it.
+enum CameraAccess {
+    static func isRefused(_ status: AVAuthorizationStatus) -> Bool { status == .denied || status == .restricted }
+    static var isRefused: Bool { isRefused(AVCaptureDevice.authorizationStatus(for: .video)) }
+}
+
+extension View {
+    func cameraDeniedAlert(isPresented: Binding<Bool>) -> some View {
+        alert("Camera Is Off for TallySeam", isPresented: isPresented) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow the camera for TallySeam in the Settings app, or choose a photo instead.")
         }
     }
 }

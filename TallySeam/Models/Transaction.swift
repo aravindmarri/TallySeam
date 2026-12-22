@@ -189,7 +189,7 @@ enum CountedMonth {
     static func key(year: Int, month: Int) -> Int { year * 100 + month }
 
     static func key(for date: Date, calendar: Calendar) -> Int {
-        let c = calendar.dateComponents([.year, .month], from: date)
+        let c = calendar.forStoredYears.dateComponents([.year, .month], from: date)
         return key(year: c.year ?? 0, month: c.month ?? 1)
     }
 
@@ -197,7 +197,7 @@ enum CountedMonth {
     static func date(forKey key: Int, calendar: Calendar) -> Date? {
         let year = key / 100, month = key % 100
         guard (1...12).contains(month), (1900...2200).contains(year) else { return nil }
-        return calendar.date(from: DateComponents(year: year, month: month, day: 1, hour: 12))
+        return calendar.forStoredYears.date(from: DateComponents(year: year, month: month, day: 1, hour: 12))
     }
 
     /// The key for `offset` months after the month of `date`, or nil for offset 0 (its own month).

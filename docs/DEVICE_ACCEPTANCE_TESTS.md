@@ -119,8 +119,8 @@ on the simulator, so nothing here has been checked on a device yet.
 
 Reminders need a real device and time to pass. Keep the phone locked while waiting.
 
-Known limit (not a failure): a monthly bill due on the 29th or 30th that lands on the last day of a month (for example
-Jan 30 → Feb 28) stays on the last day of each month after that (→ Mar 31).
+A monthly bill keeps its day: Jan 30, Feb 28, Mar 30. A bill saved by 2.2 or earlier on a month's last day stays on the last
+day.
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
@@ -182,13 +182,13 @@ Use the same bundle ID throughout. Do not delete the app between steps.
 | DEV-UPD-01 | Delete TallySeam from the test iPhone. Install the v1.5 IPA (tag v1.5, commit 8451edf, see Test files) with Sideloadly, bundle ID unchanged. 1.5 was never on TestFlight, so it has to be sideloaded. | The old version runs. | | |
 | DEV-UPD-02 | Turn on the Face ID lock. Enter synthetic data in every area: transactions with a counted month, a refund and a transfer; one transaction above 100,000,000,000.00; a receipt photo; a bill with reminders on; a budget; a custom category; an imported statement with a confirmed match and a running balance; an investment and a monthly check-in; a split person, a split and a settle-up; a subscription link. Change the reconciliation date window, the reminder time and the diagnostics settings. Make the two 1.5 backups listed in Test files. Write down the Home and Reports totals. | Data entered. Backups saved. | | |
 | DEV-UPD-03 | Export an encrypted backup and copy it off the iPhone as a safety net. | Backup saved. | | |
-| DEV-UPD-04 | Install the new build over the old one without deleting it (a 1.6 IPA re-signed with Sideloadly, same Apple Account and bundle ID; for TestFlight see DEV-UPD-10). | The update installs. | | |
+| DEV-UPD-04 | Install the new build over the old one without deleting it (an IPA re-signed with Sideloadly, same Apple Account and bundle ID; for TestFlight see DEV-UPD-10). | The update installs. | | |
 | DEV-UPD-05 | Open TallySeam. | Face ID is still required. The Getting Started guide does not appear. | | |
 | DEV-UPD-06 | Check every area from DEV-UPD-02. Open the over-limit transaction, change its note and save. | All records, receipt images, Home and Reports totals are the same, apart from the over-limit transaction. That one shows 100,000,000,000.00, totals still work, and after the save it is stored at the limit. Settings and preferences are kept. | | |
 | DEV-UPD-07 | Check pending reminders (wait for the next one, or set the time 2 minutes ahead). | Reminders arrive once, with no duplicates. | | |
 | DEV-UPD-08 | Use features new in this version (for example, export a backup). Force-quit and reopen. | They work, and data is kept after relaunch. | | |
 | DEV-UPD-09 | Restart the iPhone. Wait one minute before unlocking. Then unlock and open TallySeam. | The app opens normally after unlock, with no "Unable to Open Data" error. | | |
-| DEV-UPD-10 | Install the TestFlight 1.6 build over the sideloaded build. | Record whether the data is kept. If not, restore the backup from DEV-UPD-03 and record that testers must do the same. | | |
+| DEV-UPD-10 | Install the TestFlight build over the sideloaded build. | Record whether the data is kept. If not, restore the backup from DEV-UPD-03 and record that testers must do the same. | | |
 | DEV-UPD-11 | Record both build numbers, the device, iOS version and result in BUILD_STATUS.md. | Recorded. | | |
 
 ## 12. Delete All Data
@@ -362,6 +362,22 @@ Design: [NAVIGATION.md](NAVIGATION.md) and [TRANSACTIONS.md](TRANSACTIONS.md). U
 | DEV-OBL-06 | Turn reminders off for one bill and leave them on for another. | Only the second one reminds. | | |
 | DEV-UPG-03 | Install the last release with bills, then update to this build. | Everything is kept; schema 14 migrates without a prompt; bills behave as before. | | |
 | DEV-ACC-23 | Repeat DEV-NAV-02, DEV-OBL-01 and DEV-OBL-03 with VoiceOver, at AX5 text size, in Dark Mode and with Reduce Motion. | Every control is read with its label; nothing is cut off; paid and overdue never rely on colour alone. | | |
+
+## 25. Release 2.2.1
+
+The short list for the release is [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md).
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-UPG-04 | Export a backup. Update from the version on the phone (2.0, 2.1 or 2.2) to this build. | Totals, bills, loans and debts are as before. | | |
+| DEV-REL-01 | Loans & Debts: lend 100, record 80 back, try to change the amount lent to 50. Export a backup and restore it on a fresh install. | The change is refused with a reason. The backup restores. | | |
+| DEV-REL-02 | Add a monthly bill due on the 30th. Skip periods past February. | February 28 (or 29), then March 30. | | |
+| DEV-REL-03 | Record 100 for a bill of 150. | A question names the 50 left and the next due date. Cancel saves nothing. | | |
+| DEV-REL-04 | Pay a bill, open that transaction, delete it. | The question says when the bill is due again, and it is. | | |
+| DEV-REL-05 | With the app lock on, let a bill reminder arrive and tap it. | Face ID, then the bill. | | |
+| DEV-REL-06 | Refuse the camera in iPhone Settings. Import > Take Photo. | A message with Open Settings, not a black picture. | | |
+| DEV-REL-07 | Largest text size: Home, Transactions, Bills, Net Worth, Quick Add with the keyboard. | No amount is split or cut off; Quick Add can be scrolled. | | |
+| DEV-REL-08 | Type in a loan, goal or bill form and swipe it down. | It stays open; Cancel closes it. | | |
 
 ## Recording results
 

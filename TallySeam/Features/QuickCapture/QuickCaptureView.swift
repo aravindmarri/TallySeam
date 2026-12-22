@@ -969,10 +969,16 @@ struct QuickCaptureView: View {
                 }
                 if model.offersSaveToInbox {
                     Button { model.saveToInbox() } label: {
-                        Label("Later", systemImage: "tray.and.arrow.down")
-                            .font(.headline)
-                            .frame(minHeight: 50)
-                            .padding(.horizontal, 4)
+                        Group {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                Image(systemName: "tray.and.arrow.down")
+                            } else {
+                                Label("Later", systemImage: "tray.and.arrow.down")
+                            }
+                        }
+                        .font(.headline)
+                        .frame(minHeight: 50)
+                        .padding(.horizontal, 4)
                     }
                     .buttonStyle(.bordered)
                     .disabled(!model.canSaveToInbox)
@@ -985,6 +991,7 @@ struct QuickCaptureView: View {
                     HStack {
                         if model.phase == .saving { ProgressView().tint(Theme.onBrand) }
                         Text(model.canSave || model.phase == .saving ? saveTitle : disabledSaveTitle).font(.headline)
+                            .lineLimit(2).minimumScaleFactor(0.5).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     // Disabled: teal text on a pale teal tint (above 4.5:1 in both modes). The earlier white text on a
@@ -1006,6 +1013,8 @@ struct QuickCaptureView: View {
         .padding(.top, 8)
         .padding(.bottom, 4)
         .background(.bar)
+        // The bar sits above the keyboard: past this size it would leave no room for the form.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private var saveTitle: String {

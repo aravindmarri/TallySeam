@@ -75,8 +75,13 @@ final class PhaseFAccessibilityTests: XCTestCase {
         XCTAssertEqual(SummaryCard.columnCount(for: .xxxLarge), 2)
         XCTAssertEqual(SummaryCard.columnCount(for: .accessibility1), 1)
         XCTAssertEqual(SummaryCard.columnCount(for: .accessibility5), 1)
-        XCTAssertEqual(SummaryCard.valueLineLimit(for: .large), 1)
-        XCTAssertEqual(SummaryCard.valueLineLimit(for: .accessibility3), 2)
+        XCTAssertEqual(1.counted("transaction"), "1 transaction")
+        XCTAssertEqual(0.counted("transaction"), "0 transactions")
+        XCTAssertEqual(2.counted("category", "categories"), "2 categories")
+        // Rows put the amount under the name instead of squeezing both; the amount stays on one line and shrinks.
+        XCTAssertFalse(AdaptiveRow<EmptyView, EmptyView>.stacks(at: .xxxLarge))
+        XCTAssertTrue(AdaptiveRow<EmptyView, EmptyView>.stacks(at: .accessibility1))
+        XCTAssertTrue(AdaptiveRow<EmptyView, EmptyView>.stacks(at: .accessibility5))
     }
 
     func testEveryCategoryIconHasASpokenName() {

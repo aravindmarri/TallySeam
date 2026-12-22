@@ -128,6 +128,7 @@ final class DiagnosticsService: AppLogger, @unchecked Sendable {
     func performLaunchMaintenance() {
         store.enforceLimits()
         DiagnosticExportService.removeTemporaryFiles()
+        FamilySharingService.removeTemporaryFiles()
     }
 
     func setPerformance(_ on: Bool) {

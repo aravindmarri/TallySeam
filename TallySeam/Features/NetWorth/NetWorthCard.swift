@@ -49,7 +49,7 @@ struct NetWorthCard: View {
         Text(CurrencyMath.format(o.netWorthMinorUnits, currencyCode: currencyCode))
             .font(.title.weight(.bold).monospacedDigit())
             .foregroundStyle(o.netWorthMinorUnits < 0 ? Theme.expense : .primary)
-            .minimumScaleFactor(0.6).lineLimit(SummaryCard.valueLineLimit(for: dynamicTypeSize))
+            .amountLine()
         VStack(spacing: 6) {
             row("Assets", o.assetsMinorUnits)
             row("Liabilities", Int64(0).subtractingClamped(o.liabilitiesMinorUnits))

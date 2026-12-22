@@ -320,6 +320,7 @@ struct PersonalDebtEditorView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([name, amountText, rateText, notes])
             .navigationTitle(direction.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -426,6 +427,7 @@ struct PersonalDebtEntryView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([amountText, note])
             .navigationTitle(kind.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

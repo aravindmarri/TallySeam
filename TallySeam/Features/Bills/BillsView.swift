@@ -47,6 +47,34 @@ struct BillsView: View {
     }
 }
 
+/// Recurring Bills as a tapped reminder opens it: at one bill, or at the list.
+struct BillsRoute: Identifiable, Equatable {
+    let id = UUID()
+    var billId: UUID?
+}
+
+struct BillsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Query private var bills: [RecurringBill]
+    @State private var path: [UUID]
+
+    init(route: BillsRoute) { _path = State(initialValue: route.billId.map { [$0] } ?? []) }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            BillsView()
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+                .navigationDestination(for: UUID.self) { id in
+                    if let bill = bills.first(where: { $0.id == id }) {
+                        BillDetailView(bill: bill)
+                    } else {
+                        ContentUnavailableView("Bill Deleted", systemImage: "calendar.badge.exclamationmark")
+                    }
+                }
+        }
+    }
+}
+
 struct BillGroup {
     var title: String
     var bills: [RecurringBill]
@@ -69,22 +97,24 @@ struct BillGroup {
 }
 
 struct BillRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let bill: RecurringBill
     let now: Date
 
     var body: some View {
         let status = BillSchedule.status(dueDate: bill.nextDueDate, isActive: bill.isActive, now: now, calendar: .current)
-        HStack(alignment: .firstTextBaseline) {
+        AdaptiveRow(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(bill.title).foregroundStyle(.primary)
                 Label(status.label, systemImage: status.symbol)
                     .font(.caption)
                     .foregroundStyle(BillRow.color(for: status))
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+        } trailing: {
+            VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 Text(bill.expectedAmountMinorUnits.map { CurrencyMath.format($0, currencyCode: bill.currencyCode) } ?? "Varies")
                     .monospacedDigit()
+                    .amountLine()
                 Text(bill.nextDueDate, format: .dateTime.month(.abbreviated).day())
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -133,7 +163,9 @@ struct BillEditorView: View {
             d.editingId = b.id; d.title = b.title
             d.amountText = b.expectedAmountMinorUnits.map { TransactionDraft.editableAmount($0, currencyCode: b.currencyCode) } ?? ""
             d.categoryId = b.categoryId; d.paymentMethodId = b.paymentMethodId; d.rule = b.recurrenceRule
-            d.customIntervalText = b.customIntervalDays.map(String.init) ?? ""; d.notes = b.notes ?? ""; d.isActive = b.isActive
+            d.customIntervalText = b.recurrenceRule == .custom ? b.customIntervalDays.map(String.init) ?? "" : ""
+            d.dueDay = BillSchedule.dueDay(stored: b.customIntervalDays, rule: b.recurrenceRule, dueDate: b.nextDueDate, calendar: .current)
+            d.notes = b.notes ?? ""; d.isActive = b.isActive
             _draft = State(initialValue: d)
         }
     }
@@ -158,6 +190,7 @@ struct BillEditorView: View {
             }
             .brandScreen()
             .onAppear { if draft.terms == nil, let id = draft.editingId { draft.terms = try? app.bills.terms(billId: id) } }
+            .keepsTyping(draft)
             .navigationTitle(draft.editingId == nil ? "New Bill" : isSubscription ? "Edit Subscription" : "Edit Bill")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -214,6 +247,7 @@ struct BillEditorView: View {
             Picker("Repeats", selection: $draft.rule) {
                 ForEach(isSubscription && draft.rule != .once ? RecurrenceRule.repeating : RecurrenceRule.allCases) { Text($0.displayName).tag($0) }
             }
+            LastDayToggle(rule: draft.rule, dueDate: draft.nextDueDate, dueDay: $draft.dueDay)
             if draft.rule == .custom {
                 TextField("Every how many days", text: $draft.customIntervalText).keyboardType(.numberPad)
             }

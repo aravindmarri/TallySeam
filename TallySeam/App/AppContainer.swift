@@ -72,6 +72,8 @@ final class AppContainer {
     var tallyTap: TallyTapRoute?
     /// The Daily Allowance opened from an App Shortcut (Phase 12). Presented by `RootTabView` inside the app lock.
     var allowanceRoute: DailyAllowanceRoute?
+    /// Recurring Bills opened from a tapped reminder. Presented by `RootTabView` inside the app lock.
+    var billsRoute: BillsRoute?
     let onboardingStore: OnboardingStore
     /// The getting-started guide, when it is showing. Shown inside the lock, in place of the tabs.
     var onboarding: OnboardingMode?

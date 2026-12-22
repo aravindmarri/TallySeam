@@ -22,7 +22,11 @@ struct InvestmentsView: View {
 
         ScrollView {
             VStack(spacing: Theme.spacing) {
-                summary(portfolio)
+                if holdings.isEmpty, let last = history.max(by: { $0.month < $1.month }), last.investmentsMinorUnits != 0 {
+                    checkInSummary(last)
+                } else {
+                    summary(portfolio)
+                }
                 if otherCurrency > 0 {
                     Label(otherCurrency == 1 ? "1 holding in another currency is not included in the total."
                           : "\(otherCurrency) holdings in other currencies are not included in the total.", systemImage: "info.circle")
@@ -54,6 +58,21 @@ struct InvestmentsView: View {
         }
         .sheet(item: $editorRoute) { InvestmentEditorView(route: $0) }
         .sheet(isPresented: $showCheckIn) { MonthlyCheckInView() }
+    }
+
+    /// Without holdings the total is the one from the latest check-in, the same as in Net Worth.
+    private func checkInSummary(_ s: MonthlySnapshot) -> some View {
+        let month = SnapshotMonth.date(for: s.month, calendar: app.finance.calendar)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Investments").font(.subheadline.weight(.medium)).opacity(0.9)
+            Text(CurrencyMath.format(s.investmentsMinorUnits, currencyCode: s.currencyCode))
+                .font(.largeTitle.weight(.bold).monospacedDigit())
+                .amountLine()
+            Text("From your \(month?.formatted(.dateTime.month(.wide).year()) ?? "last") check-in. Add a holding to track gains here.")
+                .font(.caption).opacity(0.9)
+        }
+        .hero()
+        .accessibilityElement(children: .combine)
     }
 
     private func summary(_ p: InvestmentValuation) -> some View {
@@ -330,6 +349,7 @@ struct InvestmentEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping([ticker, name, sharesText, purchaseText, currentText])
             .navigationTitle(editing == nil ? "Add Investment" : "Edit Investment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -389,8 +409,15 @@ struct MonthlyCheckInView: View {
     private func amount(_ s: String) -> Int64? {
         s.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : CurrencyMath.parseTyped(s, currencyCode: currency)
     }
+    private var fields: [String] { [cashText, bankText, investmentsText, debtText] }
+
+    /// How many of the balances were left blank. All blank means there is nothing to record.
+    nonisolated static func blankCount(_ fields: [String]) -> Int {
+        fields.filter { $0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+    }
+
     private var values: NetWorth? {
-        guard let c = amount(cashText), let b = amount(bankText), let i = amount(investmentsText), let d = amount(debtText) else { return nil }
+        guard Self.blankCount(fields) < fields.count, let c = amount(cashText), let b = amount(bankText), let i = amount(investmentsText), let d = amount(debtText) else { return nil }
         return NetWorth(cashMinorUnits: c, bankMinorUnits: b, investmentsMinorUnits: i, creditCardDebtMinorUnits: d)
     }
 
@@ -408,15 +435,23 @@ struct MonthlyCheckInView: View {
                     field("Credit card debt", systemImage: PaymentMethodType.creditCard.symbol, text: $debtText)
                 } header: { Text("What You Owe") } footer: { Text("Enter the total you owe on all cards.") }
                 if let v = values {
-                    Section("Tracked Net Worth") {
+                    Section {
                         LabeledContent("Assets", value: CurrencyMath.format(v.assetsMinorUnits, currencyCode: currency))
                         LabeledContent("Liabilities", value: CurrencyMath.format(v.liabilitiesMinorUnits, currencyCode: currency))
                         LabeledContent("Net worth", value: CurrencyMath.format(v.netWorthMinorUnits, currencyCode: currency))
                             .fontWeight(.semibold)
+                    } header: {
+                        Text("Tracked Net Worth")
+                    } footer: {
+                        let blanks = Self.blankCount(fields)
+                        if blanks > 0 {
+                            Text(blanks == 1 ? "The balance you left blank is saved as 0." : "The \(blanks) balances you left blank are saved as 0.")
+                        }
                     }
                 }
             }
             .brandScreen()
+            .keepsTyping(fields)
             .navigationTitle("Check-In · \(monthTitle)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

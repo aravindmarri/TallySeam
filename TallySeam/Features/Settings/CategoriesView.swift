@@ -154,6 +154,7 @@ struct CategoryEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping(name)
             .navigationTitle(isNew ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

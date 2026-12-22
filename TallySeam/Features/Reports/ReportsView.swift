@@ -91,7 +91,7 @@ struct ReportsView: View {
             Divider()
             row("Net cash flow", s.summary.netCashFlowMinorUnits, .primary).fontWeight(.semibold)
             if s.summary.excludedOtherCurrencyCount > 0 {
-                Text("\(s.summary.excludedOtherCurrencyCount) transaction(s) in other currencies are not included.")
+                Text("Not included: \(s.summary.excludedOtherCurrencyCount.counted("transaction")) in other currencies.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

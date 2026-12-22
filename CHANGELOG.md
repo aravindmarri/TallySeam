@@ -15,7 +15,7 @@ Open-source project files, repository security, security hardening of the app, A
 readiness, the fixes from the production validation (version 1.6),
 Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
 Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with bills and
-subscriptions in one place. The next version is 2.2.
+subscriptions in one place (version 2.2), and the corrections from the 2.2 release audit. The next version is 2.2.1.
 
 ### Added
 
@@ -179,6 +179,23 @@ subscriptions in one place. The next version is 2.2.
 
 ### Fixed
 
+- From the 2.2 release audit (docs/release/PRODUCTION_AUDIT.md), version 2.2.1:
+  - Some edits to money lent or borrowed made later backups impossible to restore. They are now refused with a reason, and
+    backups that already hold such a debt open.
+  - Restoring no longer puts an old split back, loses a loan whose card was deleted, or refuses a check-in recorded with
+    the Japanese calendar. It says when a restored loan's payments are missing.
+  - Monthly and yearly bills keep their day after February, or stay on the last day if you choose.
+  - Paying less than a bill expects asks first and names what is left.
+  - Deleting or unlinking a bill's payment makes that period owed again. Deleting used to skip it.
+  - Tapping a bill reminder opens the bill.
+  - Choosing another bill in Quick Add replaces the first bill's amount and name.
+  - A late payment recorded twice is asked about. A free trial is due when it ends.
+  - The forecast no longer rises when a bill is paid or counts loan payments twice.
+  - A loan payment or a reimbursed expense can't be split as well, which gave wrong spending.
+  - CSV files keep each row's currency and write Gregorian dates.
+  - At the largest text sizes amounts stay whole and rows are readable.
+  - Long statements open without freezing. A failed save is never written later.
+  - Forms with something typed in them stay open when swiped down. A refused camera is explained.
 - The Net Worth card's arrow opened Investments. It opens Net Worth.
 - Opening the full editor from a Financial Inbox entry did nothing, and an entry finished there could stay in the inbox.
 - Swiping Quick Add or the full editor down no longer loses what you typed.

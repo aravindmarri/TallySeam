@@ -78,6 +78,7 @@ struct CSVImportView: View {
             }
             .disabled(isSaving)
             .brandScreen()
+            .keepsTyping(mapping)
             .navigationTitle("Import CSV")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,8 +91,8 @@ struct CSVImportView: View {
                     }
                 }
             }
-            .alert("Add \(count) transactions?", isPresented: $confirmImport) {
-                Button("Add \(count) Transactions") { Task { await save() } }
+            .alert("Add \(count.counted("transaction"))?", isPresented: $confirmImport) {
+                Button("Add \(count.counted("Transaction"))") { Task { await save() } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("They're added to your existing data. Nothing already in the app is changed.")
@@ -170,6 +171,7 @@ struct CSVImportView: View {
             columnPicker("Type", selection: $mapping.type)
             if mapping.type != nil { columnPicker("Refund", selection: $mapping.refund) }
             if mapping.countedMonth != nil { columnPicker("Counts in month", selection: $mapping.countedMonth) }
+            columnPicker("Currency", selection: $mapping.currency)
             columnPicker("Balance (not imported)", selection: $mapping.balance)
             columnPicker("Status (pending/posted)", selection: $mapping.status)
         } header: {
@@ -191,7 +193,7 @@ struct CSVImportView: View {
         } header: {
             Text("Statement")
         } footer: {
-            Text("The account this statement is from is set as the payment method of every imported transaction.")
+            Text("The account this statement is from is set as the payment method of every imported transaction. A currency column, when the file has one, decides each row's currency instead of the one chosen here.")
         }
     }
 
@@ -264,6 +266,8 @@ struct CSVImportView: View {
         options.currencyCode = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         if let saved = CSVMappingStore().mapping(for: source) {
             mapping = saved
+            // Set up before currency columns were read: rows in another currency would be relabelled.
+            if mapping.currency == nil { mapping.currency = source.suggestedMapping(calendar: .current, locale: .current).currency }
             usingSavedMapping = true
         } else {
             mapping = source.suggestedMapping(calendar: .current, locale: .current)
@@ -308,7 +312,7 @@ struct CSVImportView: View {
             CSVMappingStore().save(mapping, for: source)
             let skipped = plan.rows.count - n
             dismiss()
-            onFinished(skipped > 0 ? "Added \(n) transactions. \(skipped) rows were skipped." : "Added \(n) transactions.")
+            onFinished("Added \(n.counted("transaction"))." + (skipped > 0 ? " Skipped \(skipped.counted("row"))." : ""))
         } catch {
             errorMessage = error.localizedDescription
         }

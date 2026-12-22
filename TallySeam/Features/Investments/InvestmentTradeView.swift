@@ -111,6 +111,7 @@ struct InvestmentTradeView: View {
                 // A price typed for one currency is never kept for a holding in another.
                 clearedNote = entry.use(currencyCode: code) ? "Price and fees were cleared because this holding is in \(code)." : nil
             }
+            .keepsTyping([ticker, name, sharesText, entry.priceText, entry.feesText])
             .navigationTitle(side == .buy ? "Record a Purchase" : "Record a Sale")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

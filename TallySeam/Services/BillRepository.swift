@@ -70,9 +70,14 @@ final class BillRepository {
         if let first = draft.validationErrors.first { throw first }
         guard case .some(let amount) = draft.expectedAmount else { throw BillDraft.ValidationError.invalidAmount }
         let bill: RecurringBill
+        // The day of the month: the one chosen, else the one it already has while its date is unchanged, else the date's own.
+        var day = draft.dueDay
         if let id = draft.editingId {
             guard let existing = try fetch(id: id) else { throw RepositoryError.notFound }
             bill = existing
+            if day == nil, existing.recurrenceRule == draft.rule, calendar.isDate(existing.nextDueDate, inSameDayAs: draft.nextDueDate) {
+                day = BillSchedule.dueDay(stored: existing.customIntervalDays, rule: draft.rule, dueDate: draft.nextDueDate, calendar: calendar)
+            }
         } else {
             bill = RecurringBill(id: newId, title: draft.trimmedTitle, expectedAmountMinorUnits: amount, currencyCode: draft.currencyCode,
                                  recurrenceRule: draft.rule, nextDueDate: draft.nextDueDate)
@@ -84,7 +89,9 @@ final class BillRepository {
         bill.categoryId = try expenseCategory(draft.categoryId)
         bill.paymentMethodId = draft.paymentMethodId
         bill.recurrenceRule = draft.rule
-        bill.customIntervalDays = draft.rule == .custom ? draft.customIntervalDays : nil
+        bill.customIntervalDays = draft.rule == .custom ? draft.customIntervalDays
+            : BillSchedule.storedInterval(BillSchedule.chosenDay(day, dueDate: draft.nextDueDate, calendar: calendar), rule: draft.rule, dueDate: draft.nextDueDate,
+                                          calendar: calendar)
         bill.nextDueDate = draft.nextDueDate
         bill.isActive = draft.isActive
         let notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -127,11 +134,12 @@ final class BillRepository {
     /// Records one payment and moves the bill to its next due date (one period after the current due date).
     /// A bill that is a loan's reminder is paid through the loan instead (`LiabilityRepository`), the same way the
     /// loan's own screen and Quick Add record it: one transaction, one loan payment, and the loan and its bill move on
-    /// together. `allowsSameDayDuplicate` is passed on after the person confirmed a second payment of the same period:
-    /// without it, a period that already has a payment throws `ObligationDuplicate.periodAlreadyPaid`.
+    /// together. `allowing` holds the questions the person already answered: a period that already has a payment, a
+    /// payment that is already recorded and an amount below the expected one each throw an `ObligationDuplicate` first.
     @discardableResult
-    func markPaid(billId: UUID, payment: BillPayment, allowsSameDayDuplicate: Bool = false, now: Date = .now) throws -> TransactionRecord {
+    func markPaid(billId: UUID, payment: BillPayment, allowing: Set<ObligationDuplicate.Check> = [], now: Date = .now) throws -> TransactionRecord {
         guard let bill = try fetch(id: billId) else { throw RepositoryError.notFound }
+        if !allowing.contains(.amount) { try askAboutSmallerPayment(payment, of: bill) }
         if let loan = try loanPaidBy(bill) {
             let liabilities = LiabilityRepository(context: context, calendar: calendar)
             switch payment {
@@ -139,7 +147,7 @@ final class BillRepository {
                 guard amount > 0 else { throw TransactionDraft.ValidationError.zeroAmount }
                 return try liabilities.recordPayment(LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: date,
                                                                       paymentMethodId: paymentMethodId ?? loan.paymentMethodId,
-                                                                      allowsSameDayDuplicate: allowsSameDayDuplicate), now: now).transaction
+                                                                      allowsSameDayDuplicate: allowing.contains(.period)), now: now).transaction
             case let .existingTransaction(id):
                 let t = try payableTransaction(id, bill: bill)
                 try liabilities.associate(transactionId: id, loanId: loan.id, allocation: nil, advancesSchedule: true, now: now)
@@ -148,25 +156,26 @@ final class BillRepository {
         }
         return try saving {
             guard try hasNextStep(bill) else { throw RepositoryError.invalidBillSchedule }
-            return try applyPayment(payment, to: bill, allowsDuplicate: allowsSameDayDuplicate, now: now)
+            return try applyPayment(payment, to: bill, allowing: allowing, now: now)
         }
     }
 
-    private func applyPayment(_ payment: BillPayment, to bill: RecurringBill, allowsDuplicate: Bool, now: Date) throws -> TransactionRecord {
+    private func applyPayment(_ payment: BillPayment, to bill: RecurringBill, allowing: Set<ObligationDuplicate.Check>, now: Date) throws -> TransactionRecord {
         let record: TransactionRecord
         switch payment {
         case let .newTransaction(amount, date, paymentMethodId):
             guard amount > 0 else { throw TransactionDraft.ValidationError.zeroAmount }
-            if !allowsDuplicate { try refuseSecondPayment(of: bill, on: date) }
+            if !allowing.contains(.period) { try refuseSecondPayment(of: bill, on: date) }
             let r = TransactionRecord(transactionDate: date, createdAt: now, updatedAt: now, amountMinorUnits: amount,
                                       currencyCode: bill.currencyCode, title: bill.title, transactionType: .expense,
                                       categoryId: try expenseCategory(bill.categoryId), paymentMethodId: paymentMethodId,
                                       recurringBillId: bill.id)
+            if !allowing.contains(.payment) { try refuseSamePayment(as: r, billTitle: bill.title) }
             context.insert(MoneyTransaction(record: r))
             record = r
         case let .existingTransaction(id):
             let t = try payableTransaction(id, bill: bill)
-            if !allowsDuplicate { try refuseSecondPayment(of: bill, on: t.transactionDate) }
+            if !allowing.contains(.period) { try refuseSecondPayment(of: bill, on: t.transactionDate) }
             // Only the link and the edit time are written, so linking never rewrites the stored amount.
             t.recurringBillId = bill.id
             t.updatedAt = now
@@ -182,7 +191,7 @@ final class BillRepository {
         d.fetchLimit = 1
         guard let t = try context.fetch(d).first else { throw RepositoryError.notFound }
         guard t.transactionType == .expense, !t.isRefund else { throw RepositoryError.billPaymentMustBeExpense }
-        guard t.recurringBillId == nil else { throw RepositoryError.transactionAlreadyLinkedToBill }
+        guard try !isLinkedToBill(t) else { throw RepositoryError.transactionAlreadyLinkedToBill }
         guard t.currencyCode == bill.currencyCode else { throw RepositoryError.billCurrencyMismatch }
         return t
     }
@@ -193,6 +202,48 @@ final class BillRepository {
         if let earlier = BillSchedule.earlierPayment(near: date, payments: paid, nextDueDate: bill.nextDueDate, rule: bill.recurrenceRule,
                                                      customIntervalDays: bill.customIntervalDays, calendar: calendar) {
             throw ObligationDuplicate.periodAlreadyPaid(title: bill.title, paidOn: earlier, nextDueDate: bill.nextDueDate)
+        }
+    }
+
+    /// True when the transaction is a payment of a bill that still exists. A payment of a deleted bill is an ordinary
+    /// expense: it can be converted, or linked to another bill.
+    func isLinkedToBill(_ t: MoneyTransaction) throws -> Bool {
+        guard let id = t.recurringBillId else { return false }
+        return try context.fetchCount(FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.id == id })) > 0
+    }
+
+    /// Asks before a payment below the expected amount finishes the period, because what is left isn't tracked.
+    func askAboutSmallerPayment(_ paid: Int64, of bill: RecurringBill) throws {
+        guard let expected = bill.expectedAmountMinorUnits, paid > 0, paid < expected else { return }
+        let next = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays, calendar: calendar)
+        throw ObligationDuplicate.lessThanExpected(title: bill.title, paid: paid, expected: expected, currencyCode: bill.currencyCode, nextDueDate: next)
+    }
+
+    private func askAboutSmallerPayment(_ payment: BillPayment, of bill: RecurringBill) throws {
+        switch payment {
+        case .newTransaction(let amount, _, _): try askAboutSmallerPayment(amount, of: bill)
+        case .existingTransaction(let id):
+            let t = try payableTransaction(id, bill: bill)
+            try askAboutSmallerPayment(CurrencyMath.clampedAmount(t.amountMinorUnits), of: bill)
+        }
+    }
+
+    /// Throws when the same amount at the same place is already recorded within a day, however it got there: typed, read
+    /// from a receipt or imported from a statement.
+    func refuseSamePayment(as record: TransactionRecord, billTitle: String) throws {
+        let day = calendar.startOfDay(for: record.transactionDate)
+        guard let from = calendar.date(byAdding: .day, value: -1, to: day), let to = calendar.date(byAdding: .day, value: 2, to: day) else { return }
+        let amount = record.amountMinorUnits, currency = record.currencyCode
+        let near = try context.fetch(FetchDescriptor<MoneyTransaction>(predicate: #Predicate {
+            $0.amountMinorUnits == amount && $0.currencyCode == currency && $0.transactionDate >= from && $0.transactionDate < to
+        }))
+        let names = [record.merchant, record.title, billTitle].map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
+        for t in near where t.id != record.id && t.transactionType == .expense && !t.isRefund && t.recurringBillId == nil {
+            let others = [t.merchant, t.title].map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
+            let matches = others.contains { o in
+                names.contains { MerchantName.containsPhrase(o, $0) || MerchantName.containsPhrase($0, o) }
+            }
+            if matches { throw ObligationDuplicate.paymentAlreadyRecorded(id: t.id, title: t.record.title, on: t.transactionDate) }
         }
     }
 
@@ -207,11 +258,40 @@ final class BillRepository {
             bill.isActive = false
             return
         }
-        guard let next = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule,
-                                                  customIntervalDays: bill.customIntervalDays, calendar: calendar) else {
+        let interval = BillSchedule.storedInterval(bill.customIntervalDays, rule: bill.recurrenceRule, dueDate: bill.nextDueDate, calendar: calendar)
+        guard let next = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule, customIntervalDays: interval, calendar: calendar) else {
             throw RepositoryError.invalidBillSchedule
         }
+        bill.customIntervalDays = interval
         bill.nextDueDate = next
+    }
+
+    /// Moves a bill on one period without a payment. A loan's reminder and its loan are one obligation, so both move.
+    func moveOn(_ bill: RecurringBill) throws {
+        guard let loan = try loanPaidBy(bill), try LiabilityRepository(context: context, calendar: calendar).moveScheduleOn(loanId: loan.id) else {
+            return try advance(bill)
+        }
+    }
+
+    /// The date a bill goes back to when this payment is deleted or taken off it, or nil when its date stays. nil too for
+    /// a one-time bill, which keeps its date, and for a loan's reminder, whose dates belong to the loan.
+    func dueDateAfterRemoving(paymentId: UUID, from bill: RecurringBill, paidOn: Date) throws -> Date? {
+        let key: UUID? = bill.id
+        guard bill.recurrenceRule != .once, try context.fetchCount(FetchDescriptor<LoanAccount>(predicate: #Predicate { $0.billId == key })) == 0 else { return nil }
+        let others = try paymentRows(billId: bill.id).filter { $0.id != paymentId }.map(\.transactionDate)
+        return BillSchedule.removalReopensPeriod(paidOn: paidOn, otherPayments: others, nextDueDate: bill.nextDueDate, rule: bill.recurrenceRule,
+                                                 customIntervalDays: bill.customIntervalDays, calendar: calendar)
+    }
+
+    /// The period a removed payment covered is owed again, so paying it later never skips one. Called inside the save
+    /// that deletes the payment, takes it off the bill or makes it something other than an expense.
+    func paymentRemoved(id paymentId: UUID, billId: UUID, paidOn: Date) throws {
+        guard let bill = try fetch(id: billId) else { return }
+        if bill.recurrenceRule == .once {
+            if try paymentRows(billId: billId).allSatisfy({ $0.id == paymentId }) { bill.isActive = true }
+        } else if let due = try dueDateAfterRemoving(paymentId: paymentId, from: bill, paidOn: paidOn) {
+            bill.nextDueDate = due
+        }
     }
 
     /// The open loan, in the bill's currency, whose payment reminder this bill is.
@@ -226,7 +306,7 @@ final class BillRepository {
     func skipPeriod(billId: UUID) throws {
         try saving {
             guard let bill = try fetch(id: billId) else { throw RepositoryError.notFound }
-            try advance(bill)
+            try moveOn(bill)
         }
     }
 
@@ -292,13 +372,13 @@ final class BudgetRepository {
         budget.amountMinorUnits = amount
         budget.currencyCode = draft.currencyCode
         budget.isActive = draft.isActive
-        try context.save()
+        try context.saveOrRollBack()
         return budget.record
     }
 
     func delete(id: UUID) throws {
         guard let b = try context.fetch(FetchDescriptor<Budget>()).first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         context.delete(b)
-        try context.save()
+        try context.saveOrRollBack()
     }
 }

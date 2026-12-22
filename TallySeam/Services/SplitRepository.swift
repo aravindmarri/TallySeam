@@ -15,12 +15,12 @@ final class SplitRepository {
         guard !n.isEmpty, n.count <= 60 else { throw SplitError.invalidName }
         if let existing = try context.fetch(FetchDescriptor<SplitPerson>()).first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) {
             existing.isActive = true
-            try context.save()
+            try context.saveOrRollBack()
             return existing
         }
         let p = SplitPerson(name: n)
         context.insert(p)
-        try context.save()
+        try context.saveOrRollBack()
         return p
     }
 
@@ -28,13 +28,13 @@ final class SplitRepository {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, n.count <= 60 else { throw SplitError.invalidName }
         p.name = n
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Hides a person from pickers. Their shares and payments are kept so balances stay correct.
     func archivePerson(_ p: SplitPerson) throws {
         p.isActive = false
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     // MARK: Splits
@@ -50,13 +50,17 @@ final class SplitRepository {
         guard positive.values.allSatisfy({ $0 > 0 }), SplitMath.sharesFit(Array(positive.values), within: transaction.amountMinorUnits) else {
             throw SplitError.sharesTooLarge
         }
+        // A split and a loan breakdown or a reimbursement would each take their part out of the same amount.
+        if !positive.isEmpty, try LiabilityRepository(context: context).countsAnotherWay(transactionId: transaction.id) {
+            throw SplitError.countedAnotherWay
+        }
         // On a failed save nothing is left pending, so old shares aren't lost by a later save.
         do {
             try self.shares(for: transaction.id).forEach { context.delete($0) }
             for (person, share) in positive.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
                 context.insert(TransactionSplit(transactionId: transaction.id, personId: person, shareMinorUnits: share))
             }
-            try context.save()
+            try context.saveOrRollBack()
         } catch {
             context.rollback()
             throw error
@@ -66,7 +70,7 @@ final class SplitRepository {
     func removeSplit(transactionId: UUID) throws {
         do {
             try shares(for: transactionId).forEach { context.delete($0) }
-            try context.save()
+            try context.saveOrRollBack()
         } catch {
             context.rollback()
             throw error
@@ -87,13 +91,13 @@ final class SplitRepository {
         let e = SplitLedgerEntry(personId: personId, kind: kind, amountMinorUnits: amountMinorUnits, currencyCode: currencyCode,
                                  date: date, note: (trimmed?.isEmpty ?? true) ? nil : trimmed, linkedTransactionId: linkedTransactionId)
         context.insert(e)
-        try context.save()
+        try context.saveOrRollBack()
         return e
     }
 
     func deleteEntry(_ e: SplitLedgerEntry) throws {
         context.delete(e)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Called when a transaction is deleted: its split shares go, and payments linked to it are
@@ -156,10 +160,10 @@ struct BackupSplitData: Codable, Equatable, Sendable {
     /// one person here has it, no backup person already matches that person by id, and exactly one
     /// new backup person has it. Otherwise they are restored as their own person, so two people in
     /// one backup always stay two people.
-    /// An expense's split is restored as a whole, and only when this iPhone has no split for it, so
-    /// shares replaced by a later edit don't come back next to the current ones.
+    /// An expense's split is restored as a whole, and only with an expense this restore adds, so a split that was
+    /// changed or removed since the backup never comes back on an expense that is already on this iPhone.
     @MainActor
-    func restore(into context: ModelContext) throws {
+    func restore(into context: ModelContext, addedTransactionIds: Set<UUID>) throws {
         let device = try context.fetch(FetchDescriptor<SplitPerson>()).map { (id: $0.id, name: $0.name) }
         let deviceIds = Set(device.map { $0.id })
         let backupIds = Set(people.map(\.id))
@@ -182,7 +186,7 @@ struct BackupSplitData: Codable, Equatable, Sendable {
         let deviceShares = try context.fetch(FetchDescriptor<TransactionSplit>())
         let haveShares = Set(deviceShares.map(\.id))
         let splitOnDevice = Set(deviceShares.map(\.transactionId))
-        for s in shares where !haveShares.contains(s.id) && !splitOnDevice.contains(s.transactionId) {
+        for s in shares where addedTransactionIds.contains(s.transactionId) && !haveShares.contains(s.id) && !splitOnDevice.contains(s.transactionId) {
             context.insert(TransactionSplit(id: s.id, transactionId: s.transactionId, personId: personMap[s.personId] ?? s.personId,
                                             shareMinorUnits: s.shareMinorUnits, createdAt: s.createdAt))
         }

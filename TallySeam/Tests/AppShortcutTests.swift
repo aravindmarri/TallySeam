@@ -84,6 +84,7 @@ final class AppShortcutTests: XCTestCase {
             (.dailyTally, { $0.dailyReview != nil }),
             (.inbox, { $0.inbox != nil }),
             (.allowance, { $0.allowanceRoute != nil && $0.selectedTab == .home }),
+            (.bills(nil), { $0.billsRoute != nil && $0.billsRoute?.billId == nil }),
         ]
         XCTAssertEqual(Set(cases.map(\.0)), Set(AppShortcutDestination.allCases), "every destination is covered")
         for (destination, isOpen) in cases {
@@ -103,6 +104,42 @@ final class AppShortcutTests: XCTestCase {
         XCTAssertNil(app.quickCapture)
         XCTAssertFalse(AppShortcutRouting.open(.allowance, in: app))
         XCTAssertNil(app.allowanceRoute)
+    }
+
+    // MARK: Tapped reminders
+
+    func testATappedReminderOpensItsBill() throws {
+        let app = try makeApp()
+        let bill = RecurringBill(title: "Synthetic Water", expectedAmountMinorUnits: 4_000, recurrenceRule: .monthly, nextDueDate: now.addingTimeInterval(5 * 86_400))
+        app.persistence.context.insert(bill)
+        try app.persistence.context.save()
+        var settings = BillReminderSettings()
+        settings.isEnabled = true
+        settings.showDetails = true
+        // The identifiers are the ones really scheduled, so a change to them can't break the tap unnoticed.
+        let detailed = try XCTUnwrap(BillReminderPlanner.plan([BillReminderInput(bill)], settings: settings, now: now, calendar: .current).first)
+        XCTAssertEqual(ReminderTapHandler.destination(for: detailed.id), .bills(bill.id))
+        AppShortcutRouting.open(.bills(bill.id), in: app)
+        XCTAssertEqual(app.billsRoute?.billId, bill.id)
+
+        // Without details one reminder can stand for several bills, so it opens the list.
+        settings.showDetails = false
+        let shared = try XCTUnwrap(BillReminderPlanner.plan([BillReminderInput(bill)], settings: settings, now: now, calendar: .current).first)
+        XCTAssertEqual(ReminderTapHandler.destination(for: shared.id), .bills(nil))
+
+        // Deleted since: the list, not an empty screen. Nothing was recorded by any of it.
+        let id = bill.id
+        try app.bills.delete(id: id)
+        AppShortcutRouting.open(.bills(id), in: app)
+        XCTAssertNotNil(app.billsRoute)
+        XCTAssertNil(app.billsRoute?.billId)
+        XCTAssertEqual(try app.persistence.context.fetchCount(FetchDescriptor<MoneyTransaction>()), 0)
+    }
+
+    func testOtherReminders() throws {
+        XCTAssertEqual(ReminderTapHandler.destination(for: DailyReminderPlanner.id(for: DayKey(now, calendar: .current))), .dailyTally)
+        XCTAssertNil(ReminderTapHandler.destination(for: "something-else"))
+        XCTAssertEqual(ReminderTapHandler.destination(for: "bill-reminder.not-an-id.202612010900"), .bills(nil))
     }
 
     // MARK: The actions themselves

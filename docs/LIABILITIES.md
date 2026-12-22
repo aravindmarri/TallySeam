@@ -196,7 +196,7 @@ skips it and loses only these rows.
   things the person owns.
 - A daily-accrual schedule is an approximation and says so.
 - Only payment reminders are notifications.
-- Only the next payment date is stored, so a loan paid on the 29th, 30th or 31st moves to the 28th after February
-  and stays there (a loan paid on the 28th or earlier keeps its day). Schedules and projections count from that date.
-  Keeping the day needs a stored payment day, which is a schema change.
+- With its payment reminder on, a loan keeps its day (the 29th, 30th or 31st) after February, because the reminder's bill
+  stores it. Without a reminder only the next payment date is stored, so it moves to the 28th and stays there. Schedules and
+  projections count from that date. Keeping the day there too needs a stored payment day, which is a schema change.
 - Not yet checked on a physical iPhone. See [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md), section 22.

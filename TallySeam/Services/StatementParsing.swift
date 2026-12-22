@@ -421,7 +421,7 @@ enum StatementLineParser {
     /// get the previous year.
     static func resolve(_ p: DateParts, periodEnd: Date, calendar: Calendar) -> Date? {
         func make(_ y: Int) -> Date? {
-            guard let d = calendar.date(from: DateComponents(year: y, month: p.month, day: p.day, hour: 12)),
+            guard let d = calendar.forStoredYears.date(from: DateComponents(year: y, month: p.month, day: p.day, hour: 12)),
                   calendar.component(.day, from: d) == p.day else { return nil }
             return d
         }
@@ -430,7 +430,7 @@ enum StatementLineParser {
             guard (1900...2200).contains(y) else { return nil }
             return make(y)
         }
-        let endYear = calendar.component(.year, from: periodEnd)
+        let endYear = calendar.forStoredYears.component(.year, from: periodEnd)
         guard let d = make(endYear) else { return make(endYear - 1) }   // Feb 29 in a non-leap end year
         if let limit = calendar.date(byAdding: .day, value: 31, to: periodEnd), d > limit { return make(endYear - 1) }
         return d

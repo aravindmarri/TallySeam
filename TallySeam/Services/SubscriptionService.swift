@@ -16,7 +16,7 @@ final class SubscriptionRepository {
     func seedDefaultsIfNeeded() throws {
         guard try context.fetchCount(FetchDescriptor<SubscriptionType>()) == 0 else { return }
         DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     @discardableResult
@@ -27,7 +27,7 @@ final class SubscriptionRepository {
         if let same = all.first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { return same }
         let t = SubscriptionType(name: n, symbol: symbol, displayOrder: (all.map(\.displayOrder).max() ?? -1) + 1)
         context.insert(t)
-        try context.save()
+        try context.saveOrRollBack()
         return t
     }
 
@@ -35,7 +35,7 @@ final class SubscriptionRepository {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, n.count <= 40 else { throw SubscriptionError.invalidName }
         t.name = n
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Deletes a type. Transactions and bills in it simply lose the sub-group; nothing else changes.
@@ -43,7 +43,7 @@ final class SubscriptionRepository {
         let id = t.id
         try context.fetch(FetchDescriptor<SubscriptionLink>()).filter { $0.typeId == id }.forEach { context.delete($0) }
         context.delete(t)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     func typeId(for targetId: UUID) throws -> UUID? {
@@ -53,7 +53,7 @@ final class SubscriptionRepository {
     /// Puts a transaction or bill in a type, or clears it with nil.
     func setType(_ typeId: UUID?, for targetId: UUID) throws {
         try applyType(typeId, for: targetId)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// The same change without saving, for a caller that saves it with other rows. A type that no longer exists is ignored.

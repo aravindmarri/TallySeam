@@ -98,6 +98,7 @@ struct RecordLoanPaymentView: View {
                     ContentUnavailableView("No Longer Available", systemImage: "building.columns")
                 }
             }
+            .keepsTyping([amountText, parts.principal, parts.interest, parts.fees, parts.escrow])
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .alert("Record Another Payment?", isPresented: $confirmDuplicate) {
@@ -285,6 +286,7 @@ struct AssociateLoanView: View {
                     ContentUnavailableView("Transaction Deleted", systemImage: "trash")
                 }
             }
+            .keepsTyping(parts)
             .navigationTitle("Associate with Loan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -440,6 +442,7 @@ struct LoanBalanceEditorView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([amountText, note])
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

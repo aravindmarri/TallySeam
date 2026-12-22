@@ -204,12 +204,13 @@ enum MovementPurposes {
     }
 
     /// "What was it for?" choices for an expense or an income, ordinary first. A payment channel (Zelle, Venmo,
-    /// PayPal) never chooses one: only the person does.
+    /// PayPal) never chooses one: only the person does. Money received for a split expense isn't offered: it isn't
+    /// income, and only Settle Up lowers what the other person owes.
     static func choices(for type: TransactionType) -> [TransactionPurpose] {
         switch type {
         case .expense: [.expense, .giftGiven, .familySupport, .splitSettlement, .moneyLent, .borrowedMoneyRepaid, .reimbursableExpense,
                         .investmentFee]
-        case .income: [.income, .giftReceived, .familySupport, .reimbursement, .splitSettlement, .moneyBorrowed, .loanRepaymentReceived,
+        case .income: [.income, .giftReceived, .familySupport, .reimbursement, .moneyBorrowed, .loanRepaymentReceived,
                        .dividend, .investmentIncome]
         default: []
         }

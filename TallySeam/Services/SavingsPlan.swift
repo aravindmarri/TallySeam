@@ -158,7 +158,7 @@ struct ForecastBillInput: Equatable, Sendable {
 extension RecurringBill {
     var forecastInput: ForecastBillInput {
         ForecastBillInput(id: id, expectedAmountMinorUnits: expectedAmountMinorUnits, currencyCode: currencyCode, rule: recurrenceRule,
-                          customIntervalDays: customIntervalDays, nextDueDate: nextDueDate, isActive: isActive)
+                          customIntervalDays: scheduleInterval, nextDueDate: nextDueDate, isActive: isActive)
     }
 }
 
@@ -166,15 +166,21 @@ enum CashFlowForecastService {
     static let maximumMonths = 12
 
     /// Forecast for `monthsAhead` months starting with the current month. The current month's figures are the full
-    /// month's averages; records already made this month aren't subtracted, so it's a plan for a typical month.
+    /// month's averages; records already made this month aren't subtracted, so it's a plan for a typical month. Its bills
+    /// are the ones already paid this month and the ones still due, so paying a bill never changes the projection.
+    /// `loanPaymentsWithReminder` are payments of loans whose reminder is one of `bills`, recorded without it: they
+    /// are bill payments too, not everyday spending on top of the bill.
     static func forecast(records: [TransactionRecord], bills: [ForecastBillInput], goalPlansPerMonthMinorUnits: Int64, currencyCode: String,
-                         now: Date, calendar: Calendar, monthsAhead: Int, scenario: ForecastScenario = .none) -> CashFlowForecast {
+                         now: Date, calendar: Calendar, monthsAhead: Int, scenario: ForecastScenario = .none,
+                         loanPaymentsWithReminder: Set<UUID> = []) -> CashFlowForecast {
         let finance = FinanceCalculationService(calendar: calendar)
         let thisMonth = calendar.monthRange(containing: now).start
 
         // Averages from the last three complete months that had any activity in this currency.
         var incomes: [Int64] = [], everyday: [Int64] = []
-        let everydayRecords = records.filter { $0.recurringBillId == nil }
+        let everydayRecords = records.filter { $0.recurringBillId == nil && !loanPaymentsWithReminder.contains($0.id) }
+        let billRecords = records.filter { $0.recurringBillId != nil || loanPaymentsWithReminder.contains($0.id) }
+        let paidThisMonth = max(0, finance.summary(of: billRecords, in: calendar.monthRange(containing: now), currencyCode: currencyCode).expenseMinorUnits)
         for offset in 1...3 {
             guard let start = calendar.date(byAdding: .month, value: -offset, to: thisMonth) else { continue }
             let range = calendar.monthRange(containing: start)
@@ -199,9 +205,10 @@ enum CashFlowForecastService {
         for index in 0..<ahead {
             guard let start = calendar.date(byAdding: .month, value: index, to: thisMonth) else { break }
             let range = calendar.monthRange(containing: start)
-            let billTotal = active.filter { $0.currencyCode == currencyCode }
+            let stillDue = active.filter { $0.currencyCode == currencyCode }
                 .map { occurrences($0, in: range, calendar: calendar).multipliedClamped(by: CurrencyMath.clampedAmount($0.expectedAmountMinorUnits ?? 0)) }
                 .clampedSum()
+            let billTotal = index == 0 ? stillDue.addingClamped(paidThisMonth) : stillDue
             let oneOff = index == scenario.oneOffMonthIndex ? max(0, CurrencyMath.clampedAmount(scenario.oneOffExpenseMinorUnits)) : 0
             let net = income.subtractingClamped(adjustedEveryday).subtractingClamped(billTotal).subtractingClamped(goals).subtractingClamped(oneOff)
             cumulative = cumulative.addingClamped(net)

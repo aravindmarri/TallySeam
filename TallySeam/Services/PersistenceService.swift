@@ -54,14 +54,27 @@ final class PersistenceService {
         if try context.fetchCount(FetchDescriptor<SubscriptionType>()) == 0 {
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
         }
-        if context.hasChanges { try context.save() }
+        if context.hasChanges { try context.saveOrRollBack() }
     }
 
     func settings() throws -> AppSettings {
         if let existing = try context.fetch(FetchDescriptor<AppSettings>()).first { return existing }
         let s = AppSettings()
         context.insert(s)
-        try context.save()
+        try context.saveOrRollBack()
         return s
+    }
+}
+
+extension ModelContext {
+    /// Saves, or puts the context back as it was. The app has one shared context: without this, a change whose save
+    /// failed would stay pending and be written by the next save, after the person was told it failed and entered it again.
+    func saveOrRollBack() throws {
+        do {
+            try save()
+        } catch {
+            rollback()
+            throw error
+        }
     }
 }

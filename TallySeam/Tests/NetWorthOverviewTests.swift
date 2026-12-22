@@ -48,8 +48,19 @@ struct NetWorthOverviewTests {
         #expect(o.netWorthMinorUnits == 5_000 + 200_000 + 10_000 + 7_000 - 30_000 - 90_000 - 2_000)
         #expect(o.netWorthMinorUnits == o.assetsMinorUnits - o.liabilitiesMinorUnits)
         #expect(o.usesLiveHoldings, "Holdings replace the investments a check-in reported, they aren't added to them")
-        #expect(o.gaps.isEmpty)
+        #expect(o.gaps.count == 1, "Money lent and borrowed after the check-in isn't in its cash yet")
         #expect(!o.isCheckInDue)
+    }
+
+    /// Lending 500.00 after a check-in adds what is owed while the bank balance is still the old one.
+    @Test func moneyMovedAfterTheCheckInIsPointedOut() {
+        let after = make([snapshot(202612, cash: 0, bank: 1_000_000)], [], ledger(lent: 50_000))
+        #expect(after.netWorthMinorUnits == 1_050_000)
+        #expect(after.movedSinceCheckIn && after.gaps.count == 1)
+        var before = ledger(lent: 50_000)
+        before.debts[0].date = at(2026, 11, 1)
+        #expect(make([snapshot(202612, cash: 0, bank: 1_000_000)], [], before).gaps.isEmpty)
+        #expect(make([snapshot(202612, cash: 0, bank: 1_000_000)], [], ledger(loan: 90_000)).gaps.isEmpty)
     }
 
     @Test func whatWasNeverGivenIsNotZero() {

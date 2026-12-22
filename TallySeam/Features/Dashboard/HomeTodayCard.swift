@@ -168,6 +168,8 @@ struct HomeTodayCard: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Label("Today", systemImage: "sun.horizon").font(.headline)
+                .amountLine()
+                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Text(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))

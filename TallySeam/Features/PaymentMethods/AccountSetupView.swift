@@ -48,6 +48,7 @@ struct AccountSetupView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping(items)
             .navigationTitle("Set Up Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

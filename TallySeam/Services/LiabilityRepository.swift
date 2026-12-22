@@ -299,10 +299,26 @@ final class LiabilityRepository {
         if let bill, let nextDue = Self.nextBillDue(bill: bill, loanWasDue: step.advanced ? step.previousNext : nil,
                                                     loanNext: loan.nextPaymentDate, calendar: calendar) {
             step.previousBillDue = bill.nextDueDate
-            bill.nextDueDate = nextDue
+            // A loan due on the 29th to 31st keeps its day after a short month, because its reminder remembers it.
+            var due = nextDue
+            if bill.customIntervalDays != nil, bill.recurrenceRule == .monthly || bill.recurrenceRule == .yearly,
+               bill.recurrenceRule == record.frequency.recurrenceRule,
+               let was = step.previousNext, step.advanced, calendar.isDate(was, inSameDayAs: bill.nextDueDate),
+               let kept = BillSchedule.nextDueDate(after: bill.nextDueDate, rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays, calendar: calendar) {
+                due = kept
+                loan.nextPaymentDate = kept
+            }
+            bill.nextDueDate = due
             step.advanced = true
         }
         return step
+    }
+
+    /// Moves an open loan and its reminder on one period without a payment (a skipped or paused one), inside the
+    /// caller's save. False when the loan has no schedule or reminder to move.
+    func moveScheduleOn(loanId: UUID) throws -> Bool {
+        guard let loan = try loanRow(loanId), let due = loan.nextPaymentDate else { return false }
+        return try advanceSchedule(loan, paymentDate: due).previousBillDue != nil
     }
 
     /// True when the loan already has a payment of exactly this amount on the same day.
@@ -416,6 +432,15 @@ final class LiabilityRepository {
         }
     }
 
+    /// True when an expense is a loan payment, belongs to a debt between people, or was partly paid back by a linked
+    /// reimbursement. Such an expense can't be split as well: `associate` and `classify` refuse the other order.
+    func countsAnotherWay(transactionId: UUID) throws -> Bool {
+        if try paymentRow(transactionId: transactionId) != nil { return true }
+        if try isLinkedToPersonalDebt(transactionId) { return true }
+        let key: UUID? = transactionId
+        return try context.fetchCount(FetchDescriptor<TransactionClassification>(predicate: #Predicate { $0.linkedTransactionId == key })) > 0
+    }
+
     // MARK: Purposes
 
     /// Saves the person's purpose for a transaction (one per transaction; saving again replaces it). Loan payments go
@@ -524,6 +549,7 @@ final class LiabilityRepository {
                 // The record and its transaction are the same money: the amount and day come from the transaction.
                 d.originalMinorUnits = CurrencyMath.clampedAmount(r.amountMinorUnits)
                 d.date = r.transactionDate
+                try LiabilityRules.validate(d)
                 try upsertClassification(TransactionClassificationRecord(transactionId: transactionId, purpose: purpose,
                                                                          counterparty: d.counterparty, personalDebtId: d.id, confirmedAt: now))
             }
@@ -549,7 +575,16 @@ final class LiabilityRepository {
             }
             d.transactionId = row.transactionId
             d.createdAt = row.createdAt
+            try LiabilityRules.validate(d)
+            let lowered = d.originalMinorUnits < row.originalMinorUnits
+            if d.currencyCode != row.currencyCode {
+                let debtId = d.id
+                for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == debtId })) {
+                    if let id = e.transactionId, let t = try transactionRow(id), t.currencyCode != d.currencyCode { throw LiabilityError.debtCurrencyInUse }
+                }
+            }
             row.apply(d)
+            if lowered, try isOverpaid(debtId: d.id) { throw LiabilityError.editWouldOverpayDebt }
             return d
         }
     }
@@ -618,7 +653,7 @@ final class LiabilityRepository {
                 throw LiabilityError.notFound
             }
             if let transactionId = row.transactionId, let c = try classificationRow(transactionId), c.personalDebtId == row.debtId { context.delete(c) }
-            context.delete(row)
+            try removeDebtEntry(row)
         }
     }
 
@@ -656,6 +691,7 @@ final class LiabilityRepository {
             let bill = RecurringBill(title: record.name, expectedAmountMinorUnits: record.paymentMinorUnits, currencyCode: record.currencyCode,
                                      recurrenceRule: record.frequency.recurrenceRule, nextDueDate: next)
             bill.customIntervalDays = record.frequency.customIntervalDays
+                ?? BillSchedule.storedInterval(calendar.component(.day, from: next), rule: record.frequency.recurrenceRule, dueDate: next, calendar: calendar)
             bill.paymentMethodId = record.paymentMethodId
             context.insert(bill)
             loan.billId = bill.id
@@ -728,11 +764,13 @@ final class LiabilityRepository {
         for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.transactionId == key })) {
             e.amountMinorUnits = CurrencyMath.clampedAmount(new.amountMinorUnits)
             e.date = new.transactionDate
+            if let record = e.record { try LiabilityRules.validate(record) }
             touchedDebts.insert(e.debtId)
         }
         for d in try context.fetch(FetchDescriptor<PersonalDebt>(predicate: #Predicate { $0.transactionId == key })) {
             d.originalMinorUnits = max(1, CurrencyMath.clampedAmount(new.amountMinorUnits))
             d.date = new.transactionDate
+            if let record = d.record { try LiabilityRules.validate(record) }
             touchedDebts.insert(d.id)
         }
         // A larger repayment, or a smaller amount lent, may not leave more paid back than was owed.
@@ -770,12 +808,20 @@ final class LiabilityRepository {
         }
     }
 
+    /// Removes one entry. An amount added to a debt can't go while what was paid back depends on it: the debt would then
+    /// show more repaid than was ever lent or borrowed.
+    private func removeDebtEntry(_ row: PersonalDebtEntry) throws {
+        let debtId = row.debtId, id = row.id, isIncrease = row.kindRaw == PersonalDebtEntryKind.increase.rawValue
+        context.delete(row)
+        if isIncrease, try isOverpaid(debtId: debtId, without: id) { throw LiabilityError.removalWouldOverpayDebt }
+    }
+
     /// True when the debt's repayments and forgiven amounts are more than was lent or borrowed in total.
-    private func isOverpaid(debtId: UUID) throws -> Bool {
+    private func isOverpaid(debtId: UUID, without removedId: UUID? = nil) throws -> Bool {
         guard let debt = try debtRow(debtId)?.record else { return false }
         let key = debtId
         var total = CurrencyMath.clampedAmount(debt.originalMinorUnits), settled: Int64 = 0
-        for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == key })).compactMap(\.record) {
+        for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == key })).compactMap(\.record) where e.id != removedId {
             switch e.kind {
             case .increase: total = total.addingClamped(CurrencyMath.clampedAmount(e.amountMinorUnits))
             case .repayment, .forgiven: settled = settled.addingClamped(CurrencyMath.clampedAmount(e.amountMinorUnits))
@@ -1037,7 +1083,7 @@ final class LiabilityRepository {
 
     private func detachFromPersonalDebts(_ transactionId: UUID) throws {
         let id: UUID? = transactionId
-        for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.transactionId == id })) { context.delete(e) }
+        for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.transactionId == id })) { try removeDebtEntry(e) }
         for d in try context.fetch(FetchDescriptor<PersonalDebt>(predicate: #Predicate { $0.transactionId == id })) { d.transactionId = nil }
     }
 

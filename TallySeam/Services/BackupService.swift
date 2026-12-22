@@ -395,6 +395,8 @@ struct ImportSummary: Equatable, Sendable {
     var purposesAdded = 0
     /// Loan or debt rows not added: already here, over a device limit, or pointing at a record that isn't in this restore.
     var liabilityItemsSkipped = 0
+    /// Loans added without some of their payments, because those transactions were already on this iPhone.
+    var loansMissingPayments = 0
     /// Receipts restored without their image because it wasn't a JPEG or was too large.
     var receiptImagesSkipped = 0
     /// Text fields shortened to the longest length a restore keeps.
@@ -450,7 +452,9 @@ struct BackupExportJob: Sendable {
             missing = full.receipts.filter { $0.imageData == nil }.count
             plaintext = try BackupService.encode(full)
         }
-        return BackupFile(data: try BackupCrypto.encrypt(plaintext, password: password), missingImages: missing)
+        // A backup is only worth keeping if it can be restored, so it is checked here the way a restore checks it.
+        let restorable = (try? BackupService.restorePreflight(for: payload)) != nil
+        return BackupFile(data: try BackupCrypto.encrypt(plaintext, password: password), missingImages: missing, isRestorable: restorable)
     }
 }
 
@@ -459,6 +463,8 @@ struct BackupFile: Sendable {
     var data: Data
     /// Receipts whose image file couldn't be read, so the backup has no image for them.
     var missingImages: Int
+    /// False when this version of TallySeam would refuse to import it. The person is told before relying on it.
+    var isRestorable = true
 }
 
 /// Reads only the payload version, to tell a newer backup from a damaged one.
@@ -690,7 +696,7 @@ final class BackupService {
             if let splits = payload.splits {
                 let peopleBefore = pendingInserts(of: SplitPerson.self), sharesBefore = pendingInserts(of: TransactionSplit.self)
                 let entriesBefore = pendingInserts(of: SplitLedgerEntry.self)
-                try splits.restore(into: context)
+                try splits.restore(into: context, addedTransactionIds: addedTransactionIds)
                 summary.splitPeopleAdded = pendingInserts(of: SplitPerson.self) - peopleBefore
                 summary.splitSharesAdded = pendingInserts(of: TransactionSplit.self) - sharesBefore
                 summary.settleUpEntriesAdded = pendingInserts(of: SplitLedgerEntry.self) - entriesBefore
@@ -741,6 +747,7 @@ final class BackupService {
                 summary.personalDebtsAdded = l.debts
                 summary.purposesAdded = l.purposes
                 summary.liabilityItemsSkipped = l.skipped
+                summary.loansMissingPayments = l.loansWithoutPayments
             }
             if let drafts = payload.drafts {
                 // Draft rows only. A restored draft is never counted and never becomes a transaction by itself. After the
@@ -872,7 +879,7 @@ final class BackupService {
         let receipts = try unattachedReceipts()
         let paths = receipts.map(\.imageRelativePath)
         receipts.forEach { context.delete($0) }
-        try context.save()
+        try context.saveOrRollBack()
         for p in paths { try? storage.delete(relativePath: p) }
         return receipts.count
     }

@@ -14,7 +14,7 @@ enum AllowanceText {
         switch r.status {
         case .onTrack: "Left to spend today"
         case .overToday: "Over today's allowance"
-        case .budgetUsedUp: "Budget used up"
+        case .budgetUsedUp: r.availableMinorUnits < 0 ? "Over budget this month" : "Budget used up"
         }
     }
 
@@ -499,6 +499,7 @@ struct ReserveEditorView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([title, amountText])
             .navigationTitle(isNew ? "Set Money Aside" : "Edit Amount Set Aside")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
