@@ -51,7 +51,7 @@ struct PaymentMethodsView: View {
             Button("Deactivate") { deactivate(item.method) }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            Text("\(item.count) transaction(s) use “\(item.method.name)”. Deactivate it to hide it from new transactions while keeping your history.")
+            Text("“\(item.method.name)” is used by \(item.count.counted("transaction")). Deactivate it to hide it from new transactions while keeping your history.")
         }
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -68,9 +68,12 @@ struct PaymentMethodsView: View {
                             Label(m.lastFourDigits.map { "\(m.name) •••• \($0)" } ?? m.name, systemImage: m.type.symbol)
                                 .foregroundStyle(.primary)
                             Text([m.type.displayName, m.accountNickname].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Color.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         AskFirstDeleteButton { requestDelete(m) }
                     }
@@ -186,6 +189,7 @@ struct PaymentMethodEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping([name, nickname, lastFour])
             .navigationTitle(editingId == nil ? "New Payment Method" : "Edit Payment Method")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

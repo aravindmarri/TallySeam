@@ -46,7 +46,7 @@ struct AllowanceBillInput: Hashable, Sendable, Identifiable {
 extension RecurringBill {
     var allowanceInput: AllowanceBillInput {
         AllowanceBillInput(id: id, title: title, expectedAmountMinorUnits: expectedAmountMinorUnits, currencyCode: currencyCode,
-                           rule: recurrenceRule, customIntervalDays: customIntervalDays, nextDueDate: nextDueDate, isActive: isActive)
+                           rule: recurrenceRule, customIntervalDays: scheduleInterval, nextDueDate: nextDueDate, isActive: isActive)
     }
 }
 

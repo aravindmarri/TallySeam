@@ -177,7 +177,9 @@ final class QuickCaptureModel {
     /// A likely duplicate, asked about once before anything is saved.
     var pendingDuplicate: ObligationDuplicate?
     /// The duplicate questions the person answered for this entry.
-    private var allowedDuplicates: Set<ObligationDuplicate.Check> = []
+    private var answers = ObligationAnswers()
+    /// The bill whose values filled the entry in, so choosing another one replaces them.
+    private var filledFrom: ObligationOption?
     /// What the last save did to a bill or subscription, for the saved screen and Undo.
     private(set) var lastObligation: ObligationReceipt?
     /// The entry's own id, so a repeated tap or a retry never records it twice.
@@ -1321,6 +1323,7 @@ extension QuickCaptureModel {
     /// Back to setting up a new one.
     func createObligation(_ kind: ObligationKind) {
         guard phase == .editing, draft.type == .expense else { return }
+        clearFilledValues()
         obligation = .none
         startObligation(kind)
     }
@@ -1331,6 +1334,8 @@ extension QuickCaptureModel {
         guard phase == .editing, obligations != nil, let o = obligationOptions.first(where: { $0.id == id }) else { return }
         if draft.type != .expense { setType(.expense) }
         choosePurpose(nil)
+        clearFilledValues()
+        filledFrom = o
         obligation = .payExisting(id)
         useCurrency(o.currencyCode, reason: o.title)
         if entry.isEmpty, let expected = o.expectedAmountMinorUnits {
@@ -1346,6 +1351,19 @@ extension QuickCaptureModel {
             draft.paymentMethodId = m
             provenance.paymentMethodSuggested = false
         }
+    }
+
+    /// Takes back what the bill chosen before filled in, unless it was changed since.
+    private func clearFilledValues() {
+        guard let o = filledFrom else { return }
+        filledFrom = nil
+        if o.currencyCode == entry.currencyCode, let expected = o.expectedAmountMinorUnits, entry.minorUnits == expected {
+            entry = AmountEntry(currencyCode: entry.currencyCode)
+            draft.amountText = entry.text
+        }
+        if draft.merchant == o.title { draft.merchant = "" }
+        if !userChoseCategory, draft.categoryId == o.categoryId { draft.categoryId = nil }
+        if !userChoseMethod, draft.paymentMethodId == o.paymentMethodId { draft.paymentMethodId = nil }
     }
 
     /// The entry a bill is saved from: with its real name, never one made up from the category.
@@ -1385,7 +1403,7 @@ extension QuickCaptureModel {
     /// The person answered the duplicate question with "record it anyway".
     func saveAllowing(_ d: ObligationDuplicate, now: Date = .now) {
         pendingDuplicate = nil
-        allowedDuplicates.insert(d.check)
+        answers.allow(d.check, draft: obligationDraft, choice: obligation)
         save(now: now)
     }
 
@@ -1399,7 +1417,7 @@ extension QuickCaptureModel {
     private func saveObligation(_ toSave: TransactionDraft, with obligations: any ObligationSaving, now: Date) throws {
         let c = TransactionComposition(entryId: entryId, draft: toSave, carried: carriedPurpose, obligation: obligation,
                                        inboxDraftId: resumingDraft?.id)
-        let receipt = try obligations.record(c, allowing: allowedDuplicates, categoryKinds: categoryKinds, now: now)
+        let receipt = try obligations.record(c, allowing: answers.allowed(draft: obligationDraft, choice: obligation), categoryKinds: categoryKinds, now: now)
         if let id = resumingDraft?.id { drafts?.noteFinished(draftId: id, at: now) }
         lastReceipt = nil
         confirmedDraft = nil
@@ -1429,7 +1447,13 @@ extension QuickCaptureModel {
         if let id = finishedWithObligation?.0.id { drafts?.forgetFinished(draftId: id) }
         finishedWithObligation = nil
         lastObligation = nil
-        allowedDuplicates = []
+        answers = ObligationAnswers()
+        refreshObligationOptions()
+    }
+
+    /// The bills as they are after a save or an undo: due dates have moved and a finished one is gone.
+    private func refreshObligationOptions() {
+        if let current = try? obligations?.options() { obligationOptions = current }
     }
 
     private func undoSchedule() {
@@ -1454,7 +1478,9 @@ extension QuickCaptureModel {
         categoryFromKind = false
         lastObligation = nil
         finishedWithObligation = nil
-        allowedDuplicates = []
+        answers = ObligationAnswers()
+        filledFrom = nil
+        refreshObligationOptions()
         dismissedSuggestion = nil
     }
 }

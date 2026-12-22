@@ -75,7 +75,8 @@ final class AuditJourneyUITests: XCTestCase {
         }
         a.shot("quick-add-open")
         a.audit(screen: "Quick Add", nodes: a.nodes())
-        let save = a.button(startingWith: "Save")
+        // By identifier: until an amount is typed the button says "Enter an Amount", not "Save".
+        let save = a.app.buttons["quickAdd.save"].firstMatch
         a.log(save.exists && !save.isEnabled ? .pass : .issue,
               "Quick Add Save with no amount: exists=\(save.exists) enabled=\(save.exists && save.isEnabled).")
         // Quick Add's amount is a text field typed with the iPhone number pad (label "Amount in <currency>").
@@ -142,7 +143,7 @@ final class AuditJourneyUITests: XCTestCase {
                 if a.tapLabel("Quick Add Income", pages: 0) {
                     for k in ["2", "5", "0", "0"] { key(k) }
                     a.shot("quick-add-income")
-                    let saveIncome = a.button(startingWith: "Save")
+                    let saveIncome = a.app.buttons["quickAdd.save"].firstMatch
                     a.log(.info, "Quick Add income 2,500: '\(saveIncome.label)' enabled=\(saveIncome.isEnabled).")
                     if saveIncome.isEnabled { saveIncome.tap(); a.settle(1.5) }
                     a.shot("quick-add-income-after-save")
@@ -161,7 +162,7 @@ final class AuditJourneyUITests: XCTestCase {
                     a.shot("quick-add-transfer")
                     a.audit(screen: "Quick Add transfer", nodes: a.nodes())
                     for k in ["4", "0"] { key(k) }
-                    let saveTransfer = a.button(startingWith: "Save")
+                    let saveTransfer = a.app.buttons["quickAdd.save"].firstMatch
                     a.log(.info, "Transfer with default accounts: Save enabled=\(saveTransfer.isEnabled).")
                     a.shot("quick-add-transfer-filled")
                     a.back()

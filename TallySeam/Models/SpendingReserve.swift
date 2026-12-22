@@ -67,7 +67,7 @@ struct SpendingReserveRecord: Codable, Hashable, Sendable, Identifiable {
     }
 
     static func monthKey(for date: Date, calendar: Calendar) -> Int {
-        let c = calendar.dateComponents([.year, .month], from: date)
+        let c = calendar.forStoredYears.dateComponents([.year, .month], from: date)
         return (c.year ?? 1970) * 100 + (c.month ?? 1)
     }
 

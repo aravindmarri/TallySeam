@@ -37,6 +37,13 @@ struct TransactionDetailView: View {
         return m.lastFourDigits.map { "\(m.name) •••• \($0)" } ?? m.name
     }
 
+    /// Says when a bill is owed again, because deleting its latest payment moves the due date back.
+    private func deleteMessage(_ t: MoneyTransaction) -> String {
+        guard let id = t.recurringBillId, let bill = try? app.bills.fetch(id: id),
+              let due = try? app.bills.dueDateAfterRemoving(paymentId: t.id, from: bill, paidOn: t.transactionDate) else { return "This can't be undone." }
+        return "\(bill.title) will be due again on \(due.formatted(date: .abbreviated, time: .omitted)). This can't be undone."
+    }
+
     private func content(_ t: MoneyTransaction) -> some View {
         let record = t.record
         let category = t.categoryId.flatMap { id in categories.first { $0.id == id } }
@@ -72,7 +79,7 @@ struct TransactionDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This can't be undone.")
+            Text(deleteMessage(t))
         }
     }
 

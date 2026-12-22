@@ -7,9 +7,8 @@ This page explains how to report a security problem privately, and what to expec
 
 | Version | Supported |
 |---|---|
-| 1.6.x (in development) | Yes |
-| 1.5.x | Yes |
-| Older than 1.5 | No |
+| 2.2.x | Yes |
+| Older than 2.2 | No |
 
 Only the latest release line gets security fixes. Please check that a problem still happens in the latest release, or on
 `main`, before you report it.

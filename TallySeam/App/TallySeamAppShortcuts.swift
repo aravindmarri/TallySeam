@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import Observation
+import UserNotifications
 
 // Momentum Phase 12 (Apple ecosystem): Siri phrases, Spotlight, the Shortcuts app and the Action button.
 //
@@ -9,12 +10,16 @@ import Observation
 // in the foreground and its own app lock (if on) is unlocked, and Quick Capture saves nothing until the user saves.
 // They live in the app target, so they need no extension, App Group, entitlement or new bundle identifier.
 
-/// A screen an App Shortcut asked TallySeam to open.
-enum AppShortcutDestination: String, Sendable, Equatable, CaseIterable {
+/// A screen an App Shortcut or a tapped reminder asked TallySeam to open.
+enum AppShortcutDestination: Sendable, Hashable, CaseIterable {
     case addExpense, addIncome, dailyTally, inbox, allowance
+    /// Recurring Bills, opened by a bill reminder: at the bill it names, or at the list when it names none.
+    case bills(UUID?)
+
+    static let allCases: [AppShortcutDestination] = [.addExpense, .addIncome, .dailyTally, .inbox, .allowance, .bills(nil)]
 }
 
-/// Holds the one screen an App Shortcut asked for, in memory only, until TallySeam is open, unlocked and idle.
+/// Holds the one screen an App Shortcut or a reminder asked for, in memory only, until TallySeam is open, unlocked and idle.
 /// A request older than five minutes is dropped, so an old request never opens a screen unexpectedly later.
 @MainActor
 @Observable
@@ -69,8 +74,39 @@ enum AppShortcutRouting {
         case .allowance:
             app.selectedTab = .home
             app.allowanceRoute = DailyAllowanceRoute()
+        case .bills(let id):
+            // A bill deleted since the reminder was sent opens the list, never an empty screen.
+            app.billsRoute = BillsRoute(billId: id.flatMap { (try? app.bills.fetch(id: $0))?.id })
         }
         return true
+    }
+}
+
+// MARK: Reminders
+
+/// Opens the right screen when a reminder is tapped. It only asks `AppShortcutRouter`, so the screen waits for the app
+/// lock and for anything already open, the same as an App Shortcut. Nothing is recorded, and reminders that arrive
+/// while TallySeam is open stay quiet, as before.
+final class ReminderTapHandler: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    static let shared = ReminderTapHandler()
+
+    /// Set before the app finishes launching, so a tap that starts TallySeam is delivered too.
+    static func install() { UNUserNotificationCenter.current().delegate = shared }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let destination = Self.destination(for: response.notification.request.identifier) {
+            Task { @MainActor in AppShortcutRouter.shared.request(destination, now: .now) }
+        }
+        completionHandler()
+    }
+
+    /// The screen for a reminder, from the identifier it was scheduled with. nil for anything else.
+    static func destination(for identifier: String) -> AppShortcutDestination? {
+        if identifier.hasPrefix(DailyReminderPlanner.idPrefix) { return .dailyTally }
+        guard identifier.hasPrefix(BillReminderPlanner.idPrefix) else { return nil }
+        return .bills(BillReminderPlanner.billId(in: identifier))
     }
 }
 

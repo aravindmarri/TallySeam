@@ -33,7 +33,7 @@ final class InvestmentRepository {
                            purchasePriceMinorUnits: purchasePriceMinorUnits, currentPriceMinorUnits: currentPriceMinorUnits,
                            currencyCode: currencyCode, priceUpdatedAt: now, createdAt: now)
         context.insert(i)
-        try logger.measure(.investmentSave) { try context.save() }
+        try logger.measure(.investmentSave) { try context.saveOrRollBack() }
         return i
     }
 
@@ -45,19 +45,19 @@ final class InvestmentRepository {
         if i.currentPriceMinorUnits != currentPriceMinorUnits { i.priceUpdatedAt = now }
         i.ticker = t; i.name = n.isEmpty ? t : n; i.kindRaw = kind.rawValue; i.shareMicros = shareMicros
         i.purchasePriceMinorUnits = purchasePriceMinorUnits; i.currentPriceMinorUnits = currentPriceMinorUnits
-        try logger.measure(.investmentSave) { try context.save() }
+        try logger.measure(.investmentSave) { try context.saveOrRollBack() }
     }
 
     func updatePrice(_ i: Investment, currentPriceMinorUnits: Int64, now: Date = .now) throws {
         guard currentPriceMinorUnits >= 0 else { throw InvestmentError.invalidPrice }
         i.currentPriceMinorUnits = currentPriceMinorUnits
         i.priceUpdatedAt = now
-        try logger.measure(.investmentSave) { try context.save() }
+        try logger.measure(.investmentSave) { try context.saveOrRollBack() }
     }
 
     func delete(_ i: Investment) throws {
         context.delete(i)
-        try logger.measure(.investmentSave) { try context.save() }
+        try logger.measure(.investmentSave) { try context.saveOrRollBack() }
     }
 
     /// Records the month's balances, replacing an earlier snapshot for the same month and currency.
@@ -77,13 +77,13 @@ final class InvestmentRepository {
                                 investmentsMinorUnits: investments, creditCardDebtMinorUnits: creditCardDebt, recordedAt: now)
             context.insert(s)
         }
-        try logger.measure(.checkInSave) { try context.save() }
+        try logger.measure(.checkInSave) { try context.saveOrRollBack() }
         return s
     }
 
     func deleteSnapshot(_ s: MonthlySnapshot) throws {
         context.delete(s)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Records a purchase or sale made with money already in an investment account (Quick Add). Only the holding
@@ -124,7 +124,7 @@ final class InvestmentRepository {
             result = i
         }
         do {
-            try logger.measure(.investmentSave) { try context.save() }
+            try logger.measure(.investmentSave) { try context.saveOrRollBack() }
         } catch {
             context.rollback()
             throw error

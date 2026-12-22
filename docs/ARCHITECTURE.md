@@ -32,7 +32,8 @@ View ──@Query──▶ SwiftData (read)
 - **Schema versioning:** `TallySeamSchemaV1`–`V14` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
   version references the live models; an older version keeps a frozen copy of any model that changed after it
   (V1 freezes `MoneyTransaction`, V3 freezes `StatementTransaction`). A model that has shipped is never edited in
-  place: add a field in a new version. Every upgrade is tested on a real on-disk store written with the old schema.
+  place: add a field in a new version. Every upgrade is tested on an on-disk store written with the old schema
+  ([release/MIGRATION_VERIFICATION.md](release/MIGRATION_VERIFICATION.md)).
   | Version | Change |
   |---|---|
   | 1.0.0 | Initial models |

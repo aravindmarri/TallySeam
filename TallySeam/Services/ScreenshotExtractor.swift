@@ -573,16 +573,16 @@ enum ScreenshotExtractor {
     /// Noon on that day, so a time-zone change never moves it to another day. nil for an impossible
     /// date (30 February) or a year outside 2000 through next year.
     static func day(year: Int, month: Int, day: Int, now: Date, calendar: Calendar) -> Date? {
-        let latestYear = calendar.component(.year, from: now) + 1
+        let latestYear = calendar.forStoredYears.component(.year, from: now) + 1
         guard (2000...latestYear).contains(year), (1...12).contains(month), (1...31).contains(day) else { return nil }
-        guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) else { return nil }
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let date = calendar.forStoredYears.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) else { return nil }
+        let parts = calendar.forStoredYears.dateComponents([.year, .month, .day], from: date)
         return parts.year == year && parts.month == month && parts.day == day ? date : nil
     }
 
     static func readDates(_ lines: [ScreenshotTextLine], _ norm: [String], now: Date, calendar: Calendar) -> [DateReading] {
         var readings: [DateReading] = []
-        let currentYear = calendar.component(.year, from: now)
+        let currentYear = calendar.forStoredYears.component(.year, from: now)
         let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
         for (i, line) in lines.enumerated() {
             let text = line.text

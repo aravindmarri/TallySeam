@@ -63,5 +63,6 @@ automated check of the tap itself.
 - **"Import a statement" in Today's suggestions switches to the Import tab.** The import continues there over several
   steps, so the tab is its home.
 - **"All" on Recent Transactions switches to the Transactions tab** rather than pushing a second copy of the list.
-- **A bill reminder opens the app, not the bill.** The notification carries no bill identifier today.
+- **A bill reminder opens its bill.** The notification carries the bill's id only, never a name or amount, and the bill
+  opens once TallySeam is unlocked and nothing else is on screen.
 - There are no URL-scheme deep links and no Home Screen quick actions.

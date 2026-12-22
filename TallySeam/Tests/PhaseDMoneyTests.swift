@@ -250,7 +250,7 @@ final class PhaseDMoneyTests: XCTestCase {
         try repo.setSplit(transaction: t, shares: [alex.id: 3_000])
 
         try backup.validate()
-        try backup.restore(into: p.context)
+        try backup.restore(into: p.context, addedTransactionIds: Set(backup.shares.map(\.transactionId)))
         try p.context.save()
         XCTAssertEqual(try repo.shares(for: t.id).map(\.shareMinorUnits), [3_000])
     }
@@ -272,7 +272,7 @@ final class PhaseDMoneyTests: XCTestCase {
                       BackupSplitData.EntryItem(id: UUID(), personId: backupAlex, kind: SplitLedgerKind.iOwe.rawValue, amountMinorUnits: 700,
                                                 currencyCode: "USD", date: march, note: nil, linkedTransactionId: nil, createdAt: march)])
         try backup.validate()
-        try backup.restore(into: p.context)
+        try backup.restore(into: p.context, addedTransactionIds: Set(backup.shares.map(\.transactionId)))
         try p.context.save()
 
         let people = try p.context.fetch(FetchDescriptor<SplitPerson>())
@@ -296,7 +296,7 @@ final class PhaseDMoneyTests: XCTestCase {
 
         // Onto an empty iPhone: both people come back as themselves.
         let fresh = try PersistenceService(inMemory: true)
-        try backup.restore(into: fresh.context)
+        try backup.restore(into: fresh.context, addedTransactionIds: Set(backup.shares.map(\.transactionId)))
         try fresh.context.save()
         XCTAssertEqual(Set(try fresh.context.fetch(FetchDescriptor<SplitPerson>()).map(\.id)), [sam1, sam2])
         let freshShares = try SplitRepository(context: fresh.context).shares(for: expense)
@@ -306,7 +306,7 @@ final class PhaseDMoneyTests: XCTestCase {
         // Onto an iPhone with one "Sam": the name is ambiguous in the backup, so nobody is merged.
         let p = try PersistenceService(inMemory: true)
         let existing = try SplitRepository(context: p.context).addPerson(name: "Sam")
-        try backup.restore(into: p.context)
+        try backup.restore(into: p.context, addedTransactionIds: Set(backup.shares.map(\.transactionId)))
         try p.context.save()
         XCTAssertEqual(Set(try p.context.fetch(FetchDescriptor<SplitPerson>()).map(\.id)), [existing.id, sam1, sam2])
     }

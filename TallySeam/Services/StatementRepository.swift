@@ -69,7 +69,7 @@ final class StatementRepository {
         } else {
             context.insert(MerchantAlias(aliasKey: key, merchantKey: target))
         }
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Transactions already confirmed against some statement line; they can't back another line.

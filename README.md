@@ -3,7 +3,7 @@
 An offline, private iPhone app for tracking income, expenses, receipts and bills.
 It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 17+, and uses no third-party packages, accounts or network access.
 
-> **Build status:** GitHub Actions compiles the app and runs its unit tests on every pull request and every push to `main` (1,336 tests, all passing, at the Momentum Part 2 checkpoint on 12 December 2026). An unsigned IPA is produced for re-signing. Nothing in this repository has been validated on a physical device by CI.
+> **Build status:** GitHub Actions compiles the app and runs its unit tests on every pull request and every push to `main` (1,567 tests, all passing, for version 2.2 on 22 December 2026). An unsigned IPA is produced for re-signing. Nothing in this repository has been validated on a physical device by CI.
 > See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for what has been verified and what hasn't.
 
 ## What it does

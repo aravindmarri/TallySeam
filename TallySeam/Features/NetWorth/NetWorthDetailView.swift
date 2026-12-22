@@ -72,7 +72,7 @@ struct NetWorthDetailView: View {
             Text("Tracked Net Worth").font(.subheadline.weight(.medium)).opacity(0.9)
             Text(o.isEmpty ? "Not added yet" : money(o.netWorthMinorUnits))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
-                .minimumScaleFactor(0.5).lineLimit(SummaryCard.valueLineLimit(for: dynamicTypeSize))
+                .amountLine()
             if let date = o.lastCheckIn {
                 Text("Balances updated \(date.formatted(date: .abbreviated, time: .omitted))").font(.caption).opacity(0.9)
             }

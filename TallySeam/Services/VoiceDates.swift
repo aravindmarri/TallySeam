@@ -218,7 +218,7 @@ enum VoiceDates {
 
     private static func monthDay(_ month: Int, _ day: Int, year: Int?, said: String, start: Int, end: Int, now: Date,
                                  calendar: Calendar) -> VoiceDateReading {
-        let currentYear = calendar.component(.year, from: now)
+        let currentYear = calendar.forStoredYears.component(.year, from: now)
         let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
         func reading(_ field: CaptureField<Date>, future: Bool = false) -> VoiceDateReading {
             VoiceDateReading(field: field, said: said, isFuture: future, start: start, end: end)
@@ -251,7 +251,7 @@ enum VoiceDates {
 
     /// "the 5th" with no month: this month if that day has come, otherwise last month. Always confirmed.
     private static func dayOfMonth(_ day: Int, said: String, start: Int, end: Int, now: Date, calendar: Calendar) -> VoiceDateReading {
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        let parts = calendar.forStoredYears.dateComponents([.year, .month, .day], from: now)
         var year = parts.year ?? 2000
         var month = parts.month ?? 1
         if day > (parts.day ?? 1) {
@@ -270,7 +270,7 @@ enum VoiceDates {
     private static func slashDate(_ t: VoiceToken, at k: Int, now: Date, calendar: Calendar) -> VoiceDateReading {
         let a = t.slash[0], b = t.slash[1]
         let typedYear = t.slash[2]
-        let year = typedYear == 0 ? calendar.component(.year, from: now) : (typedYear < 100 ? 2000 + typedYear : typedYear)
+        let year = typedYear == 0 ? calendar.forStoredYears.component(.year, from: now) : (typedYear < 100 ? 2000 + typedYear : typedYear)
         let pairs = a == b ? [(a, b)] : [(a, b), (b, a)]
         let options = pairs.compactMap { ScreenshotExtractor.day(year: year, month: $0.0, day: $0.1, now: now, calendar: calendar) }
         let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now

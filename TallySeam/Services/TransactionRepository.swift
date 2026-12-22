@@ -83,7 +83,7 @@ final class TransactionRepository {
             }
             existing = t
             // A bill payment is an expense in the bill's currency. An edit that makes it something else takes it off the
-            // bill; the bill and its schedule stay as they are.
+            // bill, and the period it paid is owed again.
             if let billId = record.recurringBillId, record.transactionType != .expense || record.isRefund || record.currencyCode != stored.currencyCode {
                 var d = FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.id == billId })
                 d.fetchLimit = 1
@@ -93,6 +93,10 @@ final class TransactionRepository {
         }
         do {
             if let existing {
+                // The bill it no longer pays is owed that period again.
+                if let billId = existing.recurringBillId, record.recurringBillId == nil {
+                    try BillRepository(context: context).paymentRemoved(id: existing.id, billId: billId, paidOn: existing.transactionDate)
+                }
                 // Loan payments, purposes and personal debt entries linked to this transaction follow the edit in the same save.
                 try LiabilityRepository(context: context).transactionEdited(from: existing.record, to: record, now: now)
                 existing.apply(record)
@@ -130,6 +134,8 @@ final class TransactionRepository {
     func delete(id: UUID) throws {
         guard let t = try fetch(id: id) else { throw RepositoryError.notFound }
         do {
+            // The period it paid is owed again, so recording the payment once more never skips one.
+            if let billId = t.recurringBillId { try BillRepository(context: context).paymentRemoved(id: id, billId: billId, paidOn: t.transactionDate) }
             context.delete(t)
             try SplitRepository(context: context).transactionDeleted(id)
             try SubscriptionRepository(context: context).targetDeleted(id)

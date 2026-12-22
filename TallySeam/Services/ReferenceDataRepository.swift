@@ -37,7 +37,7 @@ final class ReferenceDataRepository {
         let c = SpendingCategory(name: n, symbol: symbol, colorIdentifier: colorIdentifier, kind: kind,
                                  isSystemCategory: false, displayOrder: order)
         context.insert(c)
-        try context.save()
+        try context.saveOrRollBack()
         return c
     }
 
@@ -47,7 +47,7 @@ final class ReferenceDataRepository {
         guard !n.isEmpty else { throw RepositoryError.invalidName }
         if let existing = try categoryNamed(n, kind: c.kind, excluding: c.id) { throw RepositoryError.duplicateCategoryName(existing.name) }
         c.name = n; c.symbol = symbol; c.colorIdentifier = colorIdentifier
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// A category of the same kind whose name matches, ignoring case and spaces around it.
@@ -99,7 +99,7 @@ final class ReferenceDataRepository {
             b.categoryId = nil
         }
         context.delete(category)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     // MARK: Payment methods
@@ -112,7 +112,7 @@ final class ReferenceDataRepository {
         let m = PaymentMethod(name: n, type: type, accountNickname: Self.clean(nickname), lastFourDigits: lastFour,
                               underlyingPaymentMethodId: type == .applePay ? underlyingId : nil)
         context.insert(m)
-        try context.save()
+        try context.saveOrRollBack()
         return m
     }
 
@@ -126,7 +126,7 @@ final class ReferenceDataRepository {
         m.lastFourDigits = PaymentMethod.sanitizedLastFour(lastFour)
         m.underlyingPaymentMethodId = (type == .applePay && underlyingId != m.id) ? underlyingId : nil
         m.isActive = isActive
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     func usage(ofPaymentMethod id: UUID) throws -> Int {
@@ -148,8 +148,13 @@ final class ReferenceDataRepository {
         for b in try context.fetch(FetchDescriptor<RecurringBill>()) where b.paymentMethodId == id {
             b.paymentMethodId = nil
         }
+        let key: UUID? = id
+        for loan in try context.fetch(FetchDescriptor<LoanAccount>(predicate: #Predicate { $0.paymentMethodId == key || $0.cardPaymentMethodId == key })) {
+            if loan.paymentMethodId == id { loan.paymentMethodId = nil }
+            if loan.cardPaymentMethodId == id { loan.cardPaymentMethodId = nil }
+        }
         context.delete(m)
-        try context.save()
+        try context.saveOrRollBack()
     }
 
     /// Creates several payment methods with one save. Returns how many were added.
@@ -161,7 +166,7 @@ final class ReferenceDataRepository {
                                          lastFourDigits: item.lastFour.isEmpty ? nil : item.lastFour))
         }
         do {
-            try context.save()
+            try context.saveOrRollBack()
         } catch {
             context.rollback()
             throw error
@@ -192,7 +197,7 @@ final class ReferenceDataRepository {
         guard reactivated > 0 || !toCreate.isEmpty else { return 0 }
         toCreate.forEach { context.insert(PaymentMethod(name: $0.name, type: $0.type)) }
         do {
-            try context.save()
+            try context.saveOrRollBack()
         } catch {
             context.rollback()
             throw error

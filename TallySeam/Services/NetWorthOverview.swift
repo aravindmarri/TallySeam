@@ -70,6 +70,8 @@ struct NetWorthOverview: Equatable, Sendable {
     var isCheckInDue: Bool
     /// Oldest first.
     var history: [Month]
+    /// Money moved on a loan or between people after the last check-in, so cash and bank balances don't show it yet.
+    var movedSinceCheckIn = false
 
     var netWorthMinorUnits: Int64 { statement.netWorthMinorUnits }
     var assetsMinorUnits: Int64 { statement.assetsMinorUnits }
@@ -104,6 +106,9 @@ struct NetWorthOverview: Equatable, Sendable {
         if lastCheckIn == nil {
             out.append(usesLiveHoldings ? "Cash, bank and card balances haven't been added yet." : "Cash, bank, investment and card balances haven't been added yet.")
         }
+        if movedSinceCheckIn {
+            out.append("Loans or money between people changed after your last check-in. Cash and bank balances don't include that yet, so check in again to bring them in line.")
+        }
         return out + statement.warnings
     }
 
@@ -126,10 +131,18 @@ struct NetWorthOverview: Equatable, Sendable {
         if ledger.loans.contains(where: { $0.currencyCode == currencyCode && $0.kind != .creditCard && ledger.balance(of: $0, asOf: now, calendar: calendar) != nil }) {
             recorded.insert(.loans)
         }
+        let lastCheckIn = mine.last?.recordedAt
+        var moved = false
+        if let last = lastCheckIn {
+            let debts = Set(ledger.debts.filter { $0.currencyCode == currencyCode }.map(\.id)), loans = Set(ledger.loans.filter { $0.currencyCode == currencyCode }.map(\.id))
+            moved = ledger.debts.contains { debts.contains($0.id) && $0.date > last && $0.date <= now }
+                || ledger.debtEntries.contains { debts.contains($0.debtId) && $0.date > last && $0.date <= now }
+                || ledger.payments.contains { loans.contains($0.payment.loanId) && $0.date > last && $0.date <= now }
+        }
         return NetWorthOverview(
             currencyCode: currencyCode,
             statement: NetWorthStatement.make(base: base, currencyCode: currencyCode, ledger: ledger, now: now, calendar: calendar),
-            lastCheckIn: mine.last?.recordedAt, usesLiveHoldings: live != nil, oldestPriceDate: held.map(\.priceUpdatedAt).min(),
+            lastCheckIn: lastCheckIn, usesLiveHoldings: live != nil, oldestPriceDate: held.map(\.priceUpdatedAt).min(),
             hasLoans: ledger.loans.contains { $0.status.isOpen && $0.currencyCode == currencyCode },
             recorded: recorded,
             isCheckInDue: SnapshotMonth.isCheckInDue(today: now, recordedMonths: Set(mine.map(\.month)), calendar: calendar),
@@ -138,6 +151,6 @@ struct NetWorthOverview: Equatable, Sendable {
                 let n = NetWorth(s)
                 return Month(month: s.month, date: date, netWorthMinorUnits: n.netWorthMinorUnits, assetsMinorUnits: n.assetsMinorUnits,
                              liabilitiesMinorUnits: n.liabilitiesMinorUnits)
-            })
+            }, movedSinceCheckIn: moved)
     }
 }

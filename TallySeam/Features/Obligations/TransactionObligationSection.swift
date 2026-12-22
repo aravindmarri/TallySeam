@@ -106,7 +106,7 @@ private struct TransactionObligationPrompts: ViewModifier {
                 Button("Unlink") { run { try app.obligations.unlink(transactionId: record.id, now: .now) } }
                 Button("Cancel", role: .cancel) {}
             } message: { bill in
-                Text("The transaction stays and is still counted as spending. \(bill.title) no longer lists it as a payment, and its next due date stays the same.")
+                Text("The transaction stays and is still counted as spending. \(bill.title) no longer lists it as a payment. If it was the latest one, that payment is due again.")
             }
             .alert("Stop Repeating?", isPresented: shown(\.stopping), presenting: prompt.stopping) { bill in
                 Button("Stop Repeating") { run { try app.obligations.cancel(billId: bill.id, now: .now) } }

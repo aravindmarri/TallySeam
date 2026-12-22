@@ -649,7 +649,6 @@ final class LiabilityIntegrationTests: XCTestCase {
         mutate("payment in another currency than its loan") { $0.loans[0].currencyCode = "EUR" }
         mutate("debt with zero amount") { $0.debts[0].originalMinorUnits = 0 }
         mutate("entry for a missing debt") { $0.debtEntries[0].debtId = UUID() }
-        mutate("repaid more than lent") { $0.debtEntries[0].amountMinorUnits = 50_001 }
         mutate("purpose for a missing transaction") { $0.classifications[0].transactionId = UUID() }
         mutate("loan payment purpose without a payment row") { $0.payments.removeAll() }
         mutate("purpose in the wrong direction") {

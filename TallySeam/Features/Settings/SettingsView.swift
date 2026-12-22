@@ -187,7 +187,7 @@ struct PrivacyInfoView: View {
                     Label("Privacy Policy", systemImage: "hand.raised")
                 }
             } footer: {
-                Text("The full privacy policy opens in your web browser. The app itself never goes online.")
+                Text("The full privacy policy opens in your web browser. TallySeam never sends your records anywhere.")
             }
         }
         .brandScreen()

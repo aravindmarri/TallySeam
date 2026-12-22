@@ -91,12 +91,15 @@ enum SplitMath {
 
 enum SplitError: Error, Equatable, LocalizedError {
     case invalidName, notAnExpense, sharesTooLarge, invalidAmount, linkAlreadyUsed
+    /// The expense already counts only in part, for another reason.
+    case countedAnotherWay
     var errorDescription: String? {
         switch self {
         case .invalidName: "Enter a name."
         case .notAnExpense: "Only expenses can be split."
         case .sharesTooLarge: "Other people's shares can't add up to more than the expense."
         case .invalidAmount: "Enter an amount above zero."
+        case .countedAnotherWay: "This is a loan payment, money between people, or an expense that was partly paid back, so it can't be split too. Unlink that first."
         case .linkAlreadyUsed: "That transaction is already linked to another payment."
         }
     }

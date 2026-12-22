@@ -445,6 +445,7 @@ struct StatementLineEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping([description, amountText])
             .navigationTitle(routeIsIssue ? "Enter Line" : "Edit Line")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

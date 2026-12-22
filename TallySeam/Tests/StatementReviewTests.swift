@@ -180,6 +180,19 @@ final class StatementReviewTests: XCTestCase {
         XCTAssertEqual(try julyTotals().expenseMinorUnits, before)
     }
 
+    func testUndoingAnAddedPaymentMakesItsBillOwedAgain() throws {
+        let s = try saveCard(purchases: ["07/12 07/14 NORTHWIND POWER 25.00"])
+        let l = try line(s, "NORTHWIND")
+        let id = try repo.createTransaction(lineId: l.id, decision: NewTransactionDecision(type: .expense, title: "Power"))
+        let bill = RecurringBill(title: "Power", expectedAmountMinorUnits: 2_500, currencyCode: "USD", recurrenceRule: .monthly, nextDueDate: day(7, 12))
+        context.insert(bill)
+        try context.save()
+        XCTAssertTrue(try ObligationRepository(context: context, calendar: cal).link(transactionId: id, toBill: bill.id, now: day(7, 15)))
+        XCTAssertEqual(bill.nextDueDate, day(8, 12))
+        try repo.undo(lineId: l.id)
+        XCTAssertEqual(bill.nextDueDate, day(7, 12))
+    }
+
     func testSkipAndUndoSkip() throws {
         let s = try saveCard(purchases: ["07/03 SOMETHING ELSE 9.00"])
         let l = try line(s, "SOMETHING")

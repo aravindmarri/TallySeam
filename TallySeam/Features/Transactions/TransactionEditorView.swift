@@ -66,7 +66,9 @@ struct TransactionEditorView: View {
     @State private var obligation: ObligationChoice = .none
     @State private var obligationOptions: [ObligationOption] = []
     @State private var pendingDuplicate: ObligationDuplicate?
-    @State private var allowedDuplicates: Set<ObligationDuplicate.Check> = []
+    @State private var answers = ObligationAnswers()
+    /// The bill whose values filled the form in, so choosing another one replaces them.
+    @State private var filledFrom: ObligationOption?
     @State private var entryId = UUID()
     @State private var inboxDraftId: UUID?
     @State private var errorMessage: String?
@@ -280,6 +282,8 @@ struct TransactionEditorView: View {
     }
 
     private func create(_ k: ObligationKind) {
+        if let filledFrom { draft.clearValues(filledFrom: filledFrom) }
+        filledFrom = nil
         var setup = ObligationSetup(kind: k)
         if k == .subscription {
             if let id = categories.first(where: { subscriptionCategoryIds.contains($0.id) })?.id { draft.categoryId = id }
@@ -294,6 +298,8 @@ struct TransactionEditorView: View {
     /// Blank fields are filled from the bill; what was typed stays.
     private func pay(_ id: UUID) {
         guard let o = obligationOptions.first(where: { $0.id == id }) else { return }
+        if let filledFrom { draft.clearValues(filledFrom: filledFrom) }
+        filledFrom = o
         obligation = .payExisting(id)
         if draft.amountText.isEmpty, o.currencyCode == draft.currencyCode, let expected = o.expectedAmountMinorUnits {
             draft.amountText = TransactionDraft.editableAmount(expected, currencyCode: o.currencyCode)
@@ -311,7 +317,7 @@ struct TransactionEditorView: View {
 
     private func recordAnyway(_ d: ObligationDuplicate) {
         pendingDuplicate = nil
-        allowedDuplicates.insert(d.check)
+        answers.allow(d.check, draft: draft, choice: obligation)
         save()
     }
 
@@ -640,7 +646,7 @@ struct TransactionEditorView: View {
             }
             let composer = TransactionComposer(transactions: app.transactions, movements: app.movements, obligations: app.obligations,
                                                drafts: app.inboxDrafts)
-            try composer.save(composition, allowing: allowedDuplicates, allowsSameDayDuplicate: allowsSameDayDuplicate, categoryKinds: categoryKinds,
+            try composer.save(composition, allowing: answers.allowed(draft: draft, choice: obligation), allowsSameDayDuplicate: allowsSameDayDuplicate, categoryKinds: categoryKinds,
                               fallbackTitle: TransactionRepository.fallbackTitle(for: draft, context: app.persistence.context), now: .now)
             didSave = true
             dismiss()

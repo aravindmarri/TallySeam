@@ -32,6 +32,8 @@ struct ObligationReceipt: Sendable {
 protocol ObligationSaving: AnyObject {
     func record(_ composition: TransactionComposition, allowing: Set<ObligationDuplicate.Check>, categoryKinds: [UUID: CategoryKind],
                 now: Date) throws -> ObligationReceipt
+    /// The active bills and subscriptions a payment can belong to, as they are now.
+    func options() throws -> [ObligationOption]
     func undo(_ receipt: ObligationReceipt, restoringDraft draft: InboxDraftRecord?, carrying carried: CarriedPurpose?) throws
 }
 
@@ -71,7 +73,7 @@ final class ObligationRepository: ObligationSaving {
         return rows.map { b in
             ObligationOption(id: b.id, kind: b.categoryId.map(subscriptionIds.contains) == true ? .subscription : .bill, title: b.title,
                              expectedAmountMinorUnits: b.expectedAmountMinorUnits, currencyCode: b.currencyCode, categoryId: b.categoryId,
-                             paymentMethodId: b.paymentMethodId, rule: b.recurrenceRule, customIntervalDays: b.customIntervalDays,
+                             paymentMethodId: b.paymentMethodId, rule: b.recurrenceRule, customIntervalDays: BillSchedule.storedInterval(b.customIntervalDays, rule: b.recurrenceRule, dueDate: b.nextDueDate, calendar: calendar),
                              nextDueDate: b.nextDueDate, paidOn: paid[b.id] ?? [])
         }
     }
@@ -129,6 +131,7 @@ final class ObligationRepository: ObligationSaving {
                      categoryKinds: [UUID: CategoryKind], now: Date) throws -> ObligationReceipt {
         guard let bill = try bills.fetch(id: billId) else { throw RepositoryError.notFound }
         let kind = try kind(of: bill), due = bill.nextDueDate, wasActive = bill.isActive
+        if !allowing.contains(.amount), let amount = c.draft.amountMinorUnits { try bills.askAboutSmallerPayment(amount, of: bill) }
         if let loan = try bills.loanPaidBy(bill) {
             guard let amount = c.draft.amountMinorUnits, amount > 0 else { throw TransactionDraft.ValidationError.zeroAmount }
             var d = LoanPaymentDraft(loanId: loan.id, amountMinorUnits: amount, date: c.draft.date,
@@ -167,6 +170,7 @@ final class ObligationRepository: ObligationSaving {
         // A note about one payment stays with that payment.
         b.notes = setup.isPaid ? "" : draft.notes
         b.terms = setup.terms(billId: id)
+        b.dueDay = setup.resolvedDueDay(paidOn: draft.date, calendar: calendar)
         let bill = try bills.apply(b, id: id, now: now)
         if setup.kind == .subscription { try subscriptions.applyType(setup.typeId, for: bill.id) }
         return bill
@@ -178,7 +182,7 @@ final class ObligationRepository: ObligationSaving {
         d.newId = c.entryId
         d.recurringBillId = bill.id
         let record = try d.makeRecord(categoryKinds: categoryKinds, now: now, calendar: calendar, fallbackTitle: bill.title)
-        if !allowing.contains(.payment) { try refuseSamePayment(as: record, billTitle: bill.title) }
+        if !allowing.contains(.payment) { try bills.refuseSamePayment(as: record, billTitle: bill.title) }
         context.insert(MoneyTransaction(record: record))
         // "Work expense" or "To be paid back" can go with a bill. A loan payment or money lent is saved its own way.
         if let carried = c.carried {
@@ -260,24 +264,26 @@ final class ObligationRepository: ObligationSaving {
                 return bill.nextDueDate != due
             }
             if !allowing.contains(.period) { try bills.refuseSecondPayment(of: bill, on: t.transactionDate) }
+            let moves = bill.isActive && BillSchedule.paysCurrentPeriod(paidOn: t.transactionDate, nextDueDate: due, rule: bill.recurrenceRule,
+                                                                        customIntervalDays: bill.customIntervalDays, calendar: calendar)
+            if moves, !allowing.contains(.amount) { try bills.askAboutSmallerPayment(CurrencyMath.clampedAmount(t.amountMinorUnits), of: bill) }
             t.recurringBillId = bill.id
             t.updatedAt = now
-            guard bill.isActive, BillSchedule.paysCurrentPeriod(paidOn: t.transactionDate, nextDueDate: due, rule: bill.recurrenceRule,
-                                                                customIntervalDays: bill.customIntervalDays, calendar: calendar) else { return false }
+            guard moves else { return false }
             try bills.advance(bill)
             return true
         }
     }
 
-    /// Takes a payment off its bill or subscription. The transaction stays an ordinary expense and the due date is kept:
-    /// the person can change it on the bill. A one-time bill is owed again.
+    /// Takes a payment off its bill or subscription. The transaction stays an ordinary expense, and the period it paid is
+    /// owed again, the same as when the payment is deleted. An older payment leaves the due date alone.
     func unlink(transactionId: UUID, now: Date) throws {
         try liabilities.inOneSave {
             guard let t = try transaction(transactionId), let billId = t.recurringBillId else { throw RepositoryError.notFound }
             if try liabilities.payment(transactionId: transactionId) != nil { try liabilities.unlinkPayment(transactionId: transactionId) }
+            try bills.paymentRemoved(id: transactionId, billId: billId, paidOn: t.transactionDate)
             t.recurringBillId = nil
             t.updatedAt = now
-            if let bill = try bills.fetch(id: billId), bill.recurrenceRule == .once { bill.isActive = true }
         }
     }
 
@@ -306,7 +312,7 @@ final class ObligationRepository: ObligationSaving {
             let today = calendar.startOfDay(for: now)
             var steps = 0
             while bill.nextDueDate < today, bill.recurrenceRule != .once, steps < 5_000 {
-                try bills.advance(bill)
+                try bills.moveOn(bill)
                 steps += 1
             }
             bill.isActive = true
@@ -328,29 +334,10 @@ final class ObligationRepository: ObligationSaving {
         }
     }
 
-    /// The same amount at the same place within a day, however it was recorded: typed, read from a receipt or imported
-    /// from a statement.
-    private func refuseSamePayment(as record: TransactionRecord, billTitle: String) throws {
-        let day = calendar.startOfDay(for: record.transactionDate)
-        guard let from = calendar.date(byAdding: .day, value: -1, to: day), let to = calendar.date(byAdding: .day, value: 2, to: day) else { return }
-        let amount = record.amountMinorUnits, currency = record.currencyCode
-        let near = try context.fetch(FetchDescriptor<MoneyTransaction>(predicate: #Predicate {
-            $0.amountMinorUnits == amount && $0.currencyCode == currency && $0.transactionDate >= from && $0.transactionDate < to
-        }))
-        let names = [record.merchant, record.title, billTitle].map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
-        for t in near where t.transactionType == .expense && !t.isRefund && t.recurringBillId == nil {
-            let others = [t.merchant, t.title].map { MerchantName.normalize($0) }.filter { !$0.isEmpty }
-            let matches = others.contains { o in
-                names.contains { MerchantName.containsPhrase(o, $0) || MerchantName.containsPhrase($0, o) }
-            }
-            if matches { throw ObligationDuplicate.paymentAlreadyRecorded(id: t.id, title: t.record.title, on: t.transactionDate) }
-        }
-    }
-
     private func linkableTransaction(_ id: UUID) throws -> MoneyTransaction {
         guard let t = try transaction(id) else { throw RepositoryError.notFound }
         guard t.transactionType == .expense, !t.isRefund else { throw ObligationIssue.notAnExpense }
-        guard t.recurringBillId == nil else { throw ObligationIssue.alreadyLinked }
+        guard try !bills.isLinkedToBill(t) else { throw ObligationIssue.alreadyLinked }
         let purpose = try liabilities.classification(transactionId: id)?.purpose
         guard try liabilities.payment(transactionId: id) == nil, purpose?.needsPersonalDebt != true, purpose?.needsLoan != true else {
             throw ObligationIssue.otherPurpose

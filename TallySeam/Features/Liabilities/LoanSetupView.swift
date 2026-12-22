@@ -80,6 +80,7 @@ struct LoanSetupView: View {
                     Form { basicsSections; interestSections; repaymentSections; notesSection; messageSection }
                 }
             }
+            .keepsTyping([name, lender, balanceText, originalText, groupName, assetName, rateText, promoRateText, paymentText, termText, notes])
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -341,8 +341,10 @@ struct FamilyShareComposerView: View {
         errorMessage = nil
         let currency = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         let contributionRecords = contributions.map(\.record)
+        let personal = SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value))
         let input = FamilyShareInput(
-            records: LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger),
+            records: LedgerReporting.reportingRecords(personal, ledger: reportingLedger),
+            budgetRecords: LedgerReporting.reportingRecords(personal, ledger: reportingLedger, mode: .cashPlan),
             categoryNames: Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
             budgets: budgets.map { FamilyBudgetInput(categoryId: $0.categoryId, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode,
                                                      effectiveStartMonth: $0.effectiveStartMonth, isActive: $0.isActive) },
@@ -364,7 +366,7 @@ struct FamilyShareComposerView: View {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, FamilySharingError> in
                 do {
                     let data = try FamilySharingService.seal(snapshot, passphrase: typed)
-                    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+                    let folder = FamilySharingService.exportFolder
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     let url = folder.appending(path: name)
                     try data.write(to: url, options: [.atomic, .completeFileProtection])

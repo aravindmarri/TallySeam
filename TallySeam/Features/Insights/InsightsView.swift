@@ -93,9 +93,11 @@ struct InsightsView: View {
                              rule: $0.recurrenceRule, customIntervalDays: $0.customIntervalDays, isActive: $0.isActive,
                              isSubscription: $0.categoryId.map(subscriptionCategories.contains) ?? false)
         }
+        let paidAmounts = Dictionary(transactions.filter { $0.recurringBillId != nil }.map { ($0.id, $0.amountMinorUnits) }, uniquingKeysWith: { a, _ in a })
         return DiagnosticsService.shared.measure(.calculation) {
             TallyInsightsService.evaluate(TallyInsightsInput(now: .now, calendar: calendar, firstWeekday: calendar.firstWeekday,
-                                                             currencyCode: currency, records: records, bills: billInputs))
+                                                             currencyCode: currency, records: records, bills: billInputs,
+                                                             paidAmounts: paidAmounts))
         }
     }
 
@@ -247,7 +249,7 @@ struct InsightsView: View {
         if r.subscriptions.count > 0 || !r.priceIncreases.isEmpty {
             Section {
                 if r.subscriptions.count > 0 {
-                    LabeledContent("\(r.subscriptions.count) subscriptions", value: "\(r.subscriptions.monthlyMinorUnits.money(r.currencyCode)) a month")
+                    LabeledContent(r.subscriptions.count.counted("subscription"), value: "\(r.subscriptions.monthlyMinorUnits.money(r.currencyCode)) a month")
                     LabeledContent("Over a year", value: r.subscriptions.yearlyMinorUnits.money(r.currencyCode))
                     if r.subscriptions.withoutAmount > 0 {
                         Text("\(r.subscriptions.withoutAmount) without an expected amount aren't included.").font(.footnote).foregroundStyle(.secondary)

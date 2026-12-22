@@ -377,6 +377,7 @@ struct GoalEditorView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([title, targetText])
             .navigationTitle(isNew ? "New Goal" : "Edit Goal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -465,6 +466,7 @@ struct ContributionEditorView: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 }
             }
+            .keepsTyping([amountText, note])
             .navigationTitle(isWithdrawal ? "Take Out" : "Add Money")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -503,6 +505,7 @@ struct CashFlowForecastView: View {
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
     @ReportingLedger private var reportingLedger
+    @Query private var loans: [LoanAccount]
     @State private var months = 6
     @State private var spendLess = 0.0
     @State private var extraIncomeText = ""
@@ -512,6 +515,14 @@ struct CashFlowForecastView: View {
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
     private var calendar: Calendar { app.finance.calendar }
+
+    /// Payments of loans that have an active reminder: the reminder's bill already counts them.
+    private var loanPaymentsWithReminder: Set<UUID> {
+        let active = Set(bills.filter(\.isActive).map(\.id))
+        let covered = Set(loans.filter { $0.billId.map(active.contains) == true }.map(\.id))
+        guard !covered.isEmpty else { return [] }
+        return Set(reportingLedger.payments.filter { covered.contains($0.payment.loanId) }.map(\.payment.transactionId))
+    }
 
     private var scenario: ForecastScenario {
         ForecastScenario(spendLessPercent: Int(spendLess), extraIncomePerMonthMinorUnits: CurrencyMath.parseTyped(extraIncomeText, currencyCode: currency) ?? 0,
@@ -529,7 +540,8 @@ struct CashFlowForecastView: View {
     var body: some View {
         let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
         let f = CashFlowForecastService.forecast(records: records, bills: bills.map(\.forecastInput), goalPlansPerMonthMinorUnits: goalPlans,
-                                                 currencyCode: currency, now: .now, calendar: calendar, monthsAhead: months, scenario: scenario)
+                                                 currencyCode: currency, now: .now, calendar: calendar, monthsAhead: months, scenario: scenario,
+                                                 loanPaymentsWithReminder: loanPaymentsWithReminder)
         List {
             Section {
                 Label("Projection, not a record", systemImage: "chart.line.uptrend.xyaxis").font(.headline)

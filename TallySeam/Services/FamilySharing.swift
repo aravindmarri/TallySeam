@@ -92,6 +92,8 @@ struct FamilyBillInput: Equatable, Sendable {
 
 struct FamilyShareInput: Sendable {
     var records: [TransactionRecord]
+    /// The same month as budgets count it (`ReportingMode.cashPlan`). nil uses `records`.
+    var budgetRecords: [TransactionRecord]? = nil
     var categoryNames: [UUID: String]
     var budgets: [FamilyBudgetInput]
     var bills: [FamilyBillInput]
@@ -170,12 +172,18 @@ enum FamilySharingService {
                 if let existing = current[b.categoryId], existing.effectiveStartMonth >= b.effectiveStartMonth { continue }
                 current[b.categoryId] = b
             }
-            let total = byCategory.values.reduce(Int64(0)) { $0.addingClamped($1) }
+            // Budgets count what left the plan, the same as the Budgets screen: a loan payment counts in full.
+            var budgeted: [UUID?: Int64] = [:]
+            for r in input.budgetRecords ?? input.records where r.transactionType == .expense && r.currencyCode == code
+                && month.contains(r.reportingDate(in: calendar)) {
+                budgeted[r.categoryId] = (budgeted[r.categoryId] ?? 0).addingClamped(r.clampedSignedMinorUnits)
+            }
+            let total = budgeted.values.reduce(Int64(0)) { $0.addingClamped($1) }
             s.budgets = current.compactMap { id, b -> FamilySnapshot.BudgetLine? in
                 let name = id == nil ? "Overall" : id.flatMap { input.categoryNames[$0] }
                 guard let name else { return nil }
                 return FamilySnapshot.BudgetLine(name: clip(name, FamilySnapshot.maximumTextLength), limitMinorUnits: b.amountMinorUnits,
-                                                 spentMinorUnits: id == nil ? total : (byCategory[id] ?? 0))
+                                                 spentMinorUnits: id == nil ? total : (budgeted[id] ?? 0))
             }
             .sorted { ($0.name == "Overall" ? 0 : 1, $0.name) < ($1.name == "Overall" ? 0 : 1, $1.name) }
             .prefix(FamilySnapshot.maximumLines).map { $0 }
@@ -223,6 +231,10 @@ enum FamilySharingService {
     }
 
     // MARK: Sealing and opening
+
+    /// Where a sealed file waits to be shared. Emptied when TallySeam starts, in case it was closed while sharing.
+    static var exportFolder: URL { FileManager.default.temporaryDirectory.appending(path: "FamilySnapshot", directoryHint: .isDirectory) }
+    static func removeTemporaryFiles() { try? FileManager.default.removeItem(at: exportFolder) }
 
     static func seal(_ snapshot: FamilySnapshot, passphrase: String, iterations: Int = BackupCrypto.defaultIterations) throws -> Data {
         guard BackupCrypto.isAcceptable(password: passphrase) else { throw FamilySharingError.weakPassphrase }

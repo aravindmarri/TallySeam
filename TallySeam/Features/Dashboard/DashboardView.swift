@@ -79,6 +79,7 @@ struct DashboardView: View {
             }
             .brandScreen()
             .navigationTitle("Home")
+            .onPossibleNewDay { model.followToday() }
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .sheet(isPresented: $showAccountSetup) { AccountSetupView() }
             .sheet(isPresented: $showCheckIn) { MonthlyCheckInView() }

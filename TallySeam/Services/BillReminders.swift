@@ -57,7 +57,7 @@ struct BillReminderInput: Equatable, Sendable {
 extension BillReminderInput {
     init(_ bill: RecurringBill) {
         self.init(id: bill.id, title: bill.title, amountMinorUnits: bill.expectedAmountMinorUnits, currencyCode: bill.currencyCode,
-                  rule: bill.recurrenceRule, customIntervalDays: bill.customIntervalDays, nextDueDate: bill.nextDueDate,
+                  rule: bill.recurrenceRule, customIntervalDays: bill.scheduleInterval, nextDueDate: bill.nextDueDate,
                   isActive: bill.isActive)
     }
 }
@@ -112,6 +112,12 @@ enum BillReminderPlanner {
             }
         }
         return Array(reminders.sorted { ($0.fireDate, $0.id) < ($1.fireDate, $1.id) }.prefix(maxPending))
+    }
+
+    /// The bill a reminder is about, or nil when it stands for every bill due that day (details off).
+    static func billId(in identifier: String) -> UUID? {
+        guard identifier.hasPrefix(idPrefix) else { return nil }
+        return identifier.dropFirst(idPrefix.count).split(separator: ".").first.flatMap { UUID(uuidString: String($0)) }
     }
 
     /// The chosen time, `daysBefore` days before the due day.

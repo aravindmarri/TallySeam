@@ -19,11 +19,17 @@ struct FinancialInboxCapture: Equatable {
     var request: FinancialInboxCaptureMethod?
     var image: ImageRequest?
     var isProcessing = false
+    /// The camera was refused in iPhone Settings, so a message is shown instead of a black picture.
+    var cameraDenied = false
 
     @MainActor var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     mutating func start(_ method: FinancialInboxCaptureMethod) {
         guard method.isAvailable else { return }
+        if method == .camera, CameraAccess.isRefused {
+            cameraDenied = true
+            return
+        }
         request = method
     }
 }
@@ -52,6 +58,7 @@ struct FinancialInboxCaptureModifier: ViewModifier {
                 CameraPicker { data in Task { await process(data, fileId: nil) } }
                     .ignoresSafeArea()
             }
+            .cameraDeniedAlert(isPresented: $capture.cameraDenied)
             .photosPicker(isPresented: presenting(.photoLibrary), selection: $photoItem, matching: .images)
             // Momentum Phase 8: several payment screenshots, through the system photo picker only.
             .screenshotImport(isPresented: presenting(.bankingScreenshot), currency: currency)

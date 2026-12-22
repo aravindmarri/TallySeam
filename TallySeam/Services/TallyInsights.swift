@@ -155,6 +155,9 @@ struct TallyInsightsInput: Sendable {
     /// Personal records (split expenses as the user's share), all currencies.
     var records: [TransactionRecord]
     var bills: [InsightBillInput]
+    /// What was really paid, by transaction, for the payments whose record above holds only a part (a split or a loan
+    /// payment). Prices are compared on it.
+    var paidAmounts: [UUID: Int64] = [:]
 }
 
 struct TallyInsightsConfig: Sendable {
@@ -414,7 +417,8 @@ enum TallyInsightsService {
         for (id, items) in paid where items.count >= 2 {
             let sorted = items.sorted { $0.transactionDate != $1.transactionDate ? $0.transactionDate < $1.transactionDate : $0.id.uuidString < $1.id.uuidString }
             let latest = sorted[sorted.count - 1], previous = sorted[sorted.count - 2]
-            let a = CurrencyMath.clampedAmount(previous.amountMinorUnits), b = CurrencyMath.clampedAmount(latest.amountMinorUnits)
+            func paid(_ r: TransactionRecord) -> Int64 { CurrencyMath.clampedAmount(input.paidAmounts[r.id] ?? r.amountMinorUnits) }
+            let a = paid(previous), b = paid(latest)
             guard b > a, let bill = active[id] else { continue }
             result.append(PriceIncrease(billId: id, title: bill.title, previousMinorUnits: a, latestMinorUnits: b, latestDate: latest.transactionDate))
         }

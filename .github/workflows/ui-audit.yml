@@ -148,3 +148,9 @@ jobs:
           path: build/out
           if-no-files-found: warn
           retention-days: 14
+
+      # The classes above all run even when one fails; the job then says so instead of passing.
+      - name: Fail when a journey failed
+        run: |
+          cat build/logs/exits.txt
+          ! grep -v "^exit 0 " build/logs/exits.txt

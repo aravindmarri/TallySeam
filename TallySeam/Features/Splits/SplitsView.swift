@@ -339,6 +339,7 @@ struct SplitPaymentView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping([amountText, note])
             .navigationTitle("Record Payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -381,6 +382,16 @@ struct SplitEditorView: View {
     @State private var newName = ""
     @State private var loaded = false
     @State private var errorMessage: String?
+
+    /// What the person chose or typed.
+    private struct Choices: Equatable {
+        var selected: Set<UUID>
+        var includeMe: Bool
+        var equal: Bool
+        var customText: [UUID: String]
+        var newName: String
+    }
+    private var choices: Choices { Choices(selected: selected, includeMe: includeMe, equal: equal, customText: customText, newName: newName) }
 
     private var code: String { transaction.currencyCode }
     private var chosen: [SplitPerson] { people.filter { selected.contains($0.id) } }
@@ -458,6 +469,7 @@ struct SplitEditorView: View {
                 }
             }
             .brandScreen()
+            .keepsTyping(choices)
             .navigationTitle("Split Expense")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

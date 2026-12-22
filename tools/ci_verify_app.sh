@@ -68,7 +68,7 @@ if [ -f "$MANIFEST" ]; then
 fi
 
 # ---- Info.plist keys App Review needs ----
-for KEY in NSCameraUsageDescription NSFaceIDUsageDescription; do
+for KEY in NSCameraUsageDescription NSFaceIDUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do
   VALUE=$(plutil -extract "$KEY" raw "$PLIST" 2>/dev/null || true)
   [ -n "$VALUE" ] || { echo "::error::Info.plist has no $KEY"; FAIL=1; }
 done

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TransactionRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let transaction: MoneyTransaction
     var category: SpendingCategory?
     /// What the transaction was for, when the person said (a loan payment, money lent, a reimbursement...).
@@ -55,23 +56,29 @@ struct TransactionRow: View {
         return base + " · Counts in " + r.reportingDate(in: .current).formatted(.dateTime.month(.abbreviated))
     }
 
+    private var stacked: Bool { AdaptiveRow<EmptyView, EmptyView>.stacks(at: dynamicTypeSize) }
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: category?.symbol ?? transaction.transactionType.symbol)
-                .font(.body)
-                .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
-                .background(Theme.color(category?.colorIdentifier ?? "gray"), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(transaction.merchant ?? transaction.title).font(.body).lineLimit(1)
-                Text(subtitle)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        AdaptiveRow {
+            HStack(spacing: 12) {
+                Image(systemName: category?.symbol ?? transaction.transactionType.symbol)
+                    .font(.body)
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.color(category?.colorIdentifier ?? "gray"), in: Circle())
+                    .accessibilityHidden(true)
+                // At the accessibility text sizes the amount has its own line, so the name can take more than one.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(transaction.merchant ?? transaction.title).font(.body).lineLimit(stacked ? 3 : 1)
+                    Text(subtitle)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(stacked ? 3 : 1)
+                }
             }
-            Spacer()
+        } trailing: {
             Text(amountText)
                 .font(.body.monospacedDigit())
                 .foregroundStyle(tint)
+                .amountLine()
         }
         .accessibilityElement(children: .combine)
     }

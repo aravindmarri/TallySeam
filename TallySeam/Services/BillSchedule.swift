@@ -70,33 +70,80 @@ enum BillSchedule {
         return overdue == dueDates.count ? "Overdue Bills" : "Overdue and Upcoming Bills"
     }
 
+    /// The `dueDay` that means the last day of every month.
+    static let lastDayOfMonth = 31
+
     /// The due date one period after `dueDate`.
-    /// Monthly and yearly bills due on the last day of a month stay on the last day
-    /// (Jan 31 → Feb 29 → Mar 31), so they don't drift to the 28th or 29th.
-    /// Known limit: no anchor day is stored, so a bill on the 29th or 30th that lands on a
-    /// month's last day (Jan 30 → Feb 29) stays on the last day from then on (→ Mar 31).
+    ///
+    /// `customIntervalDays` is the interval of a custom rule. For a monthly or yearly bill the same stored number is
+    /// its day of the month (1 to 31), so a short month moves one due date and never the ones after it: due on the
+    /// 30th gives Jan 30, Feb 28, Mar 30, and 31 is the last day of every month. A bill saved before 2.2.1 has no
+    /// stored day: on a month's last day it stays on the last day, as it always did.
     /// Returns nil for a custom rule without a valid interval, and for a one-time bill, which has no next date.
     static func nextDueDate(after dueDate: Date, rule: RecurrenceRule, customIntervalDays: Int?, calendar: Calendar) -> Date? {
+        step(dueDate, by: 1, rule: rule, customIntervalDays: customIntervalDays, calendar: calendar)
+    }
+
+    /// The due date one period before `dueDate`: the exact reverse of `nextDueDate(after:)`.
+    static func previousDueDate(before dueDate: Date, rule: RecurrenceRule, customIntervalDays: Int?, calendar: Calendar) -> Date? {
+        step(dueDate, by: -1, rule: rule, customIntervalDays: customIntervalDays, calendar: calendar)
+    }
+
+    private static func step(_ dueDate: Date, by periods: Int, rule: RecurrenceRule, customIntervalDays: Int?, calendar: Calendar) -> Date? {
         switch rule {
         case .once:
             return nil
         case .weekly:
-            return calendar.date(byAdding: .day, value: 7, to: dueDate)
+            return calendar.date(byAdding: .day, value: 7 * periods, to: dueDate)
         case .custom:
             guard let n = customIntervalDays, (1...maxCustomIntervalDays).contains(n) else { return nil }
-            return calendar.date(byAdding: .day, value: n, to: dueDate)
+            return calendar.date(byAdding: .day, value: n * periods, to: dueDate)
         case .monthly, .yearly:
             let component: Calendar.Component = rule == .monthly ? .month : .year
-            guard let next = calendar.date(byAdding: component, value: 1, to: dueDate) else { return nil }
-            guard isLastDayOfMonth(dueDate, calendar: calendar) else { return next }
-            return lastDayOfMonth(containing: next, matchingTimeOf: dueDate, calendar: calendar) ?? next
+            guard let moved = calendar.date(byAdding: component, value: periods, to: dueDate) else { return nil }
+            guard let day = dueDay(stored: customIntervalDays, rule: rule, dueDate: dueDate, calendar: calendar) else { return moved }
+            return date(onDay: day, ofMonthContaining: moved, matchingTimeOf: dueDate, calendar: calendar) ?? moved
         }
+    }
+
+    /// The day of the month a monthly or yearly bill keeps, or nil for the other rules.
+    /// A stored day counts only while it agrees with the due date. When the date was set some other way since, the date
+    /// itself says the day.
+    static func dueDay(stored: Int?, rule: RecurrenceRule, dueDate: Date, calendar: Calendar) -> Int? {
+        guard rule == .monthly || rule == .yearly, let days = calendar.range(of: .day, in: .month, for: dueDate)?.count else { return nil }
+        let day = calendar.component(.day, from: dueDate)
+        if let stored, (1...lastDayOfMonth).contains(stored), min(stored, days) == day { return stored }
+        return day == days ? lastDayOfMonth : day
+    }
+
+    /// The day a bill with this due date is saved with: the chosen one while it still fits the date, otherwise the date's
+    /// own. A day kept from an earlier date never turns a new date into "the last day of every month".
+    static func chosenDay(_ day: Int?, dueDate: Date, calendar: Calendar) -> Int {
+        let own = calendar.component(.day, from: dueDate)
+        guard let day, let days = calendar.range(of: .day, in: .month, for: dueDate)?.count, min(day, days) == own else { return own }
+        return day
+    }
+
+    /// What to keep in `RecurringBill.customIntervalDays`: the interval of a custom rule, the day of a monthly or
+    /// yearly one, nothing otherwise. Read it before a due date is moved, so the day survives a short month.
+    static func storedInterval(_ stored: Int?, rule: RecurrenceRule, dueDate: Date, calendar: Calendar) -> Int? {
+        rule == .custom ? stored : dueDay(stored: stored, rule: rule, dueDate: dueDate, calendar: calendar)
+    }
+
+    /// "Monthly on the 30th", "Monthly on the last day", "Every 10 days". The day is named only when a short month moves it.
+    static func repeatText(rule: RecurrenceRule, customIntervalDays: Int?, dueDate: Date, calendar: Calendar) -> String {
+        if rule == .custom, let n = customIntervalDays { return n == 1 ? "Every day" : "Every \(n) days" }
+        guard rule == .monthly, let day = dueDay(stored: customIntervalDays, rule: rule, dueDate: dueDate, calendar: calendar), day > 28 else {
+            return rule.displayName
+        }
+        return day == lastDayOfMonth ? "Monthly on the last day" : "Monthly on the \(day)th"
     }
 
     /// The date of an earlier payment that already covers the period a payment on `paidOn` would be for, or nil.
     /// Asked before a payment is recorded, so a repeated tap or the same bill entered twice is noticed: the bill has
     /// moved on, its next due date is more than half a period away, and a payment sits less than half a period from
-    /// this one. A bill with several overdue periods can still be caught up on one day.
+    /// this one. A bill that isn't due yet is also asked about when a payment was recorded within a day, which is how a
+    /// late payment entered twice looks. A bill with several overdue periods can still be caught up on one day.
     static func earlierPayment(near paidOn: Date, payments: [Date], nextDueDate: Date, rule: RecurrenceRule, customIntervalDays: Int?,
                                calendar: Calendar) -> Date? {
         func days(_ a: Date, _ b: Date) -> Int {
@@ -104,8 +151,10 @@ enum BillSchedule {
         }
         if rule == .once { return payments.max() }
         guard let following = Self.nextDueDate(after: nextDueDate, rule: rule, customIntervalDays: customIntervalDays, calendar: calendar) else { return nil }
-        let period = days(nextDueDate, following)
-        guard days(paidOn, nextDueDate) * 2 > period else { return nil }
+        let period = days(nextDueDate, following), ahead = days(paidOn, nextDueDate)
+        guard ahead * 2 > period else {
+            return ahead > 0 ? payments.filter { abs(days($0, paidOn)) <= 1 }.max() : nil
+        }
         return payments.filter { abs(days($0, paidOn)) * 2 < period }.max()
     }
 
@@ -147,11 +196,23 @@ enum BillSchedule {
         return calendar.component(.month, from: tomorrow) != calendar.component(.month, from: date)
     }
 
-    private static func lastDayOfMonth(containing date: Date, matchingTimeOf time: Date, calendar: Calendar) -> Date? {
+    /// True when removing a payment made on `paidOn` leaves the period before `nextDueDate` owed again: no other payment
+    /// is newer, and it belonged to that period rather than to one that was skipped or caught up since.
+    static func removalReopensPeriod(paidOn: Date, otherPayments: [Date], nextDueDate: Date, rule: RecurrenceRule, customIntervalDays: Int?,
+                                     calendar: Calendar) -> Date? {
+        guard !otherPayments.contains(where: { calendar.startOfDay(for: $0) > calendar.startOfDay(for: paidOn) }),
+              let previous = previousDueDate(before: nextDueDate, rule: rule, customIntervalDays: customIntervalDays, calendar: calendar),
+              paysCurrentPeriod(paidOn: paidOn, nextDueDate: previous, rule: rule, customIntervalDays: customIntervalDays, calendar: calendar) else {
+            return nil
+        }
+        return previous
+    }
+
+    private static func date(onDay day: Int, ofMonthContaining date: Date, matchingTimeOf time: Date, calendar: Calendar) -> Date? {
         guard let days = calendar.range(of: .day, in: .month, for: date)?.count else { return nil }
         var c = calendar.dateComponents([.year, .month], from: date)
         let t = calendar.dateComponents([.hour, .minute, .second], from: time)
-        c.day = days; c.hour = t.hour; c.minute = t.minute; c.second = t.second
+        c.day = min(day, days); c.hour = t.hour; c.minute = t.minute; c.second = t.second
         return calendar.date(from: c)
     }
 }
@@ -200,6 +261,9 @@ struct BillDraft: Equatable, Sendable {
     var rule: RecurrenceRule = .monthly
     var customIntervalText = ""
     var nextDueDate: Date
+    /// The day of the month a monthly or yearly bill keeps, when the date alone doesn't say it: the 30th for a bill that
+    /// is due on February 28 this time, or `BillSchedule.lastDayOfMonth`. nil takes the day from `nextDueDate`.
+    var dueDay: Int?
     var notes = ""
     var isActive = true
     /// Auto-pay, reminder and subscription details to save with the bill. nil leaves what is stored as it is.

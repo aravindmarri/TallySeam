@@ -63,6 +63,7 @@ struct RootTabView: View {
         .sheet(item: allowanceBinding) { _ in
             DailyAllowanceSheet(currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode)
         }
+        .sheet(item: billsBinding) { BillsSheet(route: $0) }
         .task(id: shortcutToken) { openRequestedShortcut() }
         // Bill reminders follow every change to a bill (paid, edited, paused, deleted, restored from a backup)
         // and are replanned when the app comes back, so dates that have passed roll forward.
@@ -91,7 +92,7 @@ struct RootTabView: View {
     /// never interrupts saving, authentication or a warning.
     private var celebrationIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && !app.lock.isLocked
+            && app.tallyTap == nil && app.allowanceRoute == nil && app.billsRoute == nil && editorRoute == nil && !app.lock.isLocked
             && !app.lock.isAuthenticating && scenePhase == .active && app.selectedTab == .home
     }
 
@@ -99,7 +100,7 @@ struct RootTabView: View {
     /// TallySeam is unlocked and active.
     private var sheetsIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && !app.lock.isLocked
+            && app.tallyTap == nil && app.allowanceRoute == nil && app.billsRoute == nil && editorRoute == nil && !app.lock.isLocked
             && !app.lock.isAuthenticating && scenePhase == .active && app.achievements.presented == nil
     }
 
@@ -139,6 +140,10 @@ struct RootTabView: View {
 
     private var allowanceBinding: Binding<DailyAllowanceRoute?> {
         Binding(get: { app.allowanceRoute }, set: { app.allowanceRoute = $0 })
+    }
+
+    private var billsBinding: Binding<BillsRoute?> {
+        Binding(get: { app.billsRoute }, set: { app.billsRoute = $0 })
     }
 
     private var tallyTapBinding: Binding<TallyTapRoute?> {

@@ -194,6 +194,8 @@ final class TallyDailyAllowanceTests: XCTestCase {
         XCTAssertEqual(r.dailyAllowanceMinorUnits, 0)
         XCTAssertEqual(r.leftTodayMinorUnits, -500)
         XCTAssertEqual(r.status, .budgetUsedUp)
+        XCTAssertEqual(AllowanceText.headline(r), "Over budget this month")
+        XCTAssertEqual(AllowanceText.headline(evaluate(budget: 10_000, records: [record(10_000, at(3, 2))])), "Budget used up")
     }
 
     func testSpendingMoreThanTodaysShareIsOverToday() {

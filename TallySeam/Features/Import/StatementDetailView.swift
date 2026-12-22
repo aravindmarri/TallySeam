@@ -19,6 +19,7 @@ struct StatementDetailView: View {
     @State private var message: String?
     @State private var reviewing: ReviewRoute?
     @State private var showBulk = false
+    @State private var bulkCount = 0
     @State private var duplicates: [UUID: StatementTransaction] = [:]
     @State private var identicalGroups: [[UUID]] = []
     @State private var missing: [TransactionRecord] = []
@@ -50,19 +51,10 @@ struct StatementDetailView: View {
     }
 
     private var statement: ImportedStatement? { statements.first }
-    private var lineIds: Set<UUID> { Set(lines.map(\.id)) }
-    private var statementMatches: [ReconciliationMatch] { matches.filter { lineIds.contains($0.statementTransactionId) } }
-    private func primary(_ line: StatementTransaction) -> ReconciliationMatch? {
-        statementMatches.first { $0.statementTransactionId == line.id && $0.isPrimary && $0.status == .suggested }
-    }
-    private func alternatives(_ line: StatementTransaction) -> [ReconciliationMatch] {
-        statementMatches.filter { $0.statementTransactionId == line.id && !$0.isPrimary && $0.status == .suggested }
-            .sorted { $0.score > $1.score }
-    }
     private var transactionsById: [UUID: MoneyTransaction] { Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
 
-    private func passes(_ line: StatementTransaction) -> Bool {
-        let p = primary(line)
+    private func passes(_ line: StatementTransaction, _ suggestions: StatementSuggestions) -> Bool {
+        let p = suggestions.primary(line.id)
         let resolved = line.status == .matched || line.status == .created || line.status == .skipped
         switch filter {
         case .all: return true
@@ -78,11 +70,14 @@ struct StatementDetailView: View {
 
     var body: some View {
         if let statement {
+            // Once per update: with a long statement and many saved ones, looking through every match for every line
+            // stopped the screen for seconds.
+            let suggestions = StatementSuggestions(matches, lineIds: Set(lines.map(\.id)))
             List {
                 progressSection(statement)
                 StatementBalanceSection(report: StatementBalanceValidator.validate(app.statements.balanceInput(statement, lines: lines)),
                                         currencyCode: statement.currencyCode)
-                summarySection(statement)
+                summarySection(statement, suggestions)
                 matchingSection
                 if !duplicates.isEmpty || !identicalGroups.isEmpty { duplicatesSection }
                 Section {
@@ -91,9 +86,9 @@ struct StatementDetailView: View {
                     }
                     .pickerStyle(.menu)
                     let byId = transactionsById
-                    ForEach(lines.filter(passes)) { line in
+                    ForEach(lines.filter { passes($0, suggestions) }) { line in
                         Button { reviewing = ReviewRoute(id: line.id) } label: {
-                            StatementMatchRow(line: line, match: primary(line), alternatives: alternatives(line), transactionsById: byId)
+                            StatementMatchRow(line: line, match: suggestions.primary(line.id), alternatives: suggestions.alternatives(line.id), transactionsById: byId)
                         }
                         .foregroundStyle(.primary)
                     }
@@ -117,7 +112,7 @@ struct StatementDetailView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 let added = lines.filter { $0.status == .created }.count
-                Text(added > 0 ? "\(added) transaction(s) added from this statement will be deleted. Confirmed matches are released; your other transactions stay as they are."
+                Text(added > 0 ? "This deletes \(added.counted("transaction")) added from this statement. Confirmed matches are released; your other transactions stay as they are."
                                : "The statement and its suggestions are removed. Your transactions stay as they are.")
             }
             .sheet(item: $reviewing, onDismiss: loadChecks) { route in StatementLineReviewView(lineId: route.id) }
@@ -133,7 +128,6 @@ struct StatementDetailView: View {
 
     private func progressSection(_ s: ImportedStatement) -> some View {
         let done = lines.filter { $0.status == .matched || $0.status == .created || $0.status == .skipped }.count
-        let bulk = (try? app.statements.bulkConfirmCandidates(statementId: statementId).count) ?? 0
         return Section {
             ProgressView(value: lines.isEmpty ? 0 : Double(done) / Double(lines.count)) {
                 Text("\(done) of \(lines.count) lines reviewed")
@@ -141,8 +135,8 @@ struct StatementDetailView: View {
             LabeledContent("Confirmed", value: "\(lines.filter { $0.status == .matched }.count)")
             LabeledContent("Added as new", value: "\(lines.filter { $0.status == .created }.count)")
             LabeledContent("Skipped", value: "\(lines.filter { $0.status == .skipped }.count)")
-            if bulk > 0 {
-                Button { showBulk = true } label: { Label("Confirm \(bulk) Strong Matches…", systemImage: "checkmark.seal") }
+            if bulkCount > 0 {
+                Button { showBulk = true } label: { Label("Confirm \(bulkCount) Strong Matches…", systemImage: "checkmark.seal") }
             }
             switch s.reconciliationStatus {
             case .reconciled:
@@ -206,19 +200,20 @@ struct StatementDetailView: View {
     }
 
     private func loadChecks() {
+        bulkCount = (try? app.statements.bulkConfirmCandidates(statementId: statementId).count) ?? 0
         duplicates = (try? app.statements.overlappingDuplicates(statementId: statementId)) ?? [:]
         identicalGroups = (try? app.statements.identicalLineGroups(statementId: statementId)) ?? []
         missing = (try? app.statements.appTransactionsMissingFromStatement(statementId: statementId)) ?? []
     }
 
-    private func summarySection(_ s: ImportedStatement) -> some View {
+    private func summarySection(_ s: ImportedStatement, _ suggestions: StatementSuggestions) -> some View {
         let account = accounts.first { $0.id == s.accountId }
-        let primaries = lines.compactMap(primary)
+        let primaries = lines.compactMap { suggestions.primary($0.id) }
         let strong = primaries.filter { $0.strength == .strong && !$0.isAmbiguous }.count
         let possible = primaries.filter { $0.strength == .possible }.count
         let weak = primaries.filter { $0.strength == .weak }.count
         let ambiguous = primaries.filter(\.isAmbiguous).count
-        let none = lines.filter { primary($0) == nil }.count
+        let none = lines.count - primaries.count
         return Section {
             LabeledContent("Account", value: account.map { "\($0.nickname) · \($0.accountType.displayName)" } ?? "—")
             LabeledContent("Type", value: s.documentKind.displayName)
@@ -258,6 +253,7 @@ struct StatementDetailView: View {
     private func refresh() {
         do {
             try app.statements.refreshSuggestions(statementId: statementId, config: ReconciliationPreferences.config())
+            loadChecks()
             message = "Suggestions updated."
         } catch { message = error.localizedDescription }
     }

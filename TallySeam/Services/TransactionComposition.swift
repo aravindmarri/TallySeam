@@ -102,6 +102,8 @@ struct ObligationSetup: Codable, Equatable, Hashable, Sendable {
     var amountVaries = false
     /// The due date for something not paid yet, or the next one after this payment. nil is worked out.
     var dueDate: Date?
+    /// `BillSchedule.lastDayOfMonth` when it is due on the last day of every month. nil keeps the day of the due date.
+    var dueDay: Int?
     var paysAutomatically = false
     var remindersOn = true
     var startedOn: Date?
@@ -124,10 +126,18 @@ struct ObligationSetup: Codable, Equatable, Hashable, Sendable {
         return ""
     }
 
+    /// The day of the month it keeps. Worked out from a payment on the 30th, the next due date may be February 28: the
+    /// 30th is what is kept.
+    func resolvedDueDay(paidOn: Date, calendar: Calendar) -> Int? {
+        if let dueDay { return dueDay }
+        guard isPaid, dueDate == nil else { return nil }
+        return BillSchedule.dueDay(stored: nil, rule: rule, dueDate: paidOn, calendar: calendar)
+    }
+
     /// The due date it is saved with: the first one for something unpaid, the one after this payment otherwise.
-    /// A paid one-time bill keeps its payment date.
+    /// Nothing is due before a free trial ends. A paid one-time bill keeps its payment date.
     func resolvedDueDate(paidOn: Date, now: Date, calendar: Calendar) -> Date? {
-        if !isPaid { return dueDate ?? paidOn }
+        if !isPaid { return dueDate ?? trialEndsOn.map { max($0, paidOn) } ?? paidOn }
         if rule == .once { return paidOn }
         return dueDate ?? BillSchedule.firstDueDate(afterPayment: paidOn, rule: rule, customIntervalDays: customIntervalDays, now: now, calendar: calendar)
     }
@@ -201,14 +211,18 @@ enum ObligationDuplicate: Error, Equatable, Hashable, Sendable, LocalizedError {
     case nameAlreadyUsed(id: UUID, title: String, kind: ObligationKind)
     /// The same amount at the same place is already recorded within a day.
     case paymentAlreadyRecorded(id: UUID, title: String, on: Date)
+    /// Not a duplicate, but asked the same way: the payment is below the expected amount, and recording it finishes the
+    /// period. nil when the bill has no later date.
+    case lessThanExpected(title: String, paid: Int64, expected: Int64, currencyCode: String, nextDueDate: Date?)
 
-    enum Check: String, CaseIterable, Sendable { case period, name, payment }
+    enum Check: String, CaseIterable, Sendable { case period, name, payment, amount }
 
     var check: Check {
         switch self {
         case .periodAlreadyPaid: .period
         case .nameAlreadyUsed: .name
         case .paymentAlreadyRecorded: .payment
+        case .lessThanExpected: .amount
         }
     }
 
@@ -217,6 +231,7 @@ enum ObligationDuplicate: Error, Equatable, Hashable, Sendable, LocalizedError {
         case .periodAlreadyPaid: "Already Paid?"
         case .nameAlreadyUsed(_, _, let kind): "\(kind.title) Already Set Up?"
         case .paymentAlreadyRecorded: "Already Recorded?"
+        case .lessThanExpected: "Less Than Expected"
         }
     }
 
@@ -230,7 +245,42 @@ enum ObligationDuplicate: Error, Equatable, Hashable, Sendable, LocalizedError {
             return "You already have a \(kind.noun) called \(title). Record a payment for it, or set up another one."
         case let .paymentAlreadyRecorded(_, title, on):
             return "\(title) for the same amount is already recorded on \(ObligationText.day(on, now: now, calendar: calendar, locale: locale)). Use that one, or record another."
+        case let .lessThanExpected(title, paid, expected, code, next):
+            func money(_ v: Int64) -> String { CurrencyMath.format(v, currencyCode: code, locale: locale) }
+            let after = next.map { "moves to \(ObligationText.day($0, now: now, calendar: calendar, locale: locale))" } ?? "is finished"
+            return "\(money(paid)) is \(money(expected - paid)) less than the \(money(expected)) expected for \(title). If you record it, this payment counts as paid in full and \(title) \(after). TallySeam doesn't keep track of the rest."
         }
+    }
+}
+
+/// The questions the person already answered about an entry. An answer is for the entry it was asked about: when the
+/// amount, the name, the day or the bill changes, it is asked again.
+struct ObligationAnswers: Equatable, Sendable {
+    private var checks: Set<ObligationDuplicate.Check> = []
+    private var draft: TransactionDraft?
+    private var choice: ObligationChoice = .none
+
+    init() {}
+
+    mutating func allow(_ check: ObligationDuplicate.Check, draft: TransactionDraft, choice: ObligationChoice) {
+        checks = allowed(draft: draft, choice: choice).union([check])
+        self.draft = draft
+        self.choice = choice
+    }
+
+    func allowed(draft: TransactionDraft, choice: ObligationChoice) -> Set<ObligationDuplicate.Check> {
+        self.draft == draft && self.choice == choice ? checks : []
+    }
+}
+
+extension TransactionDraft {
+    /// Clears what an earlier choice of bill filled in and nobody changed since, so the next choice fills in its own.
+    /// What was typed or chosen stays.
+    mutating func clearValues(filledFrom o: ObligationOption) {
+        if let expected = o.expectedAmountMinorUnits, o.currencyCode == currencyCode, amountMinorUnits == expected { amountText = "" }
+        if merchant == o.title { merchant = "" }
+        if categoryId == o.categoryId { categoryId = nil }
+        if paymentMethodId == o.paymentMethodId { paymentMethodId = nil }
     }
 }
 
@@ -284,7 +334,7 @@ enum ObligationText {
             return nil
         case .create(let s):
             if !s.isPaid {
-                let due = day(s.dueDate ?? draft.date, now: now, calendar: calendar, locale: locale)
+                let due = day(s.resolvedDueDate(paidOn: draft.date, now: now, calendar: calendar) ?? draft.date, now: now, calendar: calendar, locale: locale)
                 return s.kind == .bill ? "This bill is scheduled for \(due). No payment will be recorded today."
                                        : "This subscription starts on \(due). No payment will be recorded today."
             }

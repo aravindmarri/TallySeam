@@ -70,21 +70,19 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
                       t.transactionType == .expense || t.transactionType == .transfer, !t.isRefund else { throw BackupError.invalidContents }
                 if let a = p.allocation { guard a.isValid(forPayment: t.amountMinorUnits) else { throw BackupError.invalidContents } }
             }
+            // Versions 2.1 and 2.2 could store a debt that is due before it was made, was repaid by more than its amount
+            // after an edit, or has a repayment linked in another currency. Such a debt is restored exactly as it was on
+            // the other iPhone: refusing it would refuse everything else in the backup with it.
             for d in debts {
-                try LiabilityRules.validate(d)
-                if let id = d.transactionId { guard let t = byTransaction[id], t.currencyCode == d.currencyCode else { throw BackupError.invalidContents } }
+                var checked = d
+                checked.dueDate = nil
+                try LiabilityRules.validate(checked)
+                if let id = d.transactionId { guard byTransaction[id] != nil else { throw BackupError.invalidContents } }
             }
             for e in debtEntries {
                 try LiabilityRules.validate(e)
-                guard let debt = debtById[e.debtId] else { throw BackupError.invalidContents }
-                if let id = e.transactionId { guard let t = byTransaction[id], t.currencyCode == debt.currencyCode else { throw BackupError.invalidContents } }
-            }
-            for d in debts {
-                // What was paid back or let go can't be more than was lent or borrowed.
-                let mine = debtEntries.filter { $0.debtId == d.id }
-                let added = mine.filter { $0.kind == .increase }.map(\.amountMinorUnits).clampedSum()
-                let reduced = mine.filter { $0.kind == .repayment || $0.kind == .forgiven }.map(\.amountMinorUnits).clampedSum()
-                guard reduced <= d.originalMinorUnits.addingClamped(added) else { throw BackupError.invalidContents }
+                guard debtById[e.debtId] != nil else { throw BackupError.invalidContents }
+                if let id = e.transactionId { guard byTransaction[id] != nil else { throw BackupError.invalidContents } }
             }
             for c in classifications {
                 guard let t = byTransaction[c.transactionId], (c.counterparty?.count ?? 0) <= maxText else { throw BackupError.invalidContents }
@@ -94,7 +92,7 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
                 guard (c.purpose == .loanPayment) == paymentTransactions.contains(c.transactionId) else { throw BackupError.invalidContents }
                 if let id = c.loanId { guard let loan = loanById[id], loan.currencyCode == t.currencyCode else { throw BackupError.invalidContents } }
                 if c.purpose.needsLoan { guard c.loanId != nil else { throw BackupError.invalidContents } }
-                if let id = c.personalDebtId { guard let debt = debtById[id], debt.currencyCode == t.currencyCode else { throw BackupError.invalidContents } }
+                if let id = c.personalDebtId { guard debtById[id] != nil else { throw BackupError.invalidContents } }
                 if c.purpose.needsPersonalDebt { guard c.personalDebtId != nil else { throw BackupError.invalidContents } }
                 if let id = c.linkedTransactionId {
                     guard c.purpose.canLinkExpense, id != c.transactionId, let expense = byTransaction[id], expense.transactionType == .expense,
@@ -121,7 +119,8 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
     /// Everything left out is counted in `skipped`, so the summary can say so.
     @MainActor
     func restore(into context: ModelContext, addedTransactionIds: Set<UUID>,
-                 knownPaymentMethodIds: Set<UUID>) throws -> (loans: Int, payments: Int, debts: Int, purposes: Int, skipped: Int) {
+                 knownPaymentMethodIds: Set<UUID>) throws -> (loans: Int, payments: Int, debts: Int, purposes: Int, skipped: Int,
+                                                                loansWithoutPayments: Int) {
         var skipped = 0
         let existingLoans = try context.fetch(FetchDescriptor<LoanAccount>())
         let existingLoanIds = Set(existingLoans.map(\.id))
@@ -134,8 +133,9 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
             guard !existingLoanIds.contains(l.id), loanCount < LoanRecord.maximumLoans else { skipped += 1; continue }
             var copy = l
             if let card = copy.cardPaymentMethodId {
-                guard !trackedCards.contains(card), knownPaymentMethodIds.contains(card) else { skipped += 1; continue }
-                trackedCards.insert(card)
+                guard !trackedCards.contains(card) else { skipped += 1; continue }
+                // The card itself was deleted: the loan is still owed.
+                if knownPaymentMethodIds.contains(card) { trackedCards.insert(card) } else { copy.cardPaymentMethodId = nil }
             }
             if let method = copy.paymentMethodId, !knownPaymentMethodIds.contains(method) { copy.paymentMethodId = nil }
             if let bill = copy.billId, !knownBills.contains(bill) { copy.billId = nil }
@@ -154,8 +154,14 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
             context.insert(LoanRateChange(record: c))
         }
         var addedPayments = Set<UUID>()
+        var loansWithoutPayments = Set<UUID>()
         for p in payments {
-            guard addedLoans.contains(p.loanId), addedTransactionIds.contains(p.transactionId) else { skipped += 1; continue }
+            guard addedLoans.contains(p.loanId), addedTransactionIds.contains(p.transactionId) else {
+                // The loan comes back but its payment's transaction was already here, so its balance is higher than it was.
+                if addedLoans.contains(p.loanId) { loansWithoutPayments.insert(p.loanId) }
+                skipped += 1
+                continue
+            }
             context.insert(LoanPayment(record: p))
             addedPayments.insert(p.transactionId)
         }
@@ -190,6 +196,6 @@ struct BackupLiabilityData: Codable, Equatable, Sendable {
             context.insert(TransactionClassification(record: copy))
             purposes += 1
         }
-        return (addedLoans.count, addedPayments.count, addedDebts.count, purposes, skipped)
+        return (addedLoans.count, addedPayments.count, addedDebts.count, purposes, skipped, loansWithoutPayments.count)
     }
 }

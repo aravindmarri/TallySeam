@@ -110,8 +110,15 @@ enum MoneyWrappedService {
             return DateRange(start: calendar.date(byAdding: .month, value: -1, to: range.start) ?? range.start, end: range.start)
         case .year:
             return DateRange(start: calendar.date(byAdding: .year, value: -1, to: range.start) ?? range.start,
-                             end: calendar.date(byAdding: .year, value: -1, to: range.end) ?? range.start)
+                             end: sameDayLastYear(range.end, calendar: calendar) ?? range.start)
         }
+    }
+
+    /// The end of the same calendar day a year earlier. `end` is the start of the day after it, so February 28 of a leap
+    /// year (end February 29) compares through February 28, not 27.
+    private static func sameDayLastYear(_ end: Date, calendar: Calendar) -> Date? {
+        guard let lastDay = calendar.date(byAdding: .day, value: -1, to: end), let earlier = calendar.date(byAdding: .year, value: -1, to: lastDay) else { return nil }
+        return calendar.dayRange(containing: earlier).end
     }
 
     static func story(_ period: WrappedPeriod, input: WrappedInput) -> WrappedStory {

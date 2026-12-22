@@ -50,7 +50,10 @@ January 22."
 - **Converting or linking changes no total.** The recorded transaction keeps its id, amount, account, date, receipt,
   notes, split and statement match. A payment made into a subscription moves to the Subscriptions category.
 - **Linking an older payment adds it to the history** and leaves the due date where it is.
-- **Unlinking keeps the transaction** as an ordinary expense and keeps the due date. A one-time bill is owed again.
+- **Unlinking or deleting a bill's payment makes its period owed again**, when that payment had moved the due date and
+  nothing changed the schedule since. Unlinking keeps the transaction as an ordinary expense. A one-time bill is owed again.
+- **A monthly or yearly bill keeps its day.** Due on the 30th, it falls on February 28 and then on March 30. A bill on a
+  month's last day can be set to the last day of every month.
 - **Pausing and cancelling keep every payment.** Cancelling also stores the date. Resuming skips due dates that passed
   while it was stopped.
 - **Editing the amount changes what is expected next**, never a payment that was made.
@@ -62,12 +65,13 @@ January 22."
 Suggestions come from the person's own bills and the merchant's name, on the iPhone. They are an offer above the form;
 nothing is set up, linked or made repeating until it is tapped.
 
-Three questions are asked before a save, and the person can answer "record anyway":
+Four questions are asked before a save, and the person can answer "record anyway":
 
 | Question | Asked when |
 |---|---|
 | Already Paid? | The period this payment is for already has one |
 | Already Set Up? | An active bill or subscription in the same currency has this name |
+| Less Than Expected? | The payment is below the bill's expected amount and would finish its period |
 | Already Recorded? | The same amount at the same place is recorded within a day, whether typed, read from a receipt or imported |
 
 A repeated tap or a retry is refused outright: an entry's payment (or its bill, when nothing was paid) is stored under
@@ -87,9 +91,7 @@ that rule: it says the backup is too new instead of changing the bill. Older bac
 
 ## Known limits
 
-- No anchor day is stored, so a monthly bill due on the 29th or 30th that passes through February stays on the last
-  day of the month from then on. The due date can be edited.
-- A payment of a different amount still covers its period. Partial payments aren't tracked.
+- Partial payments aren't tracked: a smaller payment is asked about and then finishes its period.
 - Changing how often a bill repeats applies from its next due date on.
 
 ## Code and tests

@@ -1,42 +1,48 @@
-TallySeam is a private, offline money tracker for iPhone. Record your income and expenses, scan receipts, import bank and card statements, and see where your money goes. Your records stay on your iPhone unless you export them.
+TallySeam is a private, offline money tracker for iPhone. Record your income and expenses, scan receipts, import bank and card statements, keep track of loans and bills, and see where your money goes. Your records stay on your iPhone unless you export or share them.
 
 PRIVATE BY DESIGN
-- Works fully offline, including in Airplane Mode. The app makes no network requests.
+- Works offline, including in Airplane Mode. TallySeam has no server and sends your records nowhere.
 - No account, no ads, no analytics and no tracking.
 - Your records are stored on your iPhone and protected by iOS Data Protection. There is no cloud sync.
 - Optional app lock with Face ID, Touch ID or your device passcode.
 
-TRACK INCOME AND EXPENSES
-- Add transactions with a category, payment method, merchant and notes.
-- Mark refunds and transfers so they are counted correctly.
-- Filter and search your history.
-
-SCAN RECEIPTS
-- Take a photo of a receipt, or pick a photo or screenshot.
-- The text is read on your iPhone. You check every field before it is saved.
+RECORD YOUR WAY
+- Quick Add for expenses, income and transfers, with a category, payment method, merchant and notes.
+- Say or type a sentence such as "spent 12 dollars on lunch". Speech is recognized on your iPhone and the recording is not kept.
+- Scan a receipt, or pick a photo or payment screenshot. The text is read on your iPhone.
+- Optional: use your own automation in the Shortcuts app to prepare a draft when you pay. Off by default.
+- You review every entry before it is saved.
 
 IMPORT STATEMENTS
-- Import bank and credit card statements as PDF, CSV or text files.
-- Preview every line before anything is saved. CSV rows that look like transactions already in the app are left out unless you choose to include them.
+- Import bank and credit card statements as PDF, CSV or text files, and preview every line first.
 - Match statement lines to your transactions and check that the statement balances.
 
 BUDGETS, BILLS AND REPORTS
-- Set monthly budgets by category and see your progress.
-- Track recurring bills and subscriptions. Turn on local bill reminders if you want them; they are off by default.
-- See charts and monthly summaries of your spending and income.
-- Keep simple records of investments and shared expenses.
+- Monthly budgets, a daily allowance worked out from your own budget, and savings goals.
+- Recurring bills and subscriptions, with optional local reminders that are off by default.
+- Charts, monthly summaries and plain-language insights from your own records.
+- Simple records of investments, shared expenses, exchange rates you enter and money sent abroad.
+
+LOANS AND DEBTS
+- Keep a record of loans you already have, and of money lent to or borrowed from people you know.
+- Record how a payment splits into principal, interest and fees, so principal is not counted as spending.
+- Repayment schedules and extra payment results are estimates from the numbers you enter.
+
+DAILY HABITS
+- Review your day in a few taps, and find drafts and receipts waiting in the Financial Inbox.
+- Achievements, flexible streaks and a weekly, monthly or yearly recap.
 
 YOUR DATA, YOUR CONTROL
-- Export an encrypted backup protected by your password (AES-256-GCM). You choose where the file is saved.
-- Restoring a backup only adds items that are not already on your iPhone.
-- Export your transactions as a CSV file for a spreadsheet. CSV files are not encrypted.
-- Delete All Data erases your records and receipt images when you want a fresh start.
+- Export an encrypted backup protected by your password (AES-256-GCM). Restoring only adds items that are not already on your iPhone.
+- Export your transactions as a CSV file. CSV files are not encrypted.
+- Share an encrypted snapshot of the totals you choose with family, as a file with its own passphrase.
+- Delete All Data erases your records and receipt images.
 
 OPTIONAL SUGGESTIONS
-On a supported iPhone with iOS 26 and Apple Intelligence turned on, you can choose to get a suggested merchant name and category, with a short explanation, when you review a statement line. This runs on your iPhone only and is off by default. A suggestion is applied only when you tap it. On other iPhones, built-in rules give suggestions instead.
+On a supported iPhone with iOS 26 or later and Apple Intelligence turned on, you can choose to get a suggested merchant and category for a statement line, and a short written summary of your insights. Both run on your iPhone only and are off by default. Other iPhones use built-in rules.
 
 WHAT TALLYSEAM IS NOT
-TallySeam is a personal record-keeping app. It does not connect to banks, move money, trade, lend or give financial advice. It is not a bank, broker or financial institution.
+TallySeam is a personal record-keeping app. It does not connect to banks, move money, trade, offer or arrange loans, or give financial advice. It is not a bank, broker, lender or financial institution.
 
 OPEN SOURCE
 The source code is available under the Apache License 2.0. The TallySeam name and icon are reserved.

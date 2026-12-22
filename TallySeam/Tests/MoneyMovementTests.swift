@@ -100,9 +100,10 @@ final class MoneyMovementTests: XCTestCase {
         XCTAssertEqual(out.first, .expense)
         XCTAssertEqual(into.first, .income)
         for p in [TransactionPurpose.giftGiven, .familySupport, .splitSettlement, .moneyLent, .borrowedMoneyRepaid] { XCTAssertTrue(out.contains(p)) }
-        for p in [TransactionPurpose.giftReceived, .familySupport, .reimbursement, .splitSettlement, .moneyBorrowed, .loanRepaymentReceived] {
+        for p in [TransactionPurpose.giftReceived, .familySupport, .reimbursement, .moneyBorrowed, .loanRepaymentReceived] {
             XCTAssertTrue(into.contains(p))
         }
+        XCTAssertFalse(into.contains(.splitSettlement), "Money received for a split goes through Settle Up: here it would count as income and leave the debt")
         for p in out { XCTAssertTrue(p.directions.contains(.moneyOut), "\(p) must fit money out.") }
         for p in into { XCTAssertTrue(p.directions.contains(.moneyIn), "\(p) must fit money in.") }
         XCTAssertTrue(MovementPurposes.choices(for: .transfer).isEmpty)
