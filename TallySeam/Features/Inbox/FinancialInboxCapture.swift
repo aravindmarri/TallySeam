@@ -44,7 +44,6 @@ struct FinancialInboxCaptureModifier: ViewModifier {
     @State private var photoItem: PhotosPickerItem?
     @State private var review: ReceiptReviewState?
     @State private var quickCapture: QuickCaptureRoute?
-    @State private var editorRoute: TransactionEditorRoute?
     @State private var errorMessage: String?
 
     func body(content: Content) -> some View {
@@ -86,10 +85,9 @@ struct FinancialInboxCaptureModifier: ViewModifier {
             }
             .onChange(of: scanner.isProcessing) { _, busy in capture.isProcessing = busy }
             .sheet(item: $review) { ReceiptReviewView(state: $0) }
-            .sheet(item: $quickCapture, onDismiss: openPendingEditor) { route in
-                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
+            .sheet(item: $quickCapture) { route in
+                QuickCaptureView(route: route, currencyCode: currency, app: app)
             }
-            .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .overlay {
                 if scanner.isProcessing {
                     VStack(spacing: 12) {
@@ -140,10 +138,22 @@ struct FinancialInboxCaptureModifier: ViewModifier {
         }
         review = state
     }
+}
 
-    private func openPendingEditor() {
-        guard let route = app.pendingEditorRoute else { return }
-        app.pendingEditorRoute = nil
-        editorRoute = route
+/// "Receipt" wherever it is offered: take or choose a photo right here, without leaving the screen or losing what was
+/// typed. Pair it with `financialInboxCapture` on the same screen.
+struct ReceiptCaptureMenu<Content: View>: View {
+    @Binding var capture: FinancialInboxCapture
+    @ViewBuilder let label: () -> Content
+
+    var body: some View {
+        if capture.cameraAvailable {
+            Menu {
+                Button { capture.start(.camera) } label: { Label("Take a Photo", systemImage: "camera") }
+                Button { capture.start(.photoLibrary) } label: { Label("Choose a Photo", systemImage: "photo") }
+            } label: { label() }
+        } else {
+            Button { capture.start(.photoLibrary) } label: { label() }
+        }
     }
 }

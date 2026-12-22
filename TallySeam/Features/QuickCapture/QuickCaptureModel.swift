@@ -11,6 +11,10 @@ enum QuickCaptureRoute: Identifiable, Equatable {
     case newOnDay(TransactionType, DayKey)
     /// From the Financial Inbox: finish an unfinished entry. Saving records it and removes the draft.
     case draft(InboxDraftRecord)
+    /// A new bill or subscription, from their own screens.
+    case newObligation(ObligationKind)
+    /// A payment of a bill or subscription that is already set up, by its id.
+    case payObligation(UUID)
 
     var id: String {
         switch self {
@@ -18,6 +22,8 @@ enum QuickCaptureRoute: Identifiable, Equatable {
         case .repeating(let r): "repeat-\(r.id)"
         case .newOnDay(let t, let day): "day-\(day.string)-\(t.rawValue)"
         case .draft(let d): "draft-\(d.id)"
+        case .newObligation(let k): "new-\(k.rawValue)"
+        case .payObligation(let id): "pay-\(id)"
         }
     }
 
@@ -72,6 +78,9 @@ enum QuickCaptureLoader {
         var debts: [MovementDebt] = []
         /// What a repeated transaction or a resumed inbox draft was for, by its id.
         var carried: [UUID: CarriedPurpose] = [:]
+        /// The active bills and subscriptions a payment can belong to, and the subscription types (2.2).
+        var obligations: [ObligationOption] = []
+        var subscriptionTypes: [SubscriptionTypeOption] = []
     }
 
     static func load(context: ModelContext, limit: Int = historyLimit, carryingFor ids: [UUID] = []) throws -> Snapshot {
@@ -97,7 +106,9 @@ enum QuickCaptureLoader {
             }
         }
         return Snapshot(records: records, categories: categories, methods: methods, isComplete: records.count < limit,
-                        loans: liabilities.loans, debts: liabilities.debts, carried: carried)
+                        loans: liabilities.loans, debts: liabilities.debts, carried: carried,
+                        obligations: (try? ObligationRepository(context: context).options()) ?? [],
+                        subscriptionTypes: (try? SubscriptionTypeOption.all(context: context)) ?? [])
     }
 
     /// Transactions on one day, for duplicate hints when the user picks a date older than the loaded history.
@@ -129,6 +140,8 @@ final class QuickCaptureModel {
         case saved(TransactionRecord)
         /// Saved to the Financial Inbox as an unfinished entry. Not a transaction, not in any total.
         case savedToInbox(InboxDraftRecord)
+        /// A bill or subscription was set up and nothing was paid, so there is no transaction.
+        case scheduled(title: String, kind: ObligationKind)
     }
 
     private(set) var phase: Phase = .editing
@@ -152,6 +165,34 @@ final class QuickCaptureModel {
     private let drafts: (any InboxDraftSaving)?
     /// Loan payments, purposes and personal debts (Quick Add 3.0). nil keeps Quick Add to ordinary entries.
     private let movements: (any MoneyMovementSaving)?
+    /// Bills and subscriptions recorded with the entry (2.2). nil leaves them out.
+    private let obligations: (any ObligationSaving)?
+
+    // MARK: Bill and subscription state (2.2)
+
+    /// The bill or subscription this entry creates or pays.
+    private(set) var obligation: ObligationChoice = .none
+    private(set) var obligationOptions: [ObligationOption] = []
+    private(set) var subscriptionTypes: [SubscriptionTypeOption] = []
+    /// A likely duplicate, asked about once before anything is saved.
+    var pendingDuplicate: ObligationDuplicate?
+    /// The duplicate questions the person answered for this entry.
+    private var allowedDuplicates: Set<ObligationDuplicate.Check> = []
+    /// What the last save did to a bill or subscription, for the saved screen and Undo.
+    private(set) var lastObligation: ObligationReceipt?
+    /// The entry's own id, so a repeated tap or a retry never records it twice.
+    private(set) var entryId = UUID()
+    /// True once a loan or card payment was chosen as what an expense is for: the choices stay in view.
+    private(set) var kindChosen = false
+    private var dismissedSuggestion: ObligationSuggestion?
+    /// The bill set-up put aside while the entry is income or a transfer.
+    private var obligationForExpense: ObligationChoice = .none
+    private var pendingObligation: UUID?
+    private var choosingLoan = false
+    /// The Subscriptions category was filled in by choosing Subscription, not by the person.
+    private var categoryFromKind = false
+    /// The inbox draft a bill or subscription save finished, so Undo can put it back.
+    private var finishedWithObligation: (InboxDraftRecord, CarriedPurpose?)?
 
     // MARK: Money movement state (Quick Add 3.0)
 
@@ -200,7 +241,9 @@ final class QuickCaptureModel {
     private var oldestLoadedDay: Date?
 
     init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil,
-         movements: (any MoneyMovementSaving)? = nil, calendar: Calendar = .current, now: Date = .now) {
+         movements: (any MoneyMovementSaving)? = nil, obligations: (any ObligationSaving)? = nil, calendar: Calendar = .current,
+         now: Date = .now) {
+        self.obligations = obligations
         self.saver = saver
         self.drafts = drafts
         self.movements = movements
@@ -235,6 +278,14 @@ final class QuickCaptureModel {
             resumingDraft = r
             userChoseCategory = r.categoryId != nil
             userChoseMethod = r.paymentMethodId != nil
+        case .newObligation(let kind):
+            draft = QuickCaptureDrafts.new(type: .expense, currencyCode: currencyCode, now: now)
+            entry = AmountEntry(currencyCode: currencyCode)
+            obligation = .create(ObligationSetup(kind: kind, isPaid: false))
+        case .payObligation(let id):
+            draft = QuickCaptureDrafts.new(type: .expense, currencyCode: currencyCode, now: now)
+            entry = AmountEntry(currencyCode: currencyCode)
+            pendingObligation = id
         }
     }
 
@@ -251,6 +302,8 @@ final class QuickCaptureModel {
         methods = snapshot.methods
         loans = snapshot.loans
         debts = snapshot.debts
+        obligationOptions = snapshot.obligations
+        subscriptionTypes = snapshot.subscriptionTypes
         recentExpenses = snapshot.records.filter { $0.transactionType == .expense && !$0.isRefund }
             .sorted { ($1.transactionDate, $1.id.uuidString) < ($0.transactionDate, $0.id.uuidString) }
             .prefix(40)
@@ -267,6 +320,11 @@ final class QuickCaptureModel {
             if resumingDraft != nil { dropStaleDraftChoices() }
             suggestDefaultMethod()
             if let id = resumingDraft?.id, let c = snapshot.carried[id] { applyCarried(c, keepsBreakdownAndLink: true) }
+            if case .create(let setup) = obligation { fitCategory(to: setup.kind) }
+            if let id = pendingObligation {
+                pendingObligation = nil
+                payObligation(id)
+            }
         }
     }
 
@@ -279,10 +337,63 @@ final class QuickCaptureModel {
         return CarriedPurpose(plan: plan) { id in debts.first { $0.id == id }?.direction }
     }
 
+    /// The whole entry as it stands, for the full editor. A loan payment and money sent to a person are money out, so
+    /// they are handed over as the expense they are saved as, not as a transfer between the person's own accounts.
+    var composition: TransactionComposition {
+        var d = draftForSaving
+        let carried = carriedPurpose
+        if carried != nil, let plan = movementPlan(from: d) {
+            switch plan {
+            case .loanPayment:
+                d.type = .expense
+                d.transferDestinationPaymentMethodId = nil
+                d.categoryId = nil
+            case .entry(let out, _, _), .newDebt(let out, _, _), .debtEntry(let out, _, _, _):
+                d = out
+            }
+        }
+        d.title = draft.title
+        return TransactionComposition(entryId: entryId, draft: d, carried: carried, obligation: obligation, inboxDraftId: resumingDraft?.id)
+    }
+
+    /// Takes the entry back from the full editor with everything typed there. Details Quick Add doesn't show (the month
+    /// it counts in, a receipt) stay on the entry.
+    func adopt(_ c: TransactionComposition) {
+        guard phase == .editing, c.draft.type != .adjustment else { return }
+        entryId = c.entryId
+        currencyBeforeSelection = nil
+        resetMovement()
+        draft = c.draft
+        // The text as it was typed when Quick Add can show it; otherwise ("1,234.50") the same amount written its way.
+        let code = c.draft.currencyCode
+        let value = CurrencyMath.parseTyped(c.draft.amountText, currencyCode: code)
+        let asTyped = AmountEntry(text: c.draft.amountText, currencyCode: code)
+        entry = asTyped.flatMap { $0.minorUnits == value ? $0 : nil } ?? value.map { AmountEntry(minorUnits: $0, currencyCode: code) }
+            ?? AmountEntry(currencyCode: code)
+        let typed = entry
+        obligation = c.obligation
+        obligationForExpense = .none
+        userChoseCategory = draft.categoryId != nil
+        userChoseMethod = draft.paymentMethodId != nil
+        provenance = QuickCaptureProvenance()
+        syncDestinationFromDraft()
+        if let carried = c.carried {
+            applyCarried(carried, keepsBreakdownAndLink: true)
+            // A purpose's own money direction is kept; a loan is paid from Quick Add as a transfer to it.
+            if draft.currencyCode == typed.currencyCode { entry = typed }
+        }
+        kindChosen = destination.map { if case .loan = $0 { return true } else { return false } } ?? false
+        draft.amountText = entry.text
+    }
+
     /// Puts back what a repeated transaction or a saved draft was for. Only a loan or person that still exists (and
     /// is still open) is chosen again; otherwise the entry stays ordinary and the person chooses.
     func applyCarried(_ c: CarriedPurpose, keepsBreakdownAndLink: Bool) {
         guard phase == .editing else { return }
+        if let kept = c.obligation, obligations != nil, draft.type == .expense {
+            // A bill that was deleted or paused since can't be paid here: the entry stays ordinary.
+            if case .payExisting(let id) = kept, !obligationOptions.contains(where: { $0.id == id }) { obligation = .none } else { obligation = kept }
+        }
         switch c.purpose {
         case .loanPayment:
             guard let id = c.loanId, let loan = loans.first(where: { $0.id == id }) else { return }
@@ -345,7 +456,9 @@ final class QuickCaptureModel {
     /// A payment a Shortcuts automation captured (Phase 10). It is finished only in the Tally Tap review, which asks
     /// whether it went through; the inbox never opens it here, and saving or the full editor refuse it if it arrives.
     var isCapturedPayment: Bool { resumingDraft?.source.needsPaymentConfirmation == true }
-    var canSave: Bool { phase == .editing && (entry.minorUnits ?? 0) > 0 && issues.isEmpty && !needsHandOff }
+    var canSave: Bool {
+        phase == .editing && ((entry.minorUnits ?? 0) > 0 || needsNoAmount) && issues.isEmpty && obligationIssues.isEmpty && !needsHandOff
+    }
 
     /// "Finish Later" is offered for expenses and income when the inbox is available.
     /// A loan payment can be finished later too: it is kept as an expense with the loan beside it, and becomes a payment
@@ -442,7 +555,10 @@ final class QuickCaptureModel {
         draft.merchant = kept.merchant
         draft.title = kept.title
         draft.notes = kept.notes
+        if draft.type == .expense { obligationForExpense = obligation }
         draft.type = type
+        obligation = type == .expense ? obligationForExpense : .none
+        kindChosen = false
         if let c = draft.categoryId, categoryKinds[c] != type.categoryKind {
             draft.categoryId = nil
             userChoseCategory = false
@@ -491,7 +607,7 @@ final class QuickCaptureModel {
     func setNotes(_ text: String) { if phase == .editing { draft.notes = text } }
     /// The description (the transaction's title). Optional: a blank one is filled from the category or purpose.
     func setDescription(_ text: String) { if phase == .editing { draft.title = text } }
-    func setRefund(_ on: Bool) { if phase == .editing, draft.type == .income || draft.type == .expense { draft.isRefund = on } }
+    func setRefund(_ on: Bool) { if phase == .editing, draft.type == .income || draft.type == .expense { draft.isRefund = on; if on { obligation = .none } } }
     func setDate(_ date: Date) { if phase == .editing { draft.date = date } }
 
     /// Keeps the digits when they fit the new currency, otherwise clears the amount. Never converts.
@@ -509,6 +625,7 @@ final class QuickCaptureModel {
 
     func applyFavorite(_ f: QuickCaptureFavorite, now: Date = .now) {
         guard phase == .editing else { return }
+        obligation = .none
         let keepAmount = f.currencyCode == entry.currencyCode ? entry : AmountEntry(currencyCode: f.currencyCode)
         var d = QuickCaptureDrafts.from(f, now: now)
         d.date = draft.date
@@ -532,6 +649,7 @@ final class QuickCaptureModel {
 
     func applyRepeat(_ r: TransactionRecord, now: Date = .now) {
         guard phase == .editing else { return }
+        obligation = .none
         draft = QuickCaptureDrafts.repeating(r, now: pinnedDate ?? now, categoryKinds: categoryKinds, activeMethodIds: Set(activeMethods.map(\.id)))
         entry = AmountEntry(minorUnits: r.amountMinorUnits, currencyCode: r.currencyCode)
         draft.amountText = entry.text
@@ -587,12 +705,23 @@ final class QuickCaptureModel {
             errorMessage = first.message
             return
         }
+        if let first = obligationIssues.first {
+            errorMessage = first.errorDescription
+            return
+        }
         guard !needsHandOff else { return }
         phase = .saving
         // A blank description and merchant are fine: the title comes from the category, the purpose or the type
         // (`TransactionDraft.makeRecord`), and the merchant is never made up.
-        let toSave = draftForSaving
+        var toSave = draftForSaving
+        toSave.newId = entryId
         do {
+            if obligation != .none, let obligations {
+                toSave = obligationDraft
+                toSave.newId = entryId
+                try saveObligation(toSave, with: obligations, now: now)
+                return
+            }
             let record: TransactionRecord
             if allowsAdvanced, let movements, let plan = movementPlan(from: toSave), !(resumingDraft != nil && plan.isPlainEntry) {
                 // Finishing an inbox draft removes it in the same save, so it can never be recorded twice. A draft with
@@ -623,6 +752,9 @@ final class QuickCaptureModel {
         } catch LiabilityError.possibleDuplicatePayment {
             phase = .editing
             confirmDuplicateLoanPayment = true
+        } catch let duplicate as ObligationDuplicate {
+            phase = .editing
+            pendingDuplicate = duplicate
         } catch {
             phase = .editing
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "The transaction couldn't be saved. Nothing was changed."
@@ -642,8 +774,9 @@ final class QuickCaptureModel {
         phase = .saving
         var d = draft
         d.amountText = entry.text
-        let carried = carriedPurpose ?? (activity == .loanPayment
+        var carried = carriedPurpose ?? (activity == .loanPayment
             ? selectedLoan.map { CarriedPurpose(purpose: .loanPayment, loanId: $0.id, loanPaymentKind: loanPaymentKind) } : nil)
+        if obligation != .none { carried = keptPurpose }
         if let type = carried?.requiredType, d.type != type {
             d.type = type
             d.transferDestinationPaymentMethodId = nil
@@ -670,9 +803,13 @@ final class QuickCaptureModel {
         case .savedToInbox(let r):
             draft = QuickCaptureDrafts.new(type: r.type, currencyCode: r.currencyCode, now: r.date ?? .now)
             entry = AmountEntry(currencyCode: r.currencyCode)
+        case .scheduled:
+            draft = QuickCaptureDrafts.new(type: .expense, currencyCode: draft.currencyCode, now: .now)
+            entry = AmountEntry(currencyCode: draft.currencyCode)
         default:
             return
         }
+        startNewEntry()
         resumingDraft = nil
         confirmedDraft = nil
         lastReceipt = nil
@@ -689,13 +826,16 @@ final class QuickCaptureModel {
     /// (which also tidies split and subscription links). Refused if a statement line has been
     /// confirmed against it since. The form comes back with the same details so it can be corrected.
     func undo(isMatchedToStatement: (UUID) -> Bool) {
+        if case .scheduled = phase { return undoSchedule() }
         guard case .saved(let record) = phase, let last = lastSaved else { return }
         if isMatchedToStatement(record.id) {
             errorMessage = "This transaction is now matched to a statement line, so it can't be undone here. Edit or delete it from Transactions."
             return
         }
         do {
-            if let receipt = lastReceipt, let movements {
+            if let receipt = lastObligation, let obligations {
+                try undoObligation(receipt, with: obligations)
+            } else if let receipt = lastReceipt, let movements {
                 if let finished = finishedThroughMovement {
                     // The inbox draft it finished comes back, same draft and what it was for, in the same save.
                     try movements.undo(receipt, restoringDraft: finished.0, carrying: finished.1)
@@ -717,6 +857,8 @@ final class QuickCaptureModel {
             undoCount += 1
             draft = last
             draft.editingId = nil
+            draft.newId = nil
+            entryId = UUID()
             entry = AmountEntry(text: last.amountText, currencyCode: last.currencyCode) ?? AmountEntry(currencyCode: last.currencyCode)
             phase = .editing
         } catch {
@@ -822,6 +964,12 @@ final class QuickCaptureModel {
         return MovementValidation.issues(movementInput)
     }
 
+    /// What a bill or subscription still needs, shown with it.
+    var obligationIssues: [ObligationIssue] {
+        guard phase == .editing, obligation != .none else { return [] }
+        return ObligationRules.issues(obligation, draft: obligationDraft, options: obligationOptions, now: .now, calendar: calendar)
+    }
+
     /// International transfers and investment trades continue in their own forms (both currencies; shares and price).
     var needsHandOff: Bool { activity == .international || activity == .investmentTrade }
 
@@ -861,6 +1009,8 @@ final class QuickCaptureModel {
         guard phase == .editing else { return }
         let ordinary: Set<TransactionPurpose> = [.expense, .income, .unclassified]
         chosenPurpose = p.flatMap { ordinary.contains($0) ? nil : $0 }
+        // Money between people and loans are saved their own way, never as a bill.
+        if let chosenPurpose, chosenPurpose.needsPersonalDebt || chosenPurpose.needsLoan { obligation = .none }
         debtId = nil
         linkedExpenseId = nil
         if case .borrowedFrom(let id) = destination { debtId = id }
@@ -1027,5 +1177,284 @@ final class QuickCaptureModel {
         // The id is replaced by the saved transaction's id in the same save.
         return TransactionClassificationRecord(transactionId: UUID(), purpose: p, counterparty: name.isEmpty ? nil : name,
                                                linkedTransactionId: p == .reimbursement ? linkedExpenseId : nil, confirmedAt: .now)
+    }
+}
+
+// MARK: - What an expense is for, bills and subscriptions (2.2)
+
+/// A subscription type to choose from (decoupled from SwiftData).
+struct SubscriptionTypeOption: Identifiable, Equatable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var symbol: String
+
+    @MainActor
+    static func all(context: ModelContext) throws -> [SubscriptionTypeOption] {
+        try context.fetch(FetchDescriptor<SubscriptionType>(sortBy: [SortDescriptor(\.displayOrder)]))
+            .map { SubscriptionTypeOption(id: $0.id, name: $0.name, symbol: $0.symbol) }
+    }
+}
+
+extension QuickCaptureModel {
+    /// The choices are offered for an expense, and stay in view after one of them turned it into a transfer.
+    var showsExpenseKinds: Bool { (draft.type == .expense && !draft.isRefund) || kindChosen }
+
+    var availableKinds: [ExpenseKind] {
+        ExpenseKind.allCases.filter { k in
+            switch k {
+            case .regular, .cardPayment: true
+            case .bill, .subscription: obligations != nil
+            case .loanPayment, .moneyLent: allowsAdvanced
+            }
+        }
+    }
+
+    /// The choice in force, or nil when the entry has another purpose (chosen under "What was it for?").
+    var expenseKind: ExpenseKind? {
+        switch obligation {
+        case .create(let s): return s.kind == .bill ? .bill : .subscription
+        case .payExisting(let id):
+            return obligationOptions.first { $0.id == id }?.kind == .subscription ? .subscription : .bill
+        case .none: break
+        }
+        if draft.type == .transfer { return kindChosen ? (choosingLoan ? .loanPayment : .cardPayment) : nil }
+        if chosenPurpose == .moneyLent { return .moneyLent }
+        return chosenPurpose == nil ? .regular : nil
+    }
+
+    var selectedObligation: ObligationOption? {
+        guard case .payExisting(let id) = obligation else { return nil }
+        return obligationOptions.first { $0.id == id }
+    }
+
+    /// The saved bills or subscriptions to offer for this entry, best match first.
+    func obligationChoices(_ kind: ObligationKind) -> [ObligationOption] {
+        ObligationAdvisor.ranked(obligationOptions, kind: kind, merchant: draft.merchant, currencyCode: draft.currencyCode)
+    }
+
+    func chooseKind(_ kind: ExpenseKind) {
+        guard phase == .editing, kind != expenseKind else { return }
+        let text = TypedText(merchant: draft.merchant, title: draft.title, notes: draft.notes)
+        // What was typed for a bill is still there after looking at another choice.
+        if obligation.setup != nil { obligationForExpense = obligation }
+        if kind != .subscription, categoryFromKind {
+            draft.categoryId = nil
+            userChoseCategory = false
+        }
+        categoryFromKind = false
+        switch kind {
+        case .regular, .bill, .subscription, .moneyLent:
+            let kept = obligationForExpense
+            setType(.expense)
+            obligationForExpense = kept
+            obligation = .none
+            choosePurpose(kind == .moneyLent ? .moneyLent : nil)
+            if kind == .bill { startObligation(.bill) }
+            if kind == .subscription { startObligation(.subscription) }
+            if kind == .regular, !userChoseCategory { applyMerchantCategory() }
+        case .loanPayment, .cardPayment:
+            setType(.transfer)
+            obligationForExpense = .none
+            kindChosen = true
+            choosingLoan = kind == .loanPayment
+            chooseDestination(nil)
+            // Text typed for the expense describes the same payment.
+            if draft.title.isEmpty { draft.title = text.title }
+            if draft.notes.isEmpty { draft.notes = text.notes }
+            // With a single loan or card there is nothing to choose.
+            if kind == .loanPayment {
+                let same = loans.filter { $0.currencyCode == draft.currencyCode }
+                if same.count == 1, loans.count == 1 { chooseDestination(.loan(same[0].id)) }
+            } else {
+                let cards = activeMethods.filter { $0.type == .creditCard }
+                if cards.count == 1 {
+                    if draft.paymentMethodId == cards[0].id { draft.paymentMethodId = nil; provenance.paymentMethodSuggested = false }
+                    chooseDestination(.card(cards[0].id))
+                }
+            }
+        }
+    }
+
+    private func startObligation(_ kind: ObligationKind) {
+        guard obligations != nil else { return }
+        var setup = obligationForExpense.setup ?? ObligationSetup(kind: kind)
+        setup.kind = kind
+        if kind == .subscription, setup.rule == .once { setup.rule = .monthly }
+        obligation = .create(setup)
+        obligationForExpense = .none
+        fitCategory(to: kind)
+        suggestSubscriptionType()
+    }
+
+    /// A subscription is a bill in the Subscriptions category, so choosing one fills it in. A bill leaves it, because
+    /// there it would become a subscription.
+    private func fitCategory(to kind: ObligationKind) {
+        let subscriptions = categories.filter { SubscriptionMath.isSubscriptionCategory(name: $0.name, symbol: $0.symbol, kind: $0.kind) }.map(\.id)
+        let isSubscription = draft.categoryId.map(subscriptions.contains) == true
+        if kind == .subscription, !isSubscription, let id = subscriptions.first {
+            draft.categoryId = id
+            userChoseCategory = true
+            categoryFromKind = true
+            provenance.categorySuggested = false
+        } else if kind == .bill, isSubscription {
+            draft.categoryId = nil
+            userChoseCategory = false
+            provenance.categorySuggested = false
+        }
+    }
+
+    private func suggestSubscriptionType() {
+        guard case .create(var s) = obligation, s.kind == .subscription, s.typeId == nil,
+              let name = SubscriptionMath.suggestedTypeName(for: s.resolvedName(for: draft)),
+              let type = subscriptionTypes.first(where: { $0.name == name }) else { return }
+        s.typeId = type.id
+        obligation = .create(s)
+    }
+
+    /// Changes the bill or subscription being set up.
+    func updateSetup(_ change: (inout ObligationSetup) -> Void) {
+        guard phase == .editing, case .create(var s) = obligation else { return }
+        change(&s)
+        obligation = .create(s)
+    }
+
+    /// Back to setting up a new one.
+    func createObligation(_ kind: ObligationKind) {
+        guard phase == .editing, draft.type == .expense else { return }
+        obligation = .none
+        startObligation(kind)
+    }
+
+    /// The entry becomes a payment of a saved bill or subscription. Blank fields are filled from it; what was typed or
+    /// chosen stays. Another currency is never converted: the amount is asked for again.
+    func payObligation(_ id: UUID) {
+        guard phase == .editing, obligations != nil, let o = obligationOptions.first(where: { $0.id == id }) else { return }
+        if draft.type != .expense { setType(.expense) }
+        choosePurpose(nil)
+        obligation = .payExisting(id)
+        useCurrency(o.currencyCode, reason: o.title)
+        if entry.isEmpty, let expected = o.expectedAmountMinorUnits {
+            entry = AmountEntry(minorUnits: expected, currencyCode: o.currencyCode)
+            draft.amountText = entry.text
+        }
+        if draft.merchant.isEmpty { draft.merchant = o.title }
+        if !userChoseCategory, let c = o.categoryId, categoryKinds[c] == .expense {
+            draft.categoryId = c
+            provenance.categorySuggested = false
+        }
+        if !userChoseMethod, let m = o.paymentMethodId, activeMethods.contains(where: { $0.id == m }) {
+            draft.paymentMethodId = m
+            provenance.paymentMethodSuggested = false
+        }
+    }
+
+    /// The entry a bill is saved from: with its real name, never one made up from the category.
+    private var obligationDraft: TransactionDraft {
+        var d = draft
+        d.amountText = entry.text
+        return d
+    }
+
+    /// Something the merchant's name suggests, offered and never applied by itself.
+    var obligationSuggestion: ObligationSuggestion? {
+        guard phase == .editing, obligations != nil, draft.type == .expense, !draft.isRefund, obligation == .none, chosenPurpose == nil,
+              let s = ObligationAdvisor.suggestion(merchant: draft.merchant, options: obligationOptions, currencyCode: draft.currencyCode),
+              s != dismissedSuggestion else { return nil }
+        return s
+    }
+
+    func acceptSuggestion() {
+        switch obligationSuggestion {
+        case .payExisting(let o)?: payObligation(o.id)
+        case .setUp(let kind)?: chooseKind(kind == .bill ? .bill : .subscription)
+        case nil: break
+        }
+    }
+
+    func dismissSuggestion() { dismissedSuggestion = obligationSuggestion }
+
+    /// A bill whose amount changes can be scheduled without one.
+    var needsNoAmount: Bool { obligation.recordsNoPayment && obligation.setup?.amountVaries == true }
+
+    /// What saving a bill or subscription does, in one or two sentences.
+    var obligationEffect: String? {
+        guard obligationIssues.isEmpty else { return nil }
+        return ObligationText.effect(of: obligation, draft: obligationDraft, options: obligationOptions, now: .now, calendar: calendar)
+    }
+
+    /// The person answered the duplicate question with "record it anyway".
+    func saveAllowing(_ d: ObligationDuplicate, now: Date = .now) {
+        pendingDuplicate = nil
+        allowedDuplicates.insert(d.check)
+        save(now: now)
+    }
+
+    /// The bill or subscription with this name exists: this entry becomes its payment.
+    func payInstead(_ d: ObligationDuplicate) {
+        guard case .nameAlreadyUsed(let id, _, _) = d else { return }
+        pendingDuplicate = nil
+        payObligation(id)
+    }
+
+    private func saveObligation(_ toSave: TransactionDraft, with obligations: any ObligationSaving, now: Date) throws {
+        let c = TransactionComposition(entryId: entryId, draft: toSave, carried: carriedPurpose, obligation: obligation,
+                                       inboxDraftId: resumingDraft?.id)
+        let receipt = try obligations.record(c, allowing: allowedDuplicates, categoryKinds: categoryKinds, now: now)
+        if let id = resumingDraft?.id { drafts?.noteFinished(draftId: id, at: now) }
+        lastReceipt = nil
+        confirmedDraft = nil
+        finishedThroughMovement = nil
+        lastObligation = receipt
+        finishedWithObligation = resumingDraft.map { ($0, keptPurpose) }
+        lastSaved = toSave
+        savedCount += 1
+        if let record = receipt.transaction {
+            suggestions?.recordSaved(record)
+            phase = .saved(record)
+        } else {
+            phase = .scheduled(title: receipt.billTitle, kind: receipt.kind)
+        }
+    }
+
+    /// The entry's purpose and its bill, as an inbox draft keeps them.
+    private var keptPurpose: CarriedPurpose? {
+        guard obligation != .none else { return carriedPurpose }
+        var kept = carriedPurpose ?? CarriedPurpose(purpose: .expense)
+        kept.obligation = obligation
+        return kept
+    }
+
+    private func undoObligation(_ receipt: ObligationReceipt, with obligations: any ObligationSaving) throws {
+        try obligations.undo(receipt, restoringDraft: finishedWithObligation?.0, carrying: finishedWithObligation?.1)
+        if let id = finishedWithObligation?.0.id { drafts?.forgetFinished(draftId: id) }
+        finishedWithObligation = nil
+        lastObligation = nil
+        allowedDuplicates = []
+    }
+
+    private func undoSchedule() {
+        guard let receipt = lastObligation, let obligations, let last = lastSaved else { return }
+        do {
+            try undoObligation(receipt, with: obligations)
+            undoCount += 1
+            draft = last
+            draft.newId = nil
+            entryId = UUID()
+            phase = .editing
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "It couldn't be removed."
+        }
+    }
+
+    private func startNewEntry() {
+        entryId = UUID()
+        obligation = .none
+        obligationForExpense = .none
+        kindChosen = false
+        categoryFromKind = false
+        lastObligation = nil
+        finishedWithObligation = nil
+        allowedDuplicates = []
+        dismissedSuggestion = nil
     }
 }

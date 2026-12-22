@@ -33,7 +33,6 @@ struct TallyVoiceSheet: View {
     @State private var lookup: StoreCaptureLookup?
     @State private var path: [Int] = []
     @State private var quickAdd: QuickCaptureRoute?
-    @State private var editorRoute: TransactionEditorRoute?
     @State private var confirmClose = false
 
     private var calendar: Calendar { app.finance.calendar }
@@ -70,10 +69,9 @@ struct TallyVoiceSheet: View {
         } message: {
             Text("Payments you haven't recorded or saved to the inbox are forgotten, along with what you said.")
         }
-        .sheet(item: $quickAdd, onDismiss: openPendingEditor) { route in
-            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
+        .sheet(item: $quickAdd) { route in
+            QuickCaptureView(route: route, currencyCode: currency, app: app)
         }
-        .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
         // Leaving the foreground stops the microphone at once; locking or closing forgets everything.
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { controller.appBecameInactive() }
@@ -143,12 +141,6 @@ struct TallyVoiceSheet: View {
     private func openQuickAdd() {
         controller.cancel()
         quickAdd = day.map { QuickCaptureRoute.newOnDay(.expense, $0) } ?? .new(.expense)
-    }
-
-    private func openPendingEditor() {
-        guard let route = app.pendingEditorRoute else { return }
-        app.pendingEditorRoute = nil
-        editorRoute = route
     }
 
     private func close() {

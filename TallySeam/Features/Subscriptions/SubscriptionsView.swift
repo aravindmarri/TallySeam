@@ -54,7 +54,8 @@ struct SubscriptionsView: View {
     @Query(sort: \SubscriptionType.displayOrder) private var types: [SubscriptionType]
     @Query private var links: [SubscriptionLink]
     @Query private var categories: [SpendingCategory]
-    @Query(filter: #Predicate<RecurringBill> { $0.isActive }, sort: \RecurringBill.title) private var bills: [RecurringBill]
+    @Query(sort: \RecurringBill.title) private var allBills: [RecurringBill]
+    @Query private var terms: [BillTerms]
     @Query private var transactions: [MoneyTransaction]
     @Query private var settings: [AppSettings]
     @State private var newType = ""
@@ -65,6 +66,8 @@ struct SubscriptionsView: View {
     @State private var deleteFailure: String?
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
+
+    private var bills: [RecurringBill] { allBills.filter(\.isActive) }
 
     private struct SubGroup: Identifiable {
         let id: String
@@ -84,11 +87,13 @@ struct SubscriptionsView: View {
         let groups = makeGroups(subscriptionCategoryIds: subscriptionCategoryIds, typeOf: typeOf)
         let totalMonthly = groups.map(\.monthly).clampedSum()
         let totalYearly = groups.map(\.yearly).clampedSum()
+        let spent = groups.map(\.spentThisMonth).clampedSum()
+        let stopped = allBills.filter { !$0.isActive && $0.categoryId.map(subscriptionCategoryIds.contains) == true }
 
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Recurring subscriptions").font(.subheadline).opacity(0.9)
+                    Text("Expected cost").font(.subheadline).opacity(0.9)
                     Text("\(CurrencyMath.format(totalMonthly, currencyCode: currency)) / month")
                         .font(.title.weight(.bold).monospacedDigit())
                     Text("\(CurrencyMath.format(totalYearly, currencyCode: currency)) / year").font(.subheadline.monospacedDigit()).opacity(0.9)
@@ -97,8 +102,14 @@ struct SubscriptionsView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             } footer: {
-                Text("From active recurring bills in the Subscriptions category. Bills whose amount varies aren't included in the totals.")
+                Text("Worked out from your active subscriptions in \(currency). Ones whose amount varies aren't included.")
             }
+            Section {
+                LabeledContent("Paid this month", value: CurrencyMath.format(spent, currencyCode: currency))
+                    .accessibilityIdentifier("subscriptions.paid")
+                Button { app.presentQuickCapture(.newObligation(.subscription)) } label: { Label("Add Subscription", systemImage: "plus.circle.fill") }
+                    .accessibilityIdentifier("subscriptions.add")
+            } footer: { Text("Only recorded payments count as paid.") }
             ForEach(groups) { g in
                 Section {
                     if g.bills.isEmpty && g.spentThisMonth == 0 {
@@ -127,6 +138,15 @@ struct SubscriptionsView: View {
                     }
                 }
             }
+            if !stopped.isEmpty {
+                Section("Paused and Cancelled") {
+                    ForEach(stopped) { b in
+                        NavigationLink { BillDetailView(bill: b) } label: {
+                            LabeledContent(b.title, value: terms.contains { $0.billId == b.id && $0.cancelledOn != nil } ? "Cancelled" : "Paused")
+                        }
+                    }
+                }
+            }
             Section {
                 ForEach(types) { t in
                     Label(t.name, systemImage: t.symbol)
@@ -145,6 +165,10 @@ struct SubscriptionsView: View {
         }
         .brandScreen()
         .navigationTitle("Subscriptions")
+        .toolbar {
+            Button { app.presentQuickCapture(.newObligation(.subscription)) } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Add subscription")
+        }
         .alert("Rename Type", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Save") { if let t = renaming { run { try app.subscriptions.renameType(t, to: renameText) } } }
@@ -167,8 +191,9 @@ struct SubscriptionsView: View {
         var groups: [String: SubGroup] = [:]
         for t in types { groups[t.id.uuidString] = SubGroup(id: t.id.uuidString, name: t.name, symbol: t.symbol) }
         let other = "unsorted"
-        func key(_ target: UUID) -> String {
-            if let type = typeOf[target], groups[type.uuidString] != nil { return type.uuidString }
+        // A payment without its own type is counted with its subscription.
+        func key(_ target: UUID, bill: UUID? = nil) -> String {
+            if let type = typeOf[target] ?? bill.flatMap({ typeOf[$0] }), groups[type.uuidString] != nil { return type.uuidString }
             if groups[other] == nil { groups[other] = SubGroup(id: other, name: "Not sorted", symbol: "questionmark.circle") }
             return other
         }
@@ -191,7 +216,7 @@ struct SubscriptionsView: View {
         for t in transactions where t.transactionType == .expense && t.currencyCode == currency
             && t.categoryId.map(subscriptionCategoryIds.contains) == true
             && range.contains(t.record.reportingDate(in: app.finance.calendar)) {
-            let k = key(t.id)
+            let k = key(t.id, bill: t.recurringBillId)
             let spent = groups[k]?.spentThisMonth ?? 0
             groups[k]?.spentThisMonth = spent.addingClamped(t.record.clampedSignedMinorUnits)
         }

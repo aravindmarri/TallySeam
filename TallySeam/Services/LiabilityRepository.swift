@@ -844,6 +844,11 @@ final class LiabilityRepository {
     /// kept purpose are removed, or nothing is saved when the draft is already gone.
     @discardableResult
     func recordMovement(_ plan: MovementPlan, finishingDraft draftId: UUID?, categoryKinds: [UUID: CategoryKind], now: Date) throws -> MovementReceipt {
+        try finishingInboxDraft(draftId, now: now) { try recordMovement(plan, categoryKinds: categoryKinds, now: now) }
+    }
+
+    /// Runs `body` and removes the inbox draft it finishes, in one save. nil only runs `body`.
+    func finishingInboxDraft<T>(_ draftId: UUID?, now: Date, _ body: () throws -> T) throws -> T {
         try transaction {
             // The draft is checked before anything is recorded.
             var row: InboxDraft?
@@ -856,12 +861,34 @@ final class LiabilityRepository {
                 if InboxDraftSource(rawValue: found.sourceRaw)?.needsPaymentConfirmation == true { throw InboxDraftError.paymentNotConfirmed }
                 row = found
             }
-            let receipt = try recordMovement(plan, categoryKinds: categoryKinds, now: now)
+            let result = try body()
             if let row, let draftId {
                 context.delete(row)
                 try InboxDraftPurposes.set(nil, draftId: draftId, context: context, now: now)
             }
-            return receipt
+            return result
+        }
+    }
+
+    /// Puts back an inbox draft that a save finished, with what it was kept for. Joins the caller's save.
+    func restoreInboxDraft(_ draft: InboxDraftRecord, carrying carried: CarriedPurpose?) throws {
+        try transaction {
+            let key = draft.id
+            if try context.fetch(FetchDescriptor<InboxDraft>(predicate: #Predicate { $0.id == key })).isEmpty {
+                context.insert(InboxDraft(record: draft))
+            }
+            try InboxDraftPurposes.set(carried, draftId: draft.id, context: context, now: draft.updatedAt)
+        }
+    }
+
+    /// Removes one transaction and every link to it, the way deleting it anywhere else does. Joins the caller's save.
+    func removeTransaction(_ id: UUID) throws {
+        try transaction {
+            guard let t = try transactionRow(id) else { throw LiabilityError.transactionNotFound }
+            try SplitRepository(context: context).transactionDeleted(id)
+            try SubscriptionRepository(context: context).targetDeleted(id)
+            try transactionDeleted(id)
+            context.delete(t)
         }
     }
 
@@ -915,29 +942,18 @@ final class LiabilityRepository {
     func undoMovement(_ receipt: MovementReceipt, restoringDraft draft: InboxDraftRecord?, carrying carried: CarriedPurpose?) throws {
         try transaction {
             try removeMovement(receipt)
-            if let draft {
-                let key = draft.id
-                if try context.fetch(FetchDescriptor<InboxDraft>(predicate: #Predicate { $0.id == key })).isEmpty {
-                    context.insert(InboxDraft(record: draft))
-                }
-                try InboxDraftPurposes.set(carried, draftId: draft.id, context: context, now: draft.updatedAt)
-            }
+            if let draft { try restoreInboxDraft(draft, carrying: carried) }
         }
     }
 
     private func removeMovement(_ receipt: MovementReceipt) throws {
         if let payment = receipt.loanPayment { return try undo(payment) }
         try transaction {
-            let id = receipt.transaction.id
-            guard let t = try transactionRow(id) else { throw LiabilityError.transactionNotFound }
             if let debtId = receipt.createdDebtId, let row = try debtRow(debtId) {
                 for e in try context.fetch(FetchDescriptor<PersonalDebtEntry>(predicate: #Predicate { $0.debtId == debtId })) { context.delete(e) }
                 context.delete(row)
             }
-            try SplitRepository(context: context).transactionDeleted(id)
-            try SubscriptionRepository(context: context).targetDeleted(id)
-            try transactionDeleted(id)
-            context.delete(t)
+            try removeTransaction(receipt.transaction.id)
         }
     }
 
@@ -951,6 +967,10 @@ final class LiabilityRepository {
     }
 
     // MARK: Helpers
+
+    /// Runs `body` as one save, for a repository that combines its own rows with the ones kept here
+    /// (`ObligationRepository`: a bill, its payment and, for a loan's reminder, the loan payment).
+    func inOneSave<T>(_ body: () throws -> T) throws -> T { try transaction(body) }
 
     /// Runs `body` and saves. On any error the context is rolled back, so nothing half-written is left pending.
     /// Calls made inside another call's body join that one save (Quick Add records a transaction and its purpose or

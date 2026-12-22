@@ -32,7 +32,7 @@ jobs:
   screenshots:
     name: Screenshots (${{ matrix.folder }})
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -236,6 +236,46 @@ jobs:
           name: app-store-screenshots-${{ matrix.folder }}
           path: build/screenshots
           if-no-files-found: error
+          retention-days: 14
+
+      # Home, Net Worth, Quick Add with the full editor, bills and subscriptions, light and dark, with checks along the
+      # way. Started by hand only, on one size, with synthetic data in memory.
+      - name: Run the navigation and recording journey UI test
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath "build/Navigation-$FOLDER.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/NavigationExperienceUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee "build/logs/navigation-$FOLDER.log"
+
+      - name: Export the navigation and recording journey screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        run: |
+          rm -rf build/navigation
+          mkdir -p build/navigation
+          if [ -d "build/Navigation-$FOLDER.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/Navigation-$FOLDER.xcresult" \
+              --output-path build/navigation
+          fi
+          ls -la build/navigation
+
+      - name: Upload the navigation and recording journey screenshots
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.folder == 'iPhone-6.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: navigation-screens-${{ matrix.folder }}
+          path: build/navigation
+          if-no-files-found: warn
           retention-days: 14
 
       # Momentum screens for review, in light and dark mode. Started by hand only (workflow_dispatch), on one

@@ -5,25 +5,54 @@ struct BillDetailView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Query private var transactions: [MoneyTransaction]
+    @Query private var categories: [SpendingCategory]
+    @Query private var allTerms: [BillTerms]
     let bill: RecurringBill
     @State private var editing: BillEditorRoute?
     @State private var payingBill: RecurringBill?
     @State private var confirmDelete = false
     @State private var confirmSkip = false
+    @State private var confirmCancel = false
+    /// Set while the bill is being deleted, so nothing here reads it any more.
+    @State private var isDeleting = false
     @State private var errorMessage: String?
 
+    init(bill: RecurringBill) {
+        self.bill = bill
+        let id = bill.id, key: UUID? = bill.id
+        _transactions = Query(filter: #Predicate<MoneyTransaction> { $0.recurringBillId == key })
+        _allTerms = Query(filter: #Predicate<BillTerms> { $0.billId == id })
+    }
+
+    private var kind: ObligationKind {
+        guard let c = categories.first(where: { $0.id == bill.categoryId }) else { return .bill }
+        return SubscriptionMath.isSubscriptionCategory(name: c.name, symbol: c.symbol, kind: c.kind) ? .subscription : .bill
+    }
+
     var body: some View {
-        let payments = transactions.filter { $0.recurringBillId == bill.id }.sorted { $0.transactionDate > $1.transactionDate }
+        if isDeleting { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).brandScreen() } else { content }
+    }
+
+    private var content: some View {
+        let kind = self.kind
+        let terms = allTerms.first?.record
+        let payments = transactions.sorted { $0.transactionDate > $1.transactionDate }
         let status = BillSchedule.status(dueDate: bill.nextDueDate, isActive: bill.isActive, now: .now, calendar: .current)
-        List {
+        return List {
             Section {
-                LabeledContent("Next due", value: bill.nextDueDate.formatted(date: .abbreviated, time: .omitted))
+                LabeledContent(kind == .bill ? "Next due" : "Next renewal", value: bill.nextDueDate.formatted(date: .abbreviated, time: .omitted))
                 LabeledContent("Status") {
-                    Label(status.label, systemImage: status.symbol).foregroundStyle(BillRow.color(for: status))
+                    // Not a Label: beside a title in a list, its icon column stretched the row to several times its height.
+                    HStack(spacing: 6) {
+                        Image(systemName: status.symbol).accessibilityHidden(true)
+                        Text(statusText(status, terms: terms))
+                    }
+                    .foregroundStyle(BillRow.color(for: status))
                 }
                 LabeledContent("Expected", value: bill.expectedAmountMinorUnits
                     .map { CurrencyMath.format($0, currencyCode: bill.currencyCode) } ?? "Varies")
                 LabeledContent("Repeats", value: repeatText)
+                if let terms { termsRows(terms) }
                 if let notes = bill.notes { Text(notes).foregroundStyle(.secondary) }
             }
             if bill.isActive {
@@ -32,11 +61,20 @@ struct BillDetailView: View {
                     Button { confirmSkip = true } label: { Label("Skip This Payment", systemImage: "forward.end") }
                 }
             }
+            costSection(payments)
             SubscriptionTypeSection(targetId: bill.id, categoryId: bill.categoryId, name: bill.title)
             paymentsSection(payments)
             Section {
-                Button(bill.isActive ? "Pause Bill" : "Resume Bill") { setActive(!bill.isActive) }
-                Button("Delete Bill", role: .destructive) { confirmDelete = true }
+                if bill.isActive {
+                    Button("Pause \(kind.title)") { run { try app.obligations.pause(billId: bill.id) } }
+                    if bill.recurrenceRule != .once { Button("Cancel \(kind.title)") { confirmCancel = true } }
+                } else if bill.recurrenceRule != .once || payments.isEmpty {
+                    Button("Resume \(kind.title)") { run { try app.obligations.resume(billId: bill.id, now: .now) } }
+                }
+                Button("Delete \(kind.title)", role: .destructive) { confirmDelete = true }
+            } footer: {
+                Text(bill.isActive ? "Pausing or cancelling keeps every payment you recorded."
+                                   : "Due dates that passed while it was stopped are skipped when it resumes.")
             }
         }
         .brandScreen()
@@ -48,16 +86,12 @@ struct BillDetailView: View {
             Button("Skip to Next Due Date") { run { try app.bills.skipPeriod(billId: bill.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("No transaction is recorded. The bill moves to its next due date.") }
+        .alert("Cancel \(bill.title)?", isPresented: $confirmCancel) {
+            Button("Cancel \(kind.title)", role: .destructive) { run { try app.obligations.cancel(billId: bill.id, now: .now) } }
+            Button("Keep It", role: .cancel) {}
+        } message: { Text("No more payments are expected. Payments you already recorded stay. This doesn't cancel it with the company.") }
         .alert("Delete \(bill.title)?", isPresented: $confirmDelete) {
-            Button("Delete Bill", role: .destructive) {
-                // Leave the screen first so nothing reads the bill after it is deleted.
-                let id = bill.id, bills = app.bills
-                dismiss()
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(400))
-                    try? bills.delete(id: id)
-                }
-            }
+            Button("Delete \(kind.title)", role: .destructive, action: delete)
             Button("Cancel", role: .cancel) {}
         } message: { Text("Payments you already recorded stay in your transactions.") }
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -77,17 +111,66 @@ struct BillDetailView: View {
                 Text("No payments recorded yet.").foregroundStyle(.secondary)
             } else {
                 ForEach(payments) { t in
-                    LabeledContent(t.transactionDate.formatted(date: .abbreviated, time: .omitted),
-                                   value: CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
+                    NavigationLink { TransactionDetailView(transactionID: t.id) } label: {
+                        LabeledContent(t.transactionDate.formatted(date: .abbreviated, time: .omitted),
+                                       value: CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
+                    }
+                    .accessibilityIdentifier("bill.payment")
                 }
             }
         }
     }
 
-    private func setActive(_ active: Bool) { run { try app.bills.setActive(active, billId: bill.id) } }
+    private func statusText(_ status: BillDueStatus, terms: BillTermsRecord?) -> String {
+        guard status == .inactive else { return status.label }
+        if let day = terms?.cancelledOn { return "Cancelled \(day.formatted(date: .abbreviated, time: .omitted))" }
+        return bill.recurrenceRule == .once ? "Finished" : status.label
+    }
 
-    private func run(_ action: () throws -> Void) {
-        do { try action() } catch { errorMessage = error.localizedDescription }
+    @ViewBuilder
+    private func termsRows(_ t: BillTermsRecord) -> some View {
+        if t.paysAutomatically { LabeledContent("Payment", value: "Automatic") }
+        if t.remindersOff { LabeledContent("Reminder", value: "Off") }
+        if let day = t.startedOn { LabeledContent("Started", value: day.formatted(date: .abbreviated, time: .omitted)) }
+        if let day = t.trialEndsOn { LabeledContent("Free trial ends", value: day.formatted(date: .abbreviated, time: .omitted)) }
+    }
+
+    /// What it is expected to cost, kept apart from what was really paid.
+    @ViewBuilder
+    private func costSection(_ payments: [MoneyTransaction]) -> some View {
+        let monthly = SubscriptionMath.monthlyAmount(expected: bill.expectedAmountMinorUnits, rule: bill.recurrenceRule, customDays: bill.customIntervalDays)
+        let yearly = SubscriptionMath.yearlyAmount(expected: bill.expectedAmountMinorUnits, rule: bill.recurrenceRule, customDays: bill.customIntervalDays)
+        let paid = payments.filter { $0.currencyCode == bill.currencyCode }
+        if monthly != nil || !paid.isEmpty {
+            Section {
+                if bill.isActive, let monthly, let yearly {
+                    LabeledContent("Expected per month", value: CurrencyMath.format(monthly, currencyCode: bill.currencyCode))
+                    LabeledContent("Expected per year", value: CurrencyMath.format(yearly, currencyCode: bill.currencyCode))
+                }
+                if !paid.isEmpty {
+                    LabeledContent("Paid so far", value: CurrencyMath.format(paid.map { $0.record.clampedSignedMinorUnits }.clampedSum(), currencyCode: bill.currencyCode))
+                }
+            } header: { Text("Cost") } footer: { Text("Expected amounts are worked out from the schedule. Only recorded payments are spending.") }
+        }
+    }
+
+    private func delete() {
+        isDeleting = true
+        Task { @MainActor in
+            // One frame, so this screen has stopped reading the bill before it is gone.
+            try? await Task.sleep(for: .milliseconds(80))
+            do {
+                try app.bills.delete(id: bill.id)
+                dismiss()
+            } catch {
+                isDeleting = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func run<T>(_ action: () throws -> T) {
+        do { _ = try action() } catch { errorMessage = error.localizedDescription }
     }
 }
 
@@ -111,6 +194,7 @@ struct BillPaymentView: View {
     @State private var errorMessage: String?
     @State private var confirmDuplicate = false
     @State private var didSave = false
+    @State private var pendingDuplicate: ObligationDuplicate?
 
     init(bill: RecurringBill) {
         self.bill = bill
@@ -143,7 +227,8 @@ struct BillPaymentView: View {
                 }
                 if mode == .new { newSection } else { existingSection }
                 Section {
-                    Text("The bill then moves to its next due date. Only the payment is counted as spending.")
+                    Text(bill.recurrenceRule == .once ? "The bill is then finished. Only the payment is counted as spending."
+                                                      : "The bill then moves to its next due date. Only the payment is counted as spending.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -160,6 +245,7 @@ struct BillPaymentView: View {
             } message: {
                 Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
             }
+            .obligationDuplicateAlert($pendingDuplicate, onRecordAnyway: { _ in save(allowsSameDayDuplicate: true) })
             .alert("Couldn't Record Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
@@ -167,7 +253,17 @@ struct BillPaymentView: View {
     }
 
     private var newSection: some View {
-        Section("Payment") {
+        Section {
+            if let same = candidates.first(where: { $0.amountMinorUnits == amount }) {
+                Button {
+                    mode = .existing
+                    selectedTransactionId = same.id
+                } label: {
+                    Label("\(same.title) for this amount is already recorded on \(same.transactionDate.formatted(date: .abbreviated, time: .omitted)). Use it instead?",
+                          systemImage: "square.on.square")
+                        .font(.footnote)
+                }
+            }
             HStack {
                 TextField("Amount", text: $amountText).keyboardType(.decimalPad)
                 Text(bill.currencyCode).foregroundStyle(.secondary)
@@ -179,7 +275,7 @@ struct BillPaymentView: View {
                     Text(m.name).tag(UUID?.some(m.id))
                 }
             }
-        }
+        } header: { Text("Payment") }
     }
 
     @ViewBuilder
@@ -230,6 +326,8 @@ struct BillPaymentView: View {
             dismiss()
         } catch LiabilityError.possibleDuplicatePayment {
             confirmDuplicate = true
+        } catch let duplicate as ObligationDuplicate {
+            pendingDuplicate = duplicate
         } catch {
             errorMessage = error.localizedDescription
         }

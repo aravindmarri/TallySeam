@@ -342,6 +342,27 @@ Design: [QUICK_ADD.md](QUICK_ADD.md). Use synthetic names and amounts only.
 | DEV-QA-13 | Save a loan payment, then Undo. | The transaction, payment and purpose are gone and the next payment date is back. | | |
 | DEV-QA-14 | Repeat DEV-QA-01, 05 and 09 with VoiceOver, at AX5 text size, in Dark Mode and with Reduce Motion. | Every control is read with its label; nothing is cut off; no motion when Reduce Motion is on. | | |
 
+## 24. Navigation, bills and subscriptions (2.2)
+
+Design: [NAVIGATION.md](NAVIGATION.md) and [TRANSACTIONS.md](TRANSACTIONS.md). Use synthetic names and amounts only.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-NAV-01 | Open Home and scroll once. | Summary, Today, allowance, actions, bills, recents, budgets, spending, cash flow, net worth, owed to me. Today appears once. | | |
+| DEV-NAV-02 | Tap Tracked Net Worth. Open each row and go back. | Net Worth opens with the same total as Home; every row opens its own screen; back returns to Net Worth. | | |
+| DEV-NAV-03 | Tap a recent transaction, a bill and a budget on Home. | Each opens itself; back returns to Home. | | |
+| DEV-NAV-04 | Quick Add → type an amount and merchant → Open Full Editor → Back to Quick Add. | One sheet the whole time; everything typed is kept. | | |
+| DEV-NAV-05 | With something typed, swipe the sheet down. | It stays open. Cancel closes it. | | |
+| DEV-NAV-06 | Quick Add → scan a receipt instead. | The camera or photos open here; the tab doesn't change. | | |
+| DEV-OBL-01 | Record 17.99 as a paid monthly subscription. | One transaction, one subscription, next renewal in a month; spending rises by 17.99 once. | | |
+| DEV-OBL-02 | Schedule a 120 bill that isn't paid yet; later record its payment. | Spending is unchanged until the payment, then rises by 120 once; the bill moves on. | | |
+| DEV-OBL-03 | Open a 25 expense → Convert to Subscription. Then unlink it. | No second transaction; spending never changes. | | |
+| DEV-OBL-04 | Record the same bill's payment twice. | The second one asks first. Cancelling records nothing. | | |
+| DEV-OBL-05 | Pause, resume and cancel a subscription. | It stays listed under paused and cancelled; past payments stay; resuming skips dates that passed. | | |
+| DEV-OBL-06 | Turn reminders off for one bill and leave them on for another. | Only the second one reminds. | | |
+| DEV-UPG-03 | Install the last release with bills, then update to this build. | Everything is kept; schema 14 migrates without a prompt; bills behave as before. | | |
+| DEV-ACC-23 | Repeat DEV-NAV-02, DEV-OBL-01 and DEV-OBL-03 with VoiceOver, at AX5 text size, in Dark Mode and with Reduce Motion. | Every control is read with its label; nothing is cut off; paid and overdue never rely on colour alone. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its

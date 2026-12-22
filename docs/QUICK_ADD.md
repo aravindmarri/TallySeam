@@ -16,17 +16,23 @@ Tracking issue: #30.
   "Loan payment", "Transfer", "Expense"). A merchant is never made up.
 - **Nothing is reclassified silently.** Suggestions are shown and editable; existing records are never changed.
 - **Money is never converted.** Amounts are integer minor units; a change of currency clears the amount and says so.
-- Offline only, no new data stored outside schema 13.0.0 (13.0.0 adds only the purpose of a Finish Later draft), no network, no prices fetched.
+- Offline only, no new data stored outside schema 14.0.0 (13.0.0 adds the purpose of a Finish Later draft, 14.0.0 the terms of a bill), no network, no prices fetched.
+
+## 2.2: bills, subscriptions and one sheet
+
+An expense can also be a bill or a subscription, paid now or not yet, and the full editor opens inside Quick Add's own
+sheet with the same entry. [TRANSACTIONS.md](TRANSACTIONS.md) has the rules.
 
 ## Screen order
 
 1. Expense / Income / Transfer.
 2. Amount, with the currency symbol (native decimal keypad). A small read-only code appears when the symbol alone is
    ambiguous or the entry isn't in the preferred currency.
-3. Category (expense, income) or destination (transfer).
-4. Source account ("Paid with", "Received into", "From", "Pay from").
-5. Merchant or the context's counterparty ("Received from", "Person"). Hidden for transfers between the person's own
-   accounts.
+3. For an expense: Regular, Bill, Subscription, Loan Payment, Card Payment or Money Lent. Regular is already chosen.
+4. Merchant or the context's counterparty ("Received from", "Person"), with the suggestion and the bill it belongs to
+   under it. After the accounts for transfers, and hidden between the person's own accounts.
+5. Category (expense, income) or destination (transfer), and the source account ("Paid with", "Received into", "From",
+   "Pay from").
 6. `+ Description` and `+ Note`. Description is the transaction's title; Note is its notes. No new columns.
 7. "What was it for?" (collapsed), the loan breakdown or person's record when needed, inline guidance and a short
    impact preview.

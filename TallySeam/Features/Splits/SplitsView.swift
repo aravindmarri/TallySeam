@@ -19,49 +19,68 @@ enum BalanceText {
 
 // MARK: - Home card
 
-/// Shows who owes whom on Home, only when something is outstanding.
+/// Money other people owe the person: shared expenses and money lent. Shown on Home only while something is
+/// outstanding. The two are kept in different places, so each row opens its own screen.
 struct OwedToMeCard: View {
-    @Query(sort: \SplitPerson.name) private var people: [SplitPerson]
+    @Query private var people: [SplitPerson]
     @Query private var shares: [TransactionSplit]
-    @Query private var ledger: [SplitLedgerEntry]
+    @Query private var splitLedger: [SplitLedgerEntry]
     @Query private var transactions: [MoneyTransaction]
+    @FullLedger private var ledger
     let currencyCode: String
 
     var body: some View {
-        let balances = SplitMath.balances(splits: shares.map(\.value), ledger: ledger.map(\.value),
+        let known = Set(people.map(\.id))
+        let balances = SplitMath.balances(splits: shares.map(\.value), ledger: splitLedger.map(\.value),
                                           transactions: transactions.map(\.record), currencyCode: currencyCode)
-        let open: [(SplitPerson, Int64)] = people.compactMap { p -> (SplitPerson, Int64)? in
-            guard let b = balances[p.id], b != 0 else { return nil }
-            return (p, b)
-        }
-        if !open.isEmpty {
-            let owedToMe = open.map(\.1).filter { $0 > 0 }.clampedSum()
-            let iOwe = open.map(\.1).filter { $0 < 0 }.clampedSum().magnitudeClamped
-            NavigationLink { SplitsView() } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("Splits", systemImage: "person.2.fill").font(.headline)
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                    }
-                    HStack(spacing: 24) {
-                        VStack(alignment: .leading) {
-                            Text("Owed to you").font(.caption).foregroundStyle(.secondary)
-                            Text(owedToMe.money(currencyCode)).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.income)
-                        }
-                        VStack(alignment: .leading) {
-                            Text("You owe").font(.caption).foregroundStyle(.secondary)
-                            Text(iOwe.money(currencyCode)).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(iOwe > 0 ? Theme.expense : .secondary)
-                        }
-                    }
-                    ForEach(Array(open.prefix(3)), id: \.0.id) { item in
-                        Text(BalanceText.text(item.0.name, item.1, currencyCode)).font(.subheadline).foregroundStyle(BalanceText.color(item.1))
-                    }
+            .filter { known.contains($0.key) && $0.value != 0 }.map(\.value)
+        let split = Totals(owedToMe: balances.filter { $0 > 0 }.clampedSum(), iOwe: balances.filter { $0 < 0 }.clampedSum().magnitudeClamped)
+        let open = ledger.debts.filter { $0.closedAt == nil && $0.currencyCode == currencyCode }
+            .map { (direction: $0.direction, left: PersonalDebtMath.balance($0, entries: ledger.debtEntries).remainingMinorUnits) }
+            .filter { $0.left > 0 }
+        let lent = Totals(owedToMe: open.filter { $0.direction == .lent }.map(\.left).clampedSum(),
+                          iOwe: open.filter { $0.direction == .borrowed }.map(\.left).clampedSum())
+        if !split.isEmpty || !lent.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Money Owed to Me").font(.headline)
+                if !split.isEmpty {
+                    NavigationLink { SplitsView() } label: { row("Splits", systemImage: "person.2", split) }
+                        .accessibilityIdentifier("home.owed.splits")
                 }
-                .card()
+                if !lent.isEmpty {
+                    NavigationLink { PersonalLendingView() } label: { row("Lent & Borrowed", systemImage: "arrow.left.arrow.right", lent) }
+                        .accessibilityIdentifier("home.owed.lending")
+                }
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
         }
+    }
+
+    private struct Totals {
+        var owedToMe: Int64
+        var iOwe: Int64
+        var isEmpty: Bool { owedToMe == 0 && iOwe == 0 }
+    }
+
+    private func row(_ title: String, systemImage: String, _ t: Totals) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage).font(.subheadline)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                if t.owedToMe > 0 {
+                    Text(t.owedToMe.money(currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.income)
+                }
+                if t.iOwe > 0 {
+                    Text("You owe \(t.iOwe.money(currencyCode))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

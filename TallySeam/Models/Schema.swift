@@ -200,12 +200,20 @@ enum TallySeamSchemaV13: VersionedSchema {
     static var models: [any PersistentModel.Type] { TallySeamSchemaV12.models + [InboxDraftPurpose.self] }
 }
 
+/// 14.0.0 (2026-12-22): what a bill or subscription has beyond its schedule (`BillTerms`): paid automatically, its own
+/// reminder switch, start, trial end and cancellation dates. New model only, so a lightweight stage adds the table and
+/// every existing record is kept. A bill without a row behaves exactly as before.
+enum TallySeamSchemaV14: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(14, 0, 0) }
+    static var models: [any PersistentModel.Type] { TallySeamSchemaV13.models + [BillTerms.self] }
+}
+
 /// The schema every container opens with.
-typealias TallySeamCurrentSchema = TallySeamSchemaV13
+typealias TallySeamCurrentSchema = TallySeamSchemaV14
 
 enum TallySeamMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self, TallySeamSchemaV12.self, TallySeamSchemaV13.self]
+        [TallySeamSchemaV1.self, TallySeamSchemaV2.self, TallySeamSchemaV3.self, TallySeamSchemaV4.self, TallySeamSchemaV5.self, TallySeamSchemaV6.self, TallySeamSchemaV7.self, TallySeamSchemaV8.self, TallySeamSchemaV9.self, TallySeamSchemaV10.self, TallySeamSchemaV11.self, TallySeamSchemaV12.self, TallySeamSchemaV13.self, TallySeamSchemaV14.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: TallySeamSchemaV1.self, toVersion: TallySeamSchemaV2.self),
@@ -219,6 +227,7 @@ enum TallySeamMigrationPlan: SchemaMigrationPlan {
          .lightweight(fromVersion: TallySeamSchemaV9.self, toVersion: TallySeamSchemaV10.self),
          .lightweight(fromVersion: TallySeamSchemaV10.self, toVersion: TallySeamSchemaV11.self),
          .lightweight(fromVersion: TallySeamSchemaV11.self, toVersion: TallySeamSchemaV12.self),
-         .lightweight(fromVersion: TallySeamSchemaV12.self, toVersion: TallySeamSchemaV13.self)]
+         .lightweight(fromVersion: TallySeamSchemaV12.self, toVersion: TallySeamSchemaV13.self),
+         .lightweight(fromVersion: TallySeamSchemaV13.self, toVersion: TallySeamSchemaV14.self)]
     }
 }

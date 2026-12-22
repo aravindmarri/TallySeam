@@ -1,12 +1,6 @@
 import Foundation
 import SwiftData
 
-enum RecurrenceRule: String, Codable, CaseIterable, Identifiable, Sendable {
-    case weekly, monthly, yearly, custom
-    var id: String { rawValue }
-    var displayName: String { rawValue.capitalized }
-}
-
 /// A bill is an *obligation*, never an expense. Paying it creates or links exactly one
 /// transaction and advances `nextDueDate`. Calculations never read bills, so they cannot double-count.
 @Model

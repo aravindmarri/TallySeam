@@ -12,6 +12,7 @@ struct TransactionDetailView: View {
     @State private var confirmDelete = false
     @State private var errorMessage: String?
     @State private var showReceipt = false
+    @State private var obligationPrompt = TransactionObligationPrompt()
 
     init(transactionID: UUID) {
         _matches = Query(filter: #Predicate<MoneyTransaction> { $0.id == transactionID })
@@ -45,6 +46,7 @@ struct TransactionDetailView: View {
             if let receiptId = t.receiptId {
                 receiptSection(receiptId)
             }
+            TransactionObligationSection(record: record, prompt: $obligationPrompt)
             TransactionPurposeSection(record: record)
             TransactionSplitSection(record: record)
             SubscriptionTypeSection(targetId: t.id, categoryId: t.categoryId, name: t.merchant ?? t.title)
@@ -60,6 +62,7 @@ struct TransactionDetailView: View {
         .toolbar {
             Button("Edit") { editorRoute = .edit(record) }
         }
+        .transactionObligationPrompts($obligationPrompt, record: record)
         .alert("Delete Transaction?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 do {

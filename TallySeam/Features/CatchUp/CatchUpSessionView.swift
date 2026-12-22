@@ -284,8 +284,8 @@ struct CatchUpDayContent: View {
         .task(id: "\(generation)-\(workspace.statements.count)") { load() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in generation &+= 1 }
         .financialInboxCapture($capture, currency: currency, day: day)
-        .sheet(item: $quickCapture, onDismiss: afterQuickCapture) { route in
-            QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
+        .sheet(item: $quickCapture, onDismiss: { generation &+= 1 }) { route in
+            QuickCaptureView(route: route, currencyCode: currency, app: app)
         }
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
         .alert(pendingDeclaration == .noActivity ? "No financial activity on this day?" : "No spending on this day?",
@@ -515,15 +515,6 @@ struct CatchUpDayContent: View {
             app.achievements.didConfirmReview(confirmation, now: .now)
         }
         app.dailyReminders.refresh()
-    }
-
-    /// Quick Capture's hand-offs ("Open Full Editor", "Review") continue here; the session stays.
-    private func afterQuickCapture() {
-        if let route = app.pendingEditorRoute {
-            app.pendingEditorRoute = nil
-            editorRoute = route
-        }
-        generation &+= 1
     }
 }
 

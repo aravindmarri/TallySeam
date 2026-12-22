@@ -318,6 +318,8 @@ final class UpdateSafetyTests: XCTestCase {
         purpose.expectedBackMinorUnits = 18_400
         purpose.updatedAt = later
         context.insert(TransactionClassification(record: purpose))
+        context.insert(BillTerms(record: BillTermsRecord(billId: UUID(), paysAutomatically: true, remindersOff: true, startedOn: day,
+                                                         trialEndsOn: later, cancelledOn: later), updatedAt: later))
         context.insert(InboxDraftPurpose(id: UUID(), draftId: UUID(), payload: Data("{\"purpose\":\"giftGiven\"}".utf8), updatedAt: later))
     }
 
@@ -627,6 +629,12 @@ final class UpdateSafetyTests: XCTestCase {
         let dp = try only(InboxDraftPurpose.self, in: context)
         all["InboxDraftPurpose"] = [
             "draftId": text(dp.draftId), "id": text(dp.id), "payload": text(dp.payload.base64EncodedString()), "updatedAt": text(dp.updatedAt),
+        ]
+
+        let bt = try only(BillTerms.self, in: context)
+        all["BillTerms"] = [
+            "billId": text(bt.billId), "cancelledOn": text(bt.cancelledOn), "id": text(bt.id), "paysAutomatically": text(bt.paysAutomatically),
+            "remindersOff": text(bt.remindersOff), "startedOn": text(bt.startedOn), "trialEndsOn": text(bt.trialEndsOn), "updatedAt": text(bt.updatedAt),
         ]
 
         return all

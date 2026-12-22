@@ -18,6 +18,8 @@ struct TransactionDraft: Equatable, Sendable {
 
     /// nil when creating (including duplicates); set when editing an existing transaction.
     var editingId: UUID?
+    /// The id a new transaction is saved with. Set by an entry that must never be recorded twice; nil makes a new one.
+    var newId: UUID?
     var type: TransactionType = .expense
     var amountText = ""
     var currencyCode: String
@@ -136,7 +138,7 @@ struct TransactionDraft: Equatable, Sendable {
         let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let countsAsCashFlow = type == .income || type == .expense
         return TransactionRecord(
-            id: editingId ?? UUID(),
+            id: editingId ?? newId ?? UUID(),
             transactionDate: date,
             createdAt: createdAt ?? now,
             updatedAt: now,

@@ -12,6 +12,7 @@ struct TransactionsView: View {
     @State private var filter = TransactionFilter()
     @State private var showFilters = false
     @State private var editorRoute: TransactionEditorRoute?
+    @State private var capture = FinancialInboxCapture()
     @State private var pendingDelete: TransactionRecord?
     @State private var errorMessage: String?
     @State private var deleteFailure: String?
@@ -79,8 +80,15 @@ struct TransactionsView: View {
                         Button { app.presentQuickCapture(.new(.expense)) } label: { Label("Quick Add Expense", systemImage: "bolt.fill") }
                         Button { app.presentQuickCapture(.new(.income)) } label: { Label("Quick Add Income", systemImage: "arrow.down.circle") }
                         Button { app.presentQuickCapture(.new(.transfer)) } label: { Label("Transfer", systemImage: "arrow.left.arrow.right") }
+                        Button { app.presentQuickCapture(.newObligation(.bill)) } label: { Label("Bill", systemImage: ExpenseKind.bill.symbol) }
+                        Button { app.presentQuickCapture(.newObligation(.subscription)) } label: {
+                            Label("Subscription", systemImage: ExpenseKind.subscription.symbol)
+                        }
                         Button { editorRoute = .new(currencyCode: currency) } label: { Label("Full Editor", systemImage: "square.and.pencil") }
-                        Button { app.selectedTab = .scan } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
+                        if capture.cameraAvailable {
+                            Button { capture.start(.camera) } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
+                        }
+                        Button { capture.start(.photoLibrary) } label: { Label("Receipt from Photos", systemImage: "photo") }
                     } label: {
                         Image(systemName: "plus")
                     } primaryAction: {
@@ -94,6 +102,7 @@ struct TransactionsView: View {
                 TransactionDetailView(transactionID: id)
             }
             .sheet(item: $editorRoute) { route in TransactionEditorView(route: route) }
+            .financialInboxCapture($capture, currency: currency)
             .sheet(isPresented: $showFilters) { TransactionFilterView(filter: $filter) }
             .deleteFailureNotice($deleteFailure)
             .alert("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in

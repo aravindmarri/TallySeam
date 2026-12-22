@@ -30,33 +30,65 @@ struct QuickCaptureView: View {
     @FocusState private var descriptionFocused: Bool
     @FocusState private var noteFocused: Bool
 
-    init(route: QuickCaptureRoute, currencyCode: String, saver: any TransactionSaving, drafts: (any InboxDraftSaving)? = nil,
-         movements: (any MoneyMovementSaving)? = nil) {
-        _model = State(initialValue: QuickCaptureModel(route: route, currencyCode: currencyCode, saver: saver, drafts: drafts,
-                                                       movements: movements))
+    /// The full editor, shown in this same sheet in place of the simple form, so nothing closes and reopens.
+    @State private var fullEditor: TransactionEditorRoute?
+    @State private var capture = FinancialInboxCapture()
+
+    init(route: QuickCaptureRoute, currencyCode: String, app: AppContainer) {
+        _model = State(initialValue: QuickCaptureModel(route: route, currencyCode: currencyCode, saver: app.transactions, drafts: app.inboxDrafts,
+                                                       movements: app.movements, obligations: app.obligations))
     }
 
     var body: some View {
+        ZStack {
+            if let route = fullEditor {
+                TransactionEditorView(route: route, onSimple: isReviewing ? nil : { returnToSimple($0) },
+                                      onCancel: isReviewing ? { showEditor(nil) } : nil)
+                    .transition(.opacity)
+            } else {
+                simpleForm.transition(.opacity)
+            }
+        }
+        // What was typed is never lost to a stray swipe: Cancel and Finish Later are the ways out.
+        .interactiveDismissDisabled(hasUnsavedInput)
+    }
+
+    /// Review after saving opens the saved transaction; closing it goes back to the saved screen.
+    private var isReviewing: Bool { if case .edit = fullEditor { return true } else { return false } }
+
+    private var hasUnsavedInput: Bool {
+        fullEditor != nil || model.phase == .saving
+            || (model.isEditing && (!model.entry.isEmpty || !model.draft.merchant.isEmpty || !model.draft.title.isEmpty || !model.draft.notes.isEmpty))
+    }
+
+    private var simpleForm: some View {
         NavigationStack {
             ScrollView {
                 // The order follows how people think about a payment: what kind, how much, what for or where to,
                 // from which account, who, and only then the optional extras.
                 VStack(alignment: .leading, spacing: 18) {
                     if model.resumingDraft != nil && model.isEditing { draftBanner }
-                    if model.pinnedDate != nil || !Calendar.current.isDateInToday(model.draft.date) { dateBanner }
+                    if model.pinnedDate != nil { dateBanner }
                     typePicker
                     amountHeader
+                    if model.showsExpenseKinds { kindSection }
                     // Transfers read From, then To; expenses and income read Category, then the account.
                     if model.draft.type == .transfer {
                         if !model.needsHandOff { methodSection }
                         destinationSection
+                        counterpartySection
                     } else {
+                        // Who it was paid to comes right after what kind it is: it names a bill, brings up the
+                        // suggestion and fills in the usual category.
+                        counterpartySection
+                        suggestionSection
+                        obligationSection
                         if model.labels.category != nil { categorySection }
                         if !model.needsHandOff { methodSection }
                     }
-                    counterpartySection
+                    if !model.needsHandOff && !model.obligation.recordsNoPayment { dateRow }
                     extrasSection
-                    if !model.needsHandOff { purposeSection }
+                    if !model.needsHandOff && model.obligation == .none { purposeSection }
                     activitySection
                     guidanceSection
                     hints
@@ -67,6 +99,7 @@ struct QuickCaptureView: View {
                 .padding()
                 .disabled(!model.isEditing)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.activity)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.expenseKind)
             }
             .scrollDismissesKeyboard(.interactively)
             .brandScreen()
@@ -77,6 +110,7 @@ struct QuickCaptureView: View {
             .overlay {
                 if case .saved(let r) = model.phase { successPanel(r) }
                 if case .savedToInbox(let d) = model.phase { inboxPanel(d) }
+                if case .scheduled(let title, let kind) = model.phase { scheduledPanel(title, kind: kind) }
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.phase)
             .sensoryFeedback(.success, trigger: model.savedCount)
@@ -90,6 +124,8 @@ struct QuickCaptureView: View {
             } message: {
                 Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
             }
+            .obligationDuplicateAlert($model.pendingDuplicate, onRecordAnyway: { model.saveAllowing($0) },
+                                      onUseExisting: { model.payInstead($0) })
             .onChange(of: model.draft.type) {
                 // Each type keeps its own description and note: show the fields only when the new type has some.
                 showDescription = !model.draft.title.isEmpty
@@ -117,6 +153,7 @@ struct QuickCaptureView: View {
             .sheet(isPresented: $showInternational) { RemittanceEditorView(preferredCurrency: model.baseCurrencyCode) }
             .screenshotImport(isPresented: $showScreenshots, currency: model.draft.currencyCode)
             .tallyVoice(isPresented: $showVoice, currency: model.draft.currencyCode, offersQuickAdd: false)
+            .financialInboxCapture($capture, currency: model.draft.currencyCode, day: nil)
         }
     }
 
@@ -152,6 +189,80 @@ struct QuickCaptureView: View {
             .frame(minHeight: 36)
             .background(Theme.brand.opacity(0.12), in: Capsule())
             .accessibilityLabel(isToday ? "Dated today" : "Dated " + model.draft.date.formatted(date: .complete, time: .omitted))
+    }
+
+    /// What the expense is for. Regular is already chosen, so an everyday entry needs nothing here.
+    private var kindSection: some View {
+        let columns = [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 104), spacing: 8)]
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(model.availableKinds) { kind in
+                let selected = model.expenseKind == kind
+                Button { model.chooseKind(kind) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: kind.symbol).font(.caption).accessibilityHidden(true)
+                        Text(kind.title).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(selected ? Theme.onBrand : Color.primary)
+                    .background(selected ? Theme.brand : Theme.surface, in: Capsule())
+                    .overlay { Capsule().strokeBorder(selected ? Color.clear : Theme.stitch) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("quickAdd.kind.\(kind.rawValue)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Kind of expense")
+    }
+
+    /// The bill or subscription this creates or pays, and what saving it will do.
+    @ViewBuilder
+    private var obligationSection: some View {
+        let kind: ObligationKind = model.expenseKind == .subscription ? .subscription : .bill
+        if model.obligation != .none {
+            VStack(alignment: .leading, spacing: 10) {
+                ObligationFields(kind: kind, choice: Binding(get: { model.obligation }, set: { new in
+                                     if case .create(let s) = new { model.updateSetup { $0 = s } }
+                                 }),
+                                 options: model.obligationChoices(kind), types: model.subscriptionTypes, draft: model.draft,
+                                 onCreate: { model.createObligation(kind) }, onPay: { model.payObligation($0) })
+                ObligationEffectView(issues: model.obligationIssues, effect: model.obligationEffect)
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    /// Offered from the merchant's name and the person's own bills. It does nothing until it is tapped.
+    @ViewBuilder
+    private var suggestionSection: some View {
+        if let s = model.obligationSuggestion {
+            HStack(spacing: 8) {
+                Button { model.acceptSuggestion() } label: {
+                    Label(s.prompt, systemImage: "sparkles")
+                        .font(.subheadline)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("quickAdd.suggestion")
+                Button { model.dismissSuggestion() } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss suggestion")
+            }
+            .padding(.leading, 12)
+            .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private var dateRow: some View {
+        DatePicker("Date", selection: Binding(get: { model.draft.date }, set: { model.setDate($0) }), displayedComponents: .date)
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("quickAdd.date")
     }
 
     private var draftBanner: some View {
@@ -505,7 +616,7 @@ struct QuickCaptureView: View {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { showPurposes.toggle() }
                 } label: {
                     HStack {
-                        Text(model.draft.type == .transfer ? "Purpose" : "What was it for?").font(.subheadline.weight(.semibold))
+                        Text(purposeTitle).font(.subheadline.weight(.semibold))
                         if model.draft.type == .transfer, model.chosenPurpose == nil, model.destination != nil { SuggestedBadge() }
                         Spacer()
                         Text(purposeSummary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -516,7 +627,7 @@ struct QuickCaptureView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(model.draft.type == .transfer ? "Purpose" : "What was it for"), \(purposeSummary)")
+                .accessibilityLabel("\(purposeTitle), \(purposeSummary)")
                 .accessibilityIdentifier("quickAdd.purpose")
                 if showPurposes {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 260 : 150), spacing: 8)],
@@ -532,6 +643,14 @@ struct QuickCaptureView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    private var purposeTitle: String {
+        switch model.draft.type {
+        case .transfer: "Purpose"
+        case .expense: "Another purpose"
+        default: "What was it for?"
         }
     }
 
@@ -714,7 +833,7 @@ struct QuickCaptureView: View {
             }
             .card()
         }
-        let duplicates = model.possibleDuplicates
+        let duplicates = model.obligation.recordsNoPayment ? [] : model.possibleDuplicates
         if !duplicates.isEmpty {
             Label { Text(Self.duplicateText(duplicates)) } icon: { Image(systemName: "square.on.square") }
                 .font(.footnote)
@@ -776,7 +895,6 @@ struct QuickCaptureView: View {
     private var detailsSection: some View {
         DisclosureGroup(isExpanded: $showDetails) {
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker("Date", selection: Binding(get: { model.draft.date }, set: { model.setDate($0) }), displayedComponents: .date)
                 if model.draft.type == .income || model.draft.type == .expense {
                     Toggle(model.draft.type == .expense ? "Refund (reduces spending)" : "Reversal (reduces income)",
                            isOn: Binding(get: { model.draft.isRefund }, set: { model.setRefund($0) }))
@@ -784,9 +902,11 @@ struct QuickCaptureView: View {
                 Button { openFullEditor() } label: {
                     Label("Open Full Editor", systemImage: "square.and.pencil").frame(minHeight: 44)
                 }
-                Button { openScanner() } label: {
+                ReceiptCaptureMenu(capture: $capture) {
                     Label("Scan a Receipt Instead", systemImage: "doc.viewfinder").frame(minHeight: 44)
                 }
+                .disabled(capture.isProcessing)
+                .accessibilityHint("Opens the receipt for review. What you typed here stays.")
                 Button { showScreenshots = true } label: {
                     Label("Import a Payment Screenshot", systemImage: "rectangle.on.rectangle").frame(minHeight: 44)
                 }
@@ -797,18 +917,9 @@ struct QuickCaptureView: View {
             }
             .padding(.top, 8)
         } label: {
-            HStack {
-                Text("More details").font(.headline)
-                Spacer()
-                Text(dateSummary).font(.subheadline).foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
+            Text("More details").font(.headline).frame(minHeight: 44)
         }
         .tint(Theme.brand)
-    }
-
-    private var dateSummary: String {
-        Calendar.current.isDateInToday(model.draft.date) ? "Today" : model.draft.date.formatted(date: .abbreviated, time: .omitted)
     }
 
     private var recentSection: some View {
@@ -887,7 +998,7 @@ struct QuickCaptureView: View {
                 .disabled(!model.canSave)
                 // The visible words come first, so VoiceOver and Voice Control use what the button shows.
                 .accessibilityLabel(model.canSave || model.phase == .saving ? saveTitle : "\(disabledSaveTitle), \(saveTitle)")
-                .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? "Enter an amount first."))
+                .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? model.obligationIssues.first?.errorDescription ?? "Enter an amount first."))
                 .accessibilityIdentifier("quickAdd.save")
             }
         }
@@ -898,24 +1009,20 @@ struct QuickCaptureView: View {
     }
 
     private var saveTitle: String {
+        if model.obligation != .none { return model.composition.saveTitle }
         switch model.activity {
         case .loanPayment: return "Save Loan Payment"
         case .cardRepayment: return "Save Card Payment"
-        case .investmentContribution, .investmentWithdrawal: return "Save Transfer"
         case .personal, .purposed: return model.draft.type == .income ? "Save Income" : "Save Payment"
-        default: break
-        }
-        switch model.draft.type {
-        case .income: return "Save Income"
-        case .transfer: return "Save Transfer"
-        default: return model.draft.isRefund ? "Save Refund" : "Save Expense"
+        default: return model.composition.saveTitle
         }
     }
 
     /// Says what the button still needs, so a disabled Save is never a mystery.
     private var disabledSaveTitle: String {
         if model.needsHandOff { return "Continue Above" }
-        if model.entry.minorUnits ?? 0 <= 0 { return "Enter an Amount" }
+        if model.entry.minorUnits ?? 0 <= 0 && !model.needsNoAmount { return "Enter an Amount" }
+        if case .missingName? = model.obligationIssues.first { return "Enter a Name" }
         switch model.issues.first?.field {
         case .destination: return model.selectedLoan == nil && model.activity == .loanPayment ? "Choose a Loan" : "Choose Where It Went"
         case .person: return "Enter a Name"
@@ -937,6 +1044,9 @@ struct QuickCaptureView: View {
                 Text("Saved").font(.title2.weight(.semibold))
                 Text("\(r.title), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode))")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let o = model.lastObligation {
+                    Text(o.summary(now: .now, calendar: .current)).font(.subheadline).multilineTextAlignment(.center)
+                }
             }
             .accessibilityElement(children: .combine)
             Button { model.addAnother() } label: {
@@ -955,6 +1065,44 @@ struct QuickCaptureView: View {
             Button("Done") { dismiss() }
                 .font(.headline)
                 .frame(minHeight: 44)
+        }
+        .padding(24)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.15).ignoresSafeArea())
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
+        .accessibilityAddTraits(.isModal)
+    }
+
+    /// A bill or subscription was set up without a payment, so it says so instead of "Saved".
+    private func scheduledPanel(_ title: String, kind: ObligationKind) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "calendar.badge.checkmark")
+                .font(.system(size: 52))
+                .foregroundStyle(Theme.brand)
+                .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Text(kind == .bill ? "Bill Scheduled" : "Subscription Saved").font(.title2.weight(.semibold))
+                Text(title).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let o = model.lastObligation {
+                    Text(o.summary(now: .now, calendar: .current)).font(.subheadline).multilineTextAlignment(.center)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Button { dismiss() } label: {
+                Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+            }
+            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            HStack(spacing: 12) {
+                Button { model.undo { _ in false } } label: {
+                    Label("Undo", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                Button { model.addAnother() } label: {
+                    Label("Add Another", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+            .buttonStyle(.bordered)
         }
         .padding(24)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -1041,24 +1189,21 @@ struct QuickCaptureView: View {
             model.errorMessage = InboxDraftError.paymentNotConfirmed.errorDescription
             return
         }
-        // What the entry was for (a loan and its breakdown, a person, a purpose) goes with it to the editor.
-        if let carried = model.carriedPurpose {
-            app.pendingEditorRoute = .continued(model.draftForSaving, carried)
-        } else {
-            app.pendingEditorRoute = .draft(model.draftForSaving)
-        }
-        dismiss()
+        showEditor(.composed(model.composition))
     }
 
-    private func review(_ r: TransactionRecord) {
-        app.pendingEditorRoute = .edit(r)
-        dismiss()
+    /// Back from the full editor with everything typed there.
+    private func returnToSimple(_ c: TransactionComposition) {
+        model.adopt(c)
+        showEditor(nil)
     }
 
-    private func openScanner() {
-        app.selectedTab = .scan
-        dismiss()
+    private func showEditor(_ route: TransactionEditorRoute?) {
+        textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { fullEditor = route }
     }
+
+    private func review(_ r: TransactionRecord) { showEditor(.edit(r)) }
 
     private var errorBinding: Binding<Bool> {
         Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })

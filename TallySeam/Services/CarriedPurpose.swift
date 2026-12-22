@@ -18,6 +18,8 @@ struct CarriedPurpose: Codable, Equatable, Sendable {
     /// The expense a reimbursement or refund pays back.
     var linkedTransactionId: UUID?
     var expectedBackMinorUnits: Int64?
+    /// The bill or subscription the entry was going to create or pay (2.2). Absent in what an earlier version kept.
+    var obligation: ObligationChoice?
 
     init(purpose: TransactionPurpose, counterparty: String? = nil, loanId: UUID? = nil, loanPaymentKind: LoanPaymentKind? = nil,
          personalDebtId: UUID? = nil, debtDirection: PersonalDebtDirection? = nil, allocation: LoanAllocation? = nil,
