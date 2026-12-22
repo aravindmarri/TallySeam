@@ -13,8 +13,9 @@ of the app, or contributors, would notice are listed.
 
 Open-source project files, repository security, security hardening of the app, App Store
 readiness, the fixes from the production validation (version 1.6),
-Momentum (Phases 1–20, version 2.0), and the fixes from the 2.0 simulator UI audit.
-The next version is 2.1.
+Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
+Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with bills and
+subscriptions in one place. The next version is 2.2.
 
 ### Added
 
@@ -87,9 +88,24 @@ The next version is 2.1.
   - Loan payment reminders through the existing bill reminders, and loan facts in Tally Insights.
   - Database schema 12.0.0 (seven new tables; existing data is unchanged), migrated automatically and included in
     backups. Delete All Data removes it.
+- Net Worth has its own screen: what you have, what you owe, what is missing from the total, monthly changes and how it
+  is worked out. Each part opens its own screen.
+- Bills and subscriptions can be recorded while entering an expense, in Quick Add and in the full editor: paid now or not
+  yet, once or repeating, new or already set up. The form says what will be saved before you save it.
+- A recorded expense can be made a bill or subscription, linked to one or unlinked. No second payment is created.
+- Subscriptions and bills keep a start date, trial end, "pays automatically" note and their own reminder switch, and can
+  be paused, resumed or cancelled with every payment kept.
+- TallySeam asks before recording a period that is already paid, a bill that is already set up, or a payment that is
+  already recorded, including one read from a receipt or imported.
+- Database schema 14.0.0 (one new table; existing data is unchanged), migrated automatically and included in backups.
+  Earlier versions of the app can open a backup from this one unless it holds a one-time bill.
 
 ### Changed
 
+- Home's order: summary, Today, Daily Allowance, quick actions, bills, recent transactions, budgets, spending, cash flow,
+  net worth, money owed to you. Recent transactions and budgets can be tapped.
+- The full editor opens inside Quick Add's sheet and back, with everything you typed.
+- Receipts are captured where you are instead of on the Import tab.
 - Quick Add's amount uses the currency from Settings, shown as a symbol, with no currency picker (the full editor
   keeps one). A loan or debt in another currency moves the entry to that currency and clears the amount.
 - Quick Add's "Merchant or description" field is now Merchant, with optional + Description and + Note.
@@ -127,7 +143,9 @@ The next version is 2.1.
   saved statements that were skipped.
 - Settings > Privacy links to the privacy policy, and About links to the support website. Both
   open in Safari; the app itself still makes no network requests.
-- Version 2.1, with the fixes from the 2.0 simulator UI audit.
+- Version 2.2, with the new navigation, bills and subscriptions while recording, and the fixes
+  from the 2.1 review.
+- Version 2.1, with loans and debts, Quick Add 3.0 and the fixes from the 2.0 simulator UI audit.
 - Version 2.0, the first version with Momentum.
 - Version 1.6. Backups made by 1.6 use the new file format; releases 1.5 and earlier cannot open
   them. Update every device before restoring a backup on it.
@@ -160,6 +178,11 @@ The next version is 2.1.
   seeded generator and synthetic data only.
 
 ### Fixed
+
+- The Net Worth card's arrow opened Investments. It opens Net Worth.
+- Opening the full editor from a Financial Inbox entry did nothing, and an entry finished there could stay in the inbox.
+- Swiping Quick Add or the full editor down no longer loses what you typed.
+- Home called overdue bills upcoming. Paused subscriptions disappeared from Subscriptions.
 
 - Delete and other confirmations are alerts centred on the screen with a Cancel button. On iOS 26 they
   floated at the top of the screen, away from the row, without Cancel (#18).

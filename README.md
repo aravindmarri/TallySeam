@@ -179,6 +179,8 @@ Please don't report security problems in public issues. Use GitHub's private vul
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Navigation inventory](docs/NAVIGATION.md)
+- [Recording transactions, bills and subscriptions](docs/TRANSACTIONS.md)
 - [Loans, debts and transaction purposes](docs/LIABILITIES.md)
 - [Momentum features](docs/MOMENTUM.md), [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [widgets setup](docs/WIDGETS_SETUP.md)
   and [Apple Watch setup](docs/WATCH_SETUP.md)

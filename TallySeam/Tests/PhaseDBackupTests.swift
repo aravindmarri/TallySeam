@@ -348,7 +348,7 @@ final class PhaseDBackupTests: XCTestCase {
     // MARK: Payload version
 
     func testBackupFromANewerPayloadVersionFailsClearly() throws {
-        let newer = UpdateCompatibilityTests.frozenV1Backup.replacingOccurrences(of: "\"schemaVersion\":1", with: "\"schemaVersion\":2")
+        let newer = UpdateCompatibilityTests.frozenV1Backup.replacingOccurrences(of: "\"schemaVersion\":1", with: "\"schemaVersion\":3")
         XCTAssertNotEqual(newer, UpdateCompatibilityTests.frozenV1Backup)
         let payload = try BackupService.decode(Data(newer.utf8))
         let (p, backup, _, _) = try makeStore()
@@ -383,11 +383,15 @@ final class PhaseDBackupTests: XCTestCase {
         p.goals = BackupGoalData()
         // Exchange rates and transfers abroad (schema 11.0.0): the same.
         p.global = BackupGlobalData()
+        // Bill terms (schema 14.0.0): an older build skips them and loses only reminder and auto-pay choices, so the version stays 1.
+        p.billTerms = []
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try BackupService.encode(p)) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["achievements", "bills", "budgets", "categories", "dailyReviews", "drafts", "exportedAt", "global", "goals", "investments",
+        XCTAssertEqual(Set(object.keys), ["achievements", "billTerms", "bills", "budgets", "categories", "dailyReviews", "drafts", "exportedAt", "global", "goals", "investments",
                                           "paymentMethods", "receipts", "reconciliation", "reserves", "schemaVersion", "splits", "subscriptions",
                                           "transactions"])
-        XCTAssertEqual(BackupPayload.currentSchemaVersion, 1)
+        // Version 2 is only written when there is a one-time bill, which version 1 builds can't read.
+        XCTAssertEqual(BackupPayload.currentSchemaVersion, 2)
+        XCTAssertEqual(BackupPayload.compatibleSchemaVersion, 1)
         XCTAssertEqual(object["schemaVersion"] as? Int, 1)
     }
 
@@ -452,6 +456,7 @@ final class PhaseDBackupTests: XCTestCase {
     /// frozen copies and a MigrationStage are added, and then this snapshot is updated.
     static let expectedSchemaShape: [String: String] = [
         "AppSettings": "firstDayOfWeek: Int, preferredAppearanceRaw: String, preferredCurrencyCode: String, requireBiometricUnlock: Bool, selectedDashboardPeriodRaw: String",
+        "BillTerms": "billId: UUID, cancelledOn: Date?, id: UUID, paysAutomatically: Bool, remindersOff: Bool, startedOn: Date?, trialEndsOn: Date?, updatedAt: Date",
         "Budget": "amountMinorUnits: Int64, categoryId: UUID?, currencyCode: String, effectiveStartMonth: Date, id: UUID, isActive: Bool, periodRaw: String",
         "DailyFinancialReview": "activityFingerprint: String, dayKey: String, declarationRaw: String?, firstReviewedAt: Date?, id: UUID, reviewedAt: Date?, reviewedRecordCount: Int, revision: Int, statusRaw: String, timeZoneIdentifier: String, updatedAt: Date",
         "FinancialAccount": "accountTypeRaw: String, createdAt: Date, currencyCode: String, id: UUID, institutionName: String, isActive: Bool, lastFourDigits: String?, linkedPaymentMethodId: UUID?, nickname: String",

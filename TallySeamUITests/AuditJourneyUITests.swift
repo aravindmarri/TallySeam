@@ -194,14 +194,14 @@ final class AuditJourneyUITests: XCTestCase {
         guard openFullEditor() else { return }
         a.shot("editor-empty")
         a.audit(screen: "Full editor", nodes: a.nodes())
-        let save = a.app.navigationBars.buttons["Save"].firstMatch
+        let save = a.app.buttons["editor.save"].firstMatch
         a.log(.info, "Full editor Save with nothing filled: enabled=\(save.exists && save.isEnabled).")
         if save.exists && save.isEnabled {
             save.tap(); a.settle(1)
             if let s = a.readAndDismissAlert(context: "empty-save") { a.log(.info, "Saving an empty form shows: \(s)") } else {
                 a.log(.issue, "Saving an empty form gave no message (and may have saved).")
                 a.shot("empty-save-result")
-                if !a.app.navigationBars.buttons["Save"].exists && openFullEditor() == false { return }
+                if !a.app.buttons["editor.save"].exists && openFullEditor() == false { return }
             }
         }
 

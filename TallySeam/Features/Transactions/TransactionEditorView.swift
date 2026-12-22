@@ -10,6 +10,8 @@ enum TransactionEditorRoute: Identifiable {
     case draft(TransactionDraft)
     /// A Quick Add entry continued in the full editor with what it was for (a loan payment, money lent, a purpose).
     case continued(TransactionDraft, CarriedPurpose)
+    /// A Quick Add entry shown in the full editor in the same sheet, whole: its purpose, its bill and the inbox draft it finishes.
+    case composed(TransactionComposition)
 
     var id: String {
         switch self {
@@ -18,6 +20,7 @@ enum TransactionEditorRoute: Identifiable {
         case .duplicate(let r): "dup-\(r.id)"
         case .draft: "draft"
         case .continued: "continued"
+        case .composed(let c): "composed-\(c.entryId)"
         }
     }
     var title: String {
@@ -25,7 +28,7 @@ enum TransactionEditorRoute: Identifiable {
         case .new: "New Transaction"
         case .edit: "Edit Transaction"
         case .duplicate: "Duplicate"
-        case .draft, .continued: "New Transaction"
+        case .draft, .continued, .composed: "New Transaction"
         }
     }
     var draft: TransactionDraft {
@@ -34,6 +37,7 @@ enum TransactionEditorRoute: Identifiable {
         case .edit(let r): return TransactionDraft(editing: r)
         case .duplicate(let r): return TransactionDraft.duplicating(r)
         case .draft(let d): return d
+        case .composed(let c): return c.draft
         case .continued(let d, let c):
             // A loan payment is money paid out: Quick Add keeps it as a transfer to the loan, the editor as an expense.
             if let type = c.requiredType, d.type != type {
@@ -54,7 +58,17 @@ struct TransactionEditorView: View {
     @Query(sort: \SpendingCategory.displayOrder) private var categories: [SpendingCategory]
     @Query(sort: \PaymentMethod.createdAt) private var methods: [PaymentMethod]
 
+    @Query(sort: \SubscriptionType.displayOrder) private var subscriptionTypes: [SubscriptionType]
+    @Query(sort: \LoanAccount.createdAt) private var loans: [LoanAccount]
+
     @State private var draft: TransactionDraft
+    /// The bill or subscription this entry creates or pays.
+    @State private var obligation: ObligationChoice = .none
+    @State private var obligationOptions: [ObligationOption] = []
+    @State private var pendingDuplicate: ObligationDuplicate?
+    @State private var allowedDuplicates: Set<ObligationDuplicate.Check> = []
+    @State private var entryId = UUID()
+    @State private var inboxDraftId: UUID?
     @State private var errorMessage: String?
     /// Set once the store saved: a second tap on Save while the sheet closes never inserts the transaction twice.
     @State private var didSave = false
@@ -70,8 +84,24 @@ struct TransactionEditorView: View {
     @State private var carried: CarriedPurpose?
     private let duplicatedFrom: UUID?
 
-    init(route: TransactionEditorRoute) {
+    /// Set when Quick Add shows this editor in its own sheet: gives the entry back to the simple form.
+    private let onSimple: ((TransactionComposition) -> Void)?
+    /// Closes the editor without closing the sheet it is shown in. nil dismisses the sheet.
+    private let onCancel: (() -> Void)?
+    /// The draft as it opened, to know whether something would be lost.
+    private let original: TransactionDraft
+
+    init(route: TransactionEditorRoute, onSimple: ((TransactionComposition) -> Void)? = nil, onCancel: (() -> Void)? = nil) {
+        self.onSimple = onSimple
+        self.onCancel = onCancel
+        original = route.draft
         _draft = State(initialValue: route.draft)
+        if case .composed(let c) = route {
+            _carried = State(initialValue: c.carried)
+            _obligation = State(initialValue: c.obligation)
+            _entryId = State(initialValue: c.entryId)
+            _inboxDraftId = State(initialValue: c.inboxDraftId)
+        }
         if case .continued(_, let c) = route { _carried = State(initialValue: c) }
         if case .duplicate(let r) = route { duplicatedFrom = r.id } else { duplicatedFrom = nil }
         navigationTitle = route.title
@@ -105,7 +135,12 @@ struct TransactionEditorView: View {
                 .navigationTitle(navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbarContent }
+                .safeAreaInset(edge: .bottom) { saveBar }
+                .scrollDismissesKeyboard(.interactively)
+                .interactiveDismissDisabled(draft != original || obligation != .none)
                 .onChange(of: draft.type) { _, newType in typeChanged(to: newType) }
+                .onChange(of: draft.isRefund) { _, on in if on { obligation = .none } }
+                .obligationDuplicateAlert($pendingDuplicate, onRecordAnyway: recordAnyway, onUseExisting: payDuplicate)
                 .alert("Can't Save", isPresented: errorBinding) {
                     Button("OK", role: .cancel) {}
                 } message: {
@@ -118,6 +153,7 @@ struct TransactionEditorView: View {
                     Text("A payment of this amount on this day is already recorded for this loan. Record a second one only if you paid twice.")
                 }
                 .onAppear {
+                    if draft.editingId == nil { obligationOptions = (try? app.obligations.options()) ?? [] }
                     if draft.editingId == nil && draft.amountText.isEmpty { amountFocused = true }
                     applyLastUsedMethod()
                     loadDuplicatedPurpose()
@@ -137,13 +173,146 @@ struct TransactionEditorView: View {
         Form {
             typeSection
             amountSection
+            if showsKinds { kindSection }
+            if obligation != .none { obligationSection }
             if showRepaymentWarning { repaymentWarningSection }
             detailsSection
             if draft.type.categoryKind != nil { categorySection }
             paymentSection
             notesSection
-            if let carried { purposeSection(carried) }
+            if let carried, kind == nil { purposeSection(carried) }
         }
+    }
+
+    // MARK: What an expense is for
+
+    /// Offered for a new expense. What a recorded transaction was for is changed on its own screen.
+    private var showsKinds: Bool { draft.editingId == nil && draft.type == .expense && !draft.isRefund }
+
+    /// nil when it has another purpose, shown under What It Was.
+    private var kind: ExpenseKind? {
+        switch obligation {
+        case .create(let s): return s.kind == .bill ? .bill : .subscription
+        case .payExisting(let id): return obligationOptions.first { $0.id == id }?.kind == .subscription ? .subscription : .bill
+        case .none: break
+        }
+        switch carried?.purpose {
+        case nil: return .regular
+        case .loanPayment?: return .loanPayment
+        case .moneyLent? where carried?.personalDebtId == nil: return .moneyLent
+        default: return nil
+        }
+    }
+
+    private var openLoans: [LoanRecord] { loans.map(\.record).filter { $0.status.isOpen && $0.currencyCode == draft.currencyCode } }
+
+    private var kindSection: some View {
+        Section {
+            Picker("Kind", selection: Binding(get: { kind }, set: { if let k = $0 { choose(k) } })) {
+                if kind == nil { Text(carried?.purpose.title ?? "Other").tag(ExpenseKind?.none) }
+                ForEach(ExpenseKind.allCases) { k in Label(k.title, systemImage: k.symbol).tag(ExpenseKind?.some(k)) }
+            }
+            .accessibilityIdentifier("editor.kind")
+            if carried?.purpose == .loanPayment {
+                Picker("Loan", selection: Binding(get: { carried?.loanId }, set: { carried = CarriedPurpose(purpose: .loanPayment, loanId: $0, loanPaymentKind: .regular) })) {
+                    Text("Choose").tag(UUID?.none)
+                    ForEach(openLoans, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
+                }
+                if openLoans.isEmpty {
+                    Text("You have no open loans in \(draft.currencyCode). Add one under Loans & Debts first.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if kind == .moneyLent {
+                LabeledContent("Person") {
+                    TextField("Name", text: Binding(get: { carried?.counterparty ?? "" }, set: { carried?.counterparty = $0 }))
+                        .multilineTextAlignment(.trailing)
+                        .textContentType(.name)
+                        .accessibilityLabel("Person")
+                }
+            }
+        } footer: {
+            switch kind {
+            case .loanPayment?: Text("Counted as paying the loan. Add the principal and interest later from the loan.")
+            case .moneyLent?: Text("Tracked as money owed to you, not as spending.")
+            default: EmptyView()
+            }
+        }
+    }
+
+    private var obligationSection: some View {
+        let kind: ObligationKind = self.kind == .subscription ? .subscription : .bill
+        return Section {
+            ObligationFields(kind: kind, choice: $obligation,
+                             options: ObligationAdvisor.ranked(obligationOptions, kind: kind, merchant: draft.merchant, currencyCode: draft.currencyCode),
+                             types: subscriptionTypes.map { SubscriptionTypeOption(id: $0.id, name: $0.name, symbol: $0.symbol) },
+                             draft: draft, onCreate: { create(kind) }, onPay: pay)
+            ObligationEffectView(issues: obligationIssues,
+                                 effect: ObligationText.effect(of: obligation, draft: draft, options: obligationOptions, now: .now, calendar: .current))
+        } header: { Text(kind.title) }
+    }
+
+    private var obligationIssues: [ObligationIssue] {
+        ObligationRules.issues(obligation, draft: draft, options: obligationOptions, now: .now, calendar: .current)
+    }
+
+    private func choose(_ k: ExpenseKind) {
+        guard k != kind else { return }
+        withAnimation {
+            let wasSubscription = kind == .subscription
+            obligation = .none
+            carried = nil
+            if wasSubscription, draft.categoryId.map(subscriptionCategoryIds.contains) == true { draft.categoryId = nil }
+            switch k {
+            case .regular: break
+            case .bill: create(.bill)
+            case .subscription: create(.subscription)
+            case .loanPayment:
+                carried = CarriedPurpose(purpose: .loanPayment, loanId: openLoans.count == 1 ? openLoans[0].id : nil, loanPaymentKind: .regular)
+                draft.categoryId = nil
+            case .cardPayment: convertToTransfer()
+            case .moneyLent: carried = CarriedPurpose(purpose: .moneyLent, counterparty: "", debtDirection: .lent)
+            }
+        }
+    }
+
+    private var subscriptionCategoryIds: Set<UUID> {
+        Set(categories.filter { SubscriptionMath.isSubscriptionCategory(name: $0.name, symbol: $0.symbol, kind: $0.kind) }.map(\.id))
+    }
+
+    private func create(_ k: ObligationKind) {
+        var setup = ObligationSetup(kind: k)
+        if k == .subscription {
+            if let id = categories.first(where: { subscriptionCategoryIds.contains($0.id) })?.id { draft.categoryId = id }
+            let name = SubscriptionMath.suggestedTypeName(for: setup.resolvedName(for: draft))
+            setup.typeId = name.flatMap { n in subscriptionTypes.first { $0.name == n }?.id }
+        } else if draft.categoryId.map(subscriptionCategoryIds.contains) == true {
+            draft.categoryId = nil
+        }
+        obligation = .create(setup)
+    }
+
+    /// Blank fields are filled from the bill; what was typed stays.
+    private func pay(_ id: UUID) {
+        guard let o = obligationOptions.first(where: { $0.id == id }) else { return }
+        obligation = .payExisting(id)
+        if draft.amountText.isEmpty, o.currencyCode == draft.currencyCode, let expected = o.expectedAmountMinorUnits {
+            draft.amountText = TransactionDraft.editableAmount(expected, currencyCode: o.currencyCode)
+        }
+        if draft.merchant.isEmpty { draft.merchant = o.title }
+        if draft.categoryId == nil { draft.categoryId = o.categoryId }
+        if draft.paymentMethodId == nil { draft.paymentMethodId = o.paymentMethodId }
+    }
+
+    private func payDuplicate(_ d: ObligationDuplicate) {
+        guard case .nameAlreadyUsed(let id, _, _) = d else { return }
+        pendingDuplicate = nil
+        pay(id)
+    }
+
+    private func recordAnyway(_ d: ObligationDuplicate) {
+        pendingDuplicate = nil
+        allowedDuplicates.insert(d.check)
+        save()
     }
 
     // MARK: Sections
@@ -335,12 +504,54 @@ struct TransactionEditorView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }
+            Button("Cancel") { if let onCancel { onCancel() } else { dismiss() } }
         }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Save") { save() }
-                .disabled(didSave || draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty || inlineIssue != nil)
+        if let onSimple {
+            ToolbarItem(placement: .primaryAction) {
+                Button { onSimple(composition) } label: { Image(systemName: "rectangle.compress.vertical") }
+                    .accessibilityLabel("Back to Quick Add")
+                    .accessibilityHint("Shows the short form with everything you entered.")
+                    .accessibilityIdentifier("editor.simple")
+                    // Quick Add has no adjustments, and an amount it can't read would be lost.
+                    .disabled(draft.type == .adjustment || !amountIsReadable)
+            }
         }
+    }
+
+    private var composition: TransactionComposition {
+        TransactionComposition(entryId: entryId, draft: draft, carried: carried, obligation: obligation, inboxDraftId: inboxDraftId)
+    }
+
+    private var amountIsReadable: Bool {
+        let text = draft.amountText.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty || CurrencyMath.parseTyped(text, currencyCode: draft.currencyCode) != nil
+    }
+
+    private var canSave: Bool {
+        guard !didSave, obligationIssues.isEmpty else { return false }
+        if carried?.purpose == .loanPayment, carried?.loanId == nil { return false }
+        if kind == .moneyLent, (carried?.counterparty ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        if draft.amountText.trimmingCharacters(in: .whitespaces).isEmpty {
+            return obligation.recordsNoPayment && obligation.setup?.amountVaries == true
+        }
+        return inlineIssue == nil
+    }
+
+    /// One button that names what is stored, where Quick Add has it.
+    private var saveBar: some View {
+        Button { save() } label: {
+            Text(composition.saveTitle).font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .foregroundStyle(canSave ? Theme.onBrand : Theme.brandText)
+                .background(canSave ? Theme.brand : Theme.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!canSave)
+        .accessibilityIdentifier("editor.save")
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     private var errorBinding: Binding<Bool> {
@@ -363,6 +574,10 @@ struct TransactionEditorView: View {
     private func typeChanged(to newType: TransactionType) {
         if let c = draft.categoryId, categoryKinds[c] != newType.categoryKind { draft.categoryId = nil }
         if newType != .income && newType != .expense { draft.isRefund = false }
+        if newType != .expense {
+            obligation = .none
+            if carried?.purpose == .moneyLent { carried = nil }
+        }
     }
 
     private func convertToTransfer() {
@@ -419,28 +634,20 @@ struct TransactionEditorView: View {
     private func save(allowsSameDayDuplicate: Bool = false) {
         guard !didSave else { return }
         do {
-            if let carried, draft.editingId == nil {
-                if let type = carried.requiredType, draft.type != type {
-                    errorMessage = "A loan payment is money paid out. Change the type back to \(type.displayName), or remove the loan payment."
-                    return
-                }
-                let record = try draft.makeRecord(categoryKinds: categoryKinds, now: .now,
-                                                  fallbackTitle: TransactionRepository.fallbackTitle(for: draft, context: app.persistence.context))
-                var plan = carried.plan(for: draft, record: record)
-                if case .loanPayment(var payment) = plan {
-                    payment.allowsSameDayDuplicate = allowsSameDayDuplicate
-                    plan = .loanPayment(payment)
-                }
-                try app.movements.record(plan, categoryKinds: categoryKinds, now: .now)
-                didSave = true
-                dismiss()
+            if draft.editingId == nil, let type = carried?.requiredType, draft.type != type {
+                errorMessage = "A loan payment is money paid out. Change the type back to \(type.displayName), or remove the loan payment."
                 return
             }
-            try app.transactions.save(draft, categoryKinds: categoryKinds)
+            let composer = TransactionComposer(transactions: app.transactions, movements: app.movements, obligations: app.obligations,
+                                               drafts: app.inboxDrafts)
+            try composer.save(composition, allowing: allowedDuplicates, allowsSameDayDuplicate: allowsSameDayDuplicate, categoryKinds: categoryKinds,
+                              fallbackTitle: TransactionRepository.fallbackTitle(for: draft, context: app.persistence.context), now: .now)
             didSave = true
             dismiss()
         } catch LiabilityError.possibleDuplicatePayment {
             confirmDuplicate = true
+        } catch let duplicate as ObligationDuplicate {
+            pendingDuplicate = duplicate
         } catch {
             errorMessage = error.localizedDescription
         }

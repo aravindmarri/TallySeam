@@ -22,6 +22,7 @@ struct DashboardView: View {
     @State private var showCheckIn = false
     @State private var showScreenshots = false
     @State private var showVoice = false
+    @State private var capture = FinancialInboxCapture()
     @State private var model = DashboardViewModel()
     @State private var editorRoute: TransactionEditorRoute?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -56,22 +57,22 @@ struct DashboardView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    // Your Daily Tally, Tally Rings and Tally Confidence, once: here, or above for someone new.
+                    if !transactions.isEmpty { todaySection }
                     if let allowance = allowanceReport(records: planRecords) {
                         DailyAllowanceCard(report: allowance)
                     }
                     quickActions
-                    // Phase 19: money first. Someone new sets up cards and cash before anything else.
+                    // Someone new sets up cards and cash first; later the prompt waits below what they came to see.
                     if paymentMethods.isEmpty && transactions.isEmpty { accountSetupPrompt }
-                    NetWorthCard(currencyCode: currency) { showCheckIn = true }
-                    // Phase 19: Your Daily Tally, Tally Rings and Tally Confidence in one compact card.
-                    if !transactions.isEmpty { todaySection }
-                    OwedToMeCard(currencyCode: currency)
+                    billsSection
+                    recentSection(monthTransactions, categoryByID: categoryByID)
                     if paymentMethods.isEmpty && !transactions.isEmpty { accountSetupPrompt }
+                    budgetsSection(records: planRecords, categoryByID: categoryByID)
                     spendingSection(records: records, categories: categories)
                     cashFlowSection(records: records)
-                    budgetsSection(records: planRecords, categoryByID: categoryByID)
-                    recentSection(monthTransactions, categoryByID: categoryByID)
-                    billsSection
+                    NetWorthCard(currencyCode: currency) { showCheckIn = true }
+                    OwedToMeCard(currencyCode: currency)
                 }
                 .padding(.horizontal)
                 .padding(.bottom, Theme.spacing)
@@ -162,8 +163,7 @@ struct DashboardView: View {
             quickAction("Add", systemImage: "plus.circle.fill", prominent: true) { app.presentQuickCapture() }
                 .accessibilityLabel("Add")
                 .accessibilityHint("Quick Add: amount, category, save.")
-            quickAction("Receipt", systemImage: "doc.viewfinder") { app.selectedTab = .scan }
-                .accessibilityLabel("Import Receipt")
+            receiptAction
             // Momentum Phase 8: payment confirmations, read on this iPhone and reviewed before anything is saved.
             quickAction("Screenshot", systemImage: "rectangle.on.rectangle") { showScreenshots = true }
                 .accessibilityLabel("Import Payment Screenshot")
@@ -175,6 +175,22 @@ struct DashboardView: View {
         }
         .screenshotImport(isPresented: $showScreenshots, currency: currency)
         .tallyVoice(isPresented: $showVoice, currency: currency)
+        .financialInboxCapture($capture, currency: currency)
+    }
+
+    /// A receipt is scanned or picked right here and opens for review; Home stays behind it.
+    private var receiptAction: some View {
+        ReceiptCaptureMenu(capture: $capture) {
+            Label("Receipt", systemImage: "doc.viewfinder")
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(capture.isProcessing)
+        .accessibilityLabel("Import Receipt")
+        .accessibilityHint("Take or choose a photo. Nothing is recorded until you review it.")
     }
 
     @ViewBuilder
@@ -198,7 +214,7 @@ struct DashboardView: View {
     private func spendingSection(records: [TransactionRecord], categories: [SpendingCategory]) -> some View {
         let totals = app.finance.expensesByCategory(records, in: model.range, currencyCode: currency)
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Spending by Category").font(.headline)
+            Text("Spending Breakdown").font(.headline)
             if totals.isEmpty {
                 Text("No spending recorded for \(model.monthTitle).")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -213,8 +229,8 @@ struct DashboardView: View {
         let flows = app.finance.monthlyFlows(records, endingWith: model.selectedMonth, count: 6, currencyCode: currency)
         let hasData = flows.contains { $0.incomeMinorUnits != 0 || $0.expenseMinorUnits != 0 }
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Income vs. Expenses").font(.headline)
-            Text("Last 6 months").font(.caption).foregroundStyle(.secondary)
+            Text("Cash Flow").font(.headline)
+            Text("Income and expenses, last 6 months").font(.caption).foregroundStyle(.secondary)
             if hasData {
                 MonthlyCashFlowChart(flows: flows, currencyCode: currency)
             } else {
@@ -228,15 +244,27 @@ struct DashboardView: View {
     @ViewBuilder
     private func recentSection(_ items: [MoneyTransaction], categoryByID: [UUID: SpendingCategory]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Recent Transactions").font(.headline)
+            HStack {
+                Text("Recent Transactions").font(.headline)
+                Spacer()
+                Button { app.selectedTab = .transactions } label: { AllLinkLabel() }
+                    .accessibilityLabel("All transactions")
+                    .accessibilityIdentifier("home.recent.all")
+            }
             if items.isEmpty {
                 Text("No transactions recorded for \(model.monthTitle).")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
                 let purposes = Dictionary(classifications.map { ($0.transactionId, $0.purposeRaw) }, uniquingKeysWith: { a, _ in a })
                 ForEach(items.prefix(5)) { t in
-                    TransactionRow(transaction: t, category: t.categoryId.flatMap { categoryByID[$0] },
-                                   purpose: purposes[t.id].flatMap(TransactionPurpose.init(rawValue:)))
+                    NavigationLink { TransactionDetailView(transactionID: t.id) } label: {
+                        TransactionRow(transaction: t, category: t.categoryId.flatMap { categoryByID[$0] },
+                                       purpose: purposes[t.id].flatMap(TransactionPurpose.init(rawValue:)))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home.recent.row")
                 }
             }
         }
@@ -247,17 +275,19 @@ struct DashboardView: View {
         let now = Date.now
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Upcoming Bills").font(.headline)
+                Text(BillSchedule.homeTitle(dueDates: bills.map(\.nextDueDate), now: now, calendar: app.finance.calendar)).font(.headline)
                 Spacer()
                 NavigationLink { BillsView() } label: { AllLinkLabel() }
                     .accessibilityLabel("All bills")
             }
             if bills.isEmpty {
-                Text("No recurring bills. Unpaid bills are tracked separately and never counted as spending.")
+                Text("No bills yet. Unpaid bills are tracked separately and never counted as spending.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
                 ForEach(bills.prefix(3)) { bill in
-                    NavigationLink { BillDetailView(bill: bill) } label: { BillRow(bill: bill, now: now) }
+                    NavigationLink { BillDetailView(bill: bill) } label: {
+                        BillRow(bill: bill, now: now).frame(minHeight: 44).contentShape(Rectangle())
+                    }
                         .buttonStyle(.plain)
                 }
             }
@@ -271,13 +301,17 @@ struct DashboardView: View {
         if !progress.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Budgets").font(.headline)
+                    Text("Budget Progress").font(.headline)
                     Spacer()
                     NavigationLink { BudgetsView() } label: { AllLinkLabel() }
                         .accessibilityLabel("All budgets")
                 }
                 ForEach(progress.prefix(3)) { p in
-                    BudgetProgressRow(progress: p, name: BudgetsView.name(p.budget, categoryByID.mapValues(\.name)))
+                    NavigationLink { BudgetsView() } label: {
+                        BudgetProgressRow(progress: p, name: BudgetsView.name(p.budget, categoryByID.mapValues(\.name)))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .card()

@@ -100,7 +100,9 @@ final class QuickAddShowcaseUITests: XCTestCase {
         dismissKeyboard(in: app)
         let element = app.descendants(matching: .any)[identifier].firstMatch
         let scroll = app.scrollViews.firstMatch
-        for _ in 0..<5 where !(element.exists && element.isHittable) { scroll.swipeUp() }
+        // A field behind the save bar counts as hittable, so it is scrolled clear of the bar first.
+        let bar = app.buttons["quickAdd.save"].firstMatch
+        for _ in 0..<5 where !(element.exists && element.isHittable) || (bar.exists && element.frame.maxY > bar.frame.minY) { scroll.swipeUp() }
         guard element.exists, element.isHittable else {
             XCTFail("\(identifier) was not found.")
             return false
@@ -118,8 +120,10 @@ final class QuickAddShowcaseUITests: XCTestCase {
     private func selectType(_ title: String, in app: XCUIApplication) {
         dismissKeyboard(in: app)
         let segment = app.segmentedControls.buttons[title].firstMatch
-        // Scrolls back to the top. Only while the picker is hidden, so a swipe never pulls the sheet down.
-        for _ in 0..<5 where !(segment.exists && segment.isHittable) { app.scrollViews.firstMatch.swipeDown() }
+        // Scrolls back to the top. Only while the picker is hidden, so a swipe never pulls the sheet down. A picker
+        // half under the navigation bar counts as hittable, but the bar takes the tap.
+        let bar = app.navigationBars["Quick Add"].firstMatch
+        for _ in 0..<5 where !(segment.exists && segment.isHittable) || (bar.exists && segment.frame.minY < bar.frame.maxY) { app.scrollViews.firstMatch.swipeDown() }
         if segment.exists, segment.isHittable { segment.tap() } else { XCTFail("No \(title) segment.") }
     }
 

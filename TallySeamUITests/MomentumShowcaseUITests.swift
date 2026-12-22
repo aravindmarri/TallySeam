@@ -138,6 +138,8 @@ final class MomentumShowcaseUITests: XCTestCase {
     private func tapIdentifier(_ identifier: String, in app: XCUIApplication) -> Bool {
         let element = app.descendants(matching: .any)[identifier].firstMatch
         for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp() }
+        // Today is near the top of Home, so one swipe can already have passed it.
+        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeDown() }
         guard element.exists, element.isHittable else {
             XCTFail("\(identifier) was not found.")
             return false

@@ -29,7 +29,7 @@ View ──@Query──▶ SwiftData (read)
 
 - **Enums:** stored as raw `String` values with typed computed accessors.
 - **Snapshots:** each model has a matching `Codable` `*Record` value type where needed. `TransactionRecord` is what calculations use.
-- **Schema versioning:** `TallySeamSchemaV1`–`V12` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
+- **Schema versioning:** `TallySeamSchemaV1`–`V14` plus `TallySeamMigrationPlan` (lightweight stages only). The latest
   version references the live models; an older version keeps a frozen copy of any model that changed after it
   (V1 freezes `MoneyTransaction`, V3 freezes `StatementTransaction`). A model that has shipped is never edited in
   place: add a field in a new version. Every upgrade is tested on a real on-disk store written with the old schema.
@@ -48,6 +48,7 @@ View ──@Query──▶ SwiftData (read)
   | 11.0.0 | Momentum Part 2: `SpendingReserve`, `SavingsGoal`, `GoalContribution`, `ExchangeRate`, `Remittance` (new models only) |
   | 12.0.0 | Tally Liabilities: `TransactionClassification`, `LoanAccount`, `LoanPayment`, `LoanBalanceEvent`, `LoanRateChange`, `PersonalDebt`, `PersonalDebtEntry` (new models only; `MoneyTransaction` unchanged) |
   | 13.0.0 | `InboxDraftPurpose`: the purpose, loan or person of a Finish Later draft, kept until the draft is finished or discarded (new model only) |
+  | 14.0.0 | `BillTerms`: pays automatically, reminders off, start, trial end and cancelled dates of a bill or subscription (new model only) |
 - **Fixed identifiers:** bundle ID `io.github.aravindmarri.tallyseam`, store file `Application Support/Store/TallySeam.store`,
   backup tag `TallySeam-Backup` (the tag used by early builds is still read).
 
@@ -65,7 +66,8 @@ View ──@Query──▶ SwiftData (read)
    Calculations use `transactionDate`, never `createdAt`.
 6. **Currencies:** summaries include only the selected currency. Other currencies are counted and reported as excluded, never converted.
 7. **Net cash flow:** income minus expenses. It is never presented as a balance or net worth.
-8. **Bills and receipts:** neither is ever summed as spending.
+8. **Bills and receipts:** neither is ever summed as spending. A bill counts once, through its recorded payment
+   ([TRANSACTIONS.md](TRANSACTIONS.md)).
 9. **Purposes:** a transaction counts by its type until the person confirms a purpose for it. A confirmed purpose can take it
    out of spending or income (money lent or borrowed, a transfer between own accounts, a reimbursement) or count only part of
    it (a loan payment counts its interest and charges, not its principal). Budgets and Daily Allowance count a loan payment

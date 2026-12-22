@@ -324,8 +324,8 @@ full editor, which receives the current draft unchanged.
 - `Features/QuickCapture/QuickCaptureView.swift`: the sheet, `AmountKeypad`, `SuggestedBadge`.
 - Navigation: `AppContainer.quickCapture` (route) and `AppContainer.presentQuickCapture(_:)`, presented by
   `RootTabView` inside the lock. Future widgets, Siri, Shortcuts or URL handling only need to set the route.
-  `AppContainer.pendingEditorRoute` hands off to the full editor once the sheet closes. `TransactionEditorRoute`
-  gains `.draft(TransactionDraft)`.
+  The full editor opens inside the same sheet (since 2.2; `pendingEditorRoute` is gone) through
+  `TransactionEditorRoute.composed(TransactionComposition)`.
 - No new repository: saving is `TransactionRepository.save(_:categoryKinds:now:)`, which runs
   `TransactionDraft.makeRecord` (the editor's validation). Undo is `TransactionRepository.delete(id:)`.
 - No schema change and nothing new persisted. Favorites are derived each time; pinned favorites would need a new model

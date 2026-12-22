@@ -45,9 +45,8 @@ struct RootTabView: View {
         }
         .preferredColorScheme(colorScheme)
         .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
-        .sheet(item: quickCaptureBinding, onDismiss: openPendingEditor) { route in
-            QuickCaptureView(route: route, currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode,
-                             saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
+        .sheet(item: quickCaptureBinding) { route in
+            QuickCaptureView(route: route, currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode, app: app)
         }
         .sheet(item: inboxBinding) { FinancialInboxSheet(route: $0) }
         // Closing Catch-Up pauses a session in progress, so Home can offer to pick it up again.
@@ -92,7 +91,7 @@ struct RootTabView: View {
     /// never interrupts saving, authentication or a warning.
     private var celebrationIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked
+            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && !app.lock.isLocked
             && !app.lock.isAuthenticating && scenePhase == .active && app.selectedTab == .home
     }
 
@@ -100,7 +99,7 @@ struct RootTabView: View {
     /// TallySeam is unlocked and active.
     private var sheetsIdle: Bool {
         app.onboarding == nil && app.quickCapture == nil && app.dailyReview == nil && app.inbox == nil && app.catchUpRoute == nil
-            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && app.pendingEditorRoute == nil && !app.lock.isLocked
+            && app.tallyTap == nil && app.allowanceRoute == nil && editorRoute == nil && !app.lock.isLocked
             && !app.lock.isAuthenticating && scenePhase == .active && app.achievements.presented == nil
     }
 
@@ -148,13 +147,6 @@ struct RootTabView: View {
 
     private var catchUpBinding: Binding<CatchUpRoute?> {
         Binding(get: { app.catchUpRoute }, set: { app.catchUpRoute = $0 })
-    }
-
-    /// "Open Full Editor" and "Review" in Quick Capture continue in the editor once the sheet has gone.
-    private func openPendingEditor() {
-        guard let route = app.pendingEditorRoute else { return }
-        app.pendingEditorRoute = nil
-        editorRoute = route
     }
 
     private var billsFingerprint: Int {

@@ -15,6 +15,7 @@ struct DailyReviewView: View {
     @State private var showScreenshots = false
     @State private var showVoice = false
     @State private var editorRoute: TransactionEditorRoute?
+    @State private var capture = FinancialInboxCapture()
     @State private var pendingDeclaration: DailyDeclaration?
     @State private var generation = 0
     @State private var inbox = FinancialInboxModel()
@@ -68,10 +69,11 @@ struct DailyReviewView: View {
                 inbox.generation &+= 1
             }
             .task(id: inbox.key(app)) { inbox.refresh(app: app) }
-            .sheet(item: $quickCapture, onDismiss: continueAfterQuickCapture) { route in
-                QuickCaptureView(route: route, currencyCode: currency, saver: app.transactions, drafts: app.inboxDrafts, movements: app.movements)
+            .sheet(item: $quickCapture, onDismiss: { generation &+= 1 }) { route in
+                QuickCaptureView(route: route, currencyCode: currency, app: app)
             }
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
+            .financialInboxCapture($capture, currency: currency, day: model.day)
             .screenshotImport(isPresented: $showScreenshots, currency: currency)
             .tallyVoice(isPresented: $showVoice, currency: currency, day: model.day)
             .alert(dialogTitle, isPresented: dialogBinding) {
@@ -179,7 +181,10 @@ struct DailyReviewView: View {
             actionButton("Add Missing Transaction", systemImage: "plus.circle.fill") { quickCapture = .newOnDay(.expense, model.day) }
                 .accessibilityHint("Opens Quick Add dated \(DailyTallyWording.dayTitle(model.day, today: model.today, calendar: calendar)).")
             HStack(spacing: 10) {
-                actionButton("Scan Receipt", systemImage: "doc.viewfinder") { app.selectedTab = .scan; dismiss() }
+                ReceiptCaptureMenu(capture: $capture) { actionLabel("Scan Receipt", systemImage: "doc.viewfinder") }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.brand)
+                    .disabled(capture.isProcessing)
                 actionButton("Review Transactions", systemImage: "list.bullet.rectangle") { app.selectedTab = .transactions; dismiss() }
             }
             // Momentum Phase 8: a payment confirmation for a missing transaction, reviewed before anything is saved.
@@ -194,11 +199,13 @@ struct DailyReviewView: View {
     }
 
     private func actionButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.bordered)
-        .tint(Theme.brand)
+        Button(action: action) { actionLabel(title, systemImage: systemImage) }
+            .buttonStyle(.bordered)
+            .tint(Theme.brand)
+    }
+
+    private func actionLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
     }
 
     @ViewBuilder
@@ -267,17 +274,6 @@ struct DailyReviewView: View {
         }
         // A reviewed day needs no reminder.
         app.dailyReminders.refresh()
-    }
-
-    /// Quick Capture's own hand-offs ("Open Full Editor", "Review", "Scan a Receipt Instead") continue here.
-    private func continueAfterQuickCapture() {
-        if let route = app.pendingEditorRoute {
-            app.pendingEditorRoute = nil
-            editorRoute = route
-        } else if app.selectedTab == .scan {
-            dismiss()
-        }
-        generation &+= 1
     }
 
     private var dialogTitle: String {

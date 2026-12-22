@@ -15,6 +15,8 @@ enum RepositoryError: Error, Equatable, LocalizedError {
     case billCurrencyMismatch
     case invalidBillSchedule
     case splitNoLongerFits
+    /// The same entry was already saved (a repeated tap or a retry).
+    case alreadyRecorded
     /// Another category of the same kind already has this name (case and spacing ignored).
     case duplicateCategoryName(String)
 
@@ -27,6 +29,7 @@ enum RepositoryError: Error, Equatable, LocalizedError {
         case .billCurrencyMismatch: "The transaction is in a different currency from the bill."
         case .invalidBillSchedule: "The bill's repeat interval is not valid. Edit the bill first."
         case .splitNoLongerFits: "This expense is split. Edit or remove the split first so the shares still fit."
+        case .alreadyRecorded: "This was already saved. Nothing was recorded twice."
         case .notFound: "The item no longer exists."
         case .categoryInUse(let n): "This category is used by \(n) transaction(s). Choose where to move them first."
         case .invalidReassignmentTarget: "Choose a different category of the same type."
@@ -61,8 +64,10 @@ final class TransactionRepository {
     /// changed. Edits that leave those fields alone always save, so older rows can still be corrected.
     @discardableResult
     func save(_ draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], now: Date = .now) throws -> TransactionRecord {
-        let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now, fallbackTitle: Self.fallbackTitle(for: draft, context: context))
+        var record = try draft.makeRecord(categoryKinds: categoryKinds, now: now, fallbackTitle: Self.fallbackTitle(for: draft, context: context))
         var existing: MoneyTransaction?
+        // The same new entry saved again (a repeated tap, a retry) is refused, never recorded twice.
+        if draft.editingId == nil, let id = draft.newId, try fetch(id: id) != nil { throw RepositoryError.alreadyRecorded }
         if let id = draft.editingId {
             guard let t = try fetch(id: id) else { throw RepositoryError.notFound }
             let stored = t.record
@@ -77,6 +82,14 @@ final class TransactionRepository {
                 }
             }
             existing = t
+            // A bill payment is an expense in the bill's currency. An edit that makes it something else takes it off the
+            // bill; the bill and its schedule stay as they are.
+            if let billId = record.recurringBillId, record.transactionType != .expense || record.isRefund || record.currencyCode != stored.currencyCode {
+                var d = FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.id == billId })
+                d.fetchLimit = 1
+                let billCurrency = try context.fetch(d).first?.currencyCode
+                if record.transactionType != .expense || record.isRefund || billCurrency != record.currencyCode { record.recurringBillId = nil }
+            }
         }
         do {
             if let existing {

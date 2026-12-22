@@ -12,7 +12,7 @@ struct BillsView: View {
     var body: some View {
         Group {
             if bills.isEmpty {
-                EmptyStateView(title: "No Recurring Bills", systemImage: "calendar.badge.clock",
+                EmptyStateView(title: "No Bills Yet", systemImage: "calendar.badge.clock",
                                message: "Bills are reminders of what you owe. They are not counted as spending until you record a payment.",
                                actionTitle: "Add Bill") { editing = .new(currencyCode: currency) }
             } else {
@@ -63,7 +63,7 @@ struct BillGroup {
             }
         }
         return [BillGroup(title: "Overdue", bills: overdue), BillGroup(title: "Due Soon", bills: soon),
-                BillGroup(title: "Upcoming", bills: later), BillGroup(title: "Paused", bills: paused)]
+                BillGroup(title: "Upcoming", bills: later), BillGroup(title: "Paused and Finished", bills: paused)]
             .filter { !$0.bills.isEmpty }
     }
 }
@@ -144,6 +144,7 @@ struct BillEditorView: View {
                 detailsSection
                 scheduleSection
                 linksSection
+                remindersSection
                 Section("Notes") {
                     TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...5)
                 }
@@ -156,7 +157,8 @@ struct BillEditorView: View {
                 }
             }
             .brandScreen()
-            .navigationTitle(draft.editingId == nil ? "New Bill" : "Edit Bill")
+            .onAppear { if draft.terms == nil, let id = draft.editingId { draft.terms = try? app.bills.terms(billId: id) } }
+            .navigationTitle(draft.editingId == nil ? "New Bill" : isSubscription ? "Edit Subscription" : "Edit Bill")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -184,11 +186,33 @@ struct BillEditorView: View {
         }
     }
 
+    private var isSubscription: Bool {
+        guard let c = categories.first(where: { $0.id == draft.categoryId }) else { return false }
+        return SubscriptionMath.isSubscriptionCategory(name: c.name, symbol: c.symbol, kind: c.kind)
+    }
+
+    private var terms: Binding<BillTermsRecord> {
+        Binding(get: { draft.terms ?? BillTermsRecord(billId: draft.editingId ?? UUID()) }, set: { draft.terms = $0 })
+    }
+
+    private var remindersSection: some View {
+        Section {
+            Toggle("Paid automatically", isOn: terms.paysAutomatically)
+            Toggle("Remind me before it's due", isOn: Binding(get: { !terms.wrappedValue.remindersOff }, set: { terms.wrappedValue.remindersOff = !$0 }))
+            if isSubscription {
+                OptionalDateToggle(title: "Started on", date: terms.startedOn, fallback: .now)
+                OptionalDateToggle(title: "Free trial ends", date: terms.trialEndsOn, fallback: draft.nextDueDate)
+            }
+        } footer: {
+            Text("Paid automatically is a note for you. TallySeam records a payment only when you do.")
+        }
+    }
+
     private var scheduleSection: some View {
         Section("Schedule") {
             DatePicker("Next due", selection: $draft.nextDueDate, displayedComponents: .date)
             Picker("Repeats", selection: $draft.rule) {
-                ForEach(RecurrenceRule.allCases) { Text($0.displayName).tag($0) }
+                ForEach(isSubscription && draft.rule != .once ? RecurrenceRule.repeating : RecurrenceRule.allCases) { Text($0.displayName).tag($0) }
             }
             if draft.rule == .custom {
                 TextField("Every how many days", text: $draft.customIntervalText).keyboardType(.numberPad)

@@ -82,8 +82,13 @@ final class UpdateCompatibilityTests: XCTestCase {
         // If a model is added or changed, a new VersionedSchema and MigrationStage must be added,
         // otherwise existing users' stores would fail to open after an update.
         let latest = TallySeamMigrationPlan.schemas.last.map { ObjectIdentifier($0) }
-        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV13.self))
-        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV13.self))
+        XCTAssertEqual(latest, ObjectIdentifier(TallySeamSchemaV14.self))
+        XCTAssertEqual(ObjectIdentifier(TallySeamCurrentSchema.self), ObjectIdentifier(TallySeamSchemaV14.self))
+        XCTAssertEqual(TallySeamSchemaV14.versionIdentifier, Schema.Version(14, 0, 0))
+        // 14.0.0 adds one table only; every 13.0.0 model, RecurringBill included, is unchanged.
+        XCTAssertEqual(Set(TallySeamSchemaV14.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV13.models.map { String(describing: $0) }),
+                       ["BillTerms"])
+        XCTAssertTrue(Set(TallySeamSchemaV13.models.map { String(describing: $0) }).isSubset(of: TallySeamSchemaV14.models.map { String(describing: $0) }))
         XCTAssertEqual(TallySeamSchemaV13.versionIdentifier, Schema.Version(13, 0, 0))
         // 13.0.0 adds one table only; every 12.0.0 model is unchanged.
         XCTAssertEqual(Set(TallySeamSchemaV13.models.map { String(describing: $0) }).subtracting(TallySeamSchemaV12.models.map { String(describing: $0) }),

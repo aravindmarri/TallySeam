@@ -31,13 +31,17 @@ struct BackupPayload: Codable, Equatable, Sendable {
 
     /// The payload version this build writes and the newest it restores. Raise it whenever a
     /// section is added that an older build would silently drop.
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
+    /// What a backup is marked with unless it holds something an older build can't read. A one-time bill (2.2) is the
+    /// only such thing: its repeat rule is unknown before 2.2, so a backup with one is version 2 and an older build
+    /// says it is too new instead of calling it damaged.
+    static let compatibleSchemaVersion = 1
     /// The longest free-text field a restore keeps; longer text is shortened to this length.
     static let maximumTextLength = 10_000
     /// The longest statement file name a restore keeps.
     static let maximumFilenameLength = 1_000
 
-    var schemaVersion = BackupPayload.currentSchemaVersion
+    var schemaVersion = BackupPayload.compatibleSchemaVersion
     var exportedAt: Date
     var categories: [CategoryItem] = []
     var paymentMethods: [PaymentMethodItem] = []
@@ -53,6 +57,9 @@ struct BackupPayload: Codable, Equatable, Sendable {
     var splits: BackupSplitData?
     /// Subscription types and links. Absent in backups made before subscription types.
     var subscriptions: BackupSubscriptionData?
+    /// Auto-pay, reminder, start, trial and cancellation details of bills (schema 14.0.0). Absent in backups made
+    /// before them. An older build skips the section and restores every bill, so the payload version stays 1.
+    var billTerms: [BillTermsRecord]?
     /// Tally Daily review history (days and what the user declared; no amounts). Absent in backups
     /// made before Tally Daily. An older build skips it, which loses only review history, so the
     /// payload version stays 1 and older builds keep restoring everything else.
@@ -104,6 +111,12 @@ struct BackupPayload: Codable, Equatable, Sendable {
         try investments?.validate()
         try splits?.validate()
         try subscriptions?.validate()
+        if let billTerms {
+            let billIds = Set(bills.map(\.id))
+            guard unique(billTerms.map(\.billId)), billTerms.allSatisfy({ billIds.contains($0.billId) && $0.validate() }) else {
+                throw BackupError.invalidContents
+            }
+        }
         try dailyReviews?.validate(exportedAt: exportedAt)
         try drafts?.validate()
         try achievements?.validate(exportedAt: exportedAt)
@@ -520,6 +533,10 @@ final class BackupService {
         let subscriptions = try BackupSubscriptionData.make(from: context)
         // Types alone count too: a custom or renamed type with nothing linked yet is kept.
         p.subscriptions = subscriptions.isEmpty ? nil : subscriptions
+        let billIds = Set(p.bills.map(\.id))
+        let terms = try BillTermsStore.all(context: context).filter { billIds.contains($0.billId) && $0.validate() }
+        p.billTerms = terms.isEmpty ? nil : terms
+        if p.bills.contains(where: { $0.recurrence == RecurrenceRule.once.rawValue }) { p.schemaVersion = BackupPayload.currentSchemaVersion }
         let dailyReviews = try BackupDailyReviewData.make(from: context)
         p.dailyReviews = dailyReviews.isEmpty ? nil : dailyReviews
         let drafts = try BackupInboxDraftData.make(from: context)
@@ -629,6 +646,7 @@ final class BackupService {
             }
 
             let existingBills = Set(try context.fetch(FetchDescriptor<RecurringBill>()).map(\.id))
+            var addedBills = Set<UUID>()
             for b in payload.bills where !existingBills.contains(b.id) {
                 let bill = RecurringBill(id: b.id, title: b.title, expectedAmountMinorUnits: b.expectedAmountMinorUnits,
                                          currencyCode: b.currencyCode, recurrenceRule: RecurrenceRule(rawValue: b.recurrence) ?? .monthly,
@@ -636,7 +654,12 @@ final class BackupService {
                 bill.categoryId = mapCategory(b.categoryId); bill.paymentMethodId = b.paymentMethodId
                 bill.customIntervalDays = b.customIntervalDays; bill.notes = b.notes
                 context.insert(bill)
+                addedBills.insert(b.id)
                 summary.billsAdded += 1
+            }
+            // Only with the bill they belong to, so a bill already on this iPhone keeps its own.
+            for terms in payload.billTerms ?? [] where addedBills.contains(terms.billId) {
+                context.insert(BillTerms(record: terms, updatedAt: payload.exportedAt))
             }
 
             var budgets = try context.fetch(FetchDescriptor<Budget>())
@@ -777,6 +800,7 @@ final class BackupService {
             try context.fetch(FetchDescriptor<MoneyTransaction>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<Receipt>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<RecurringBill>()).forEach { context.delete($0) }
+            try context.fetch(FetchDescriptor<BillTerms>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<Budget>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<PaymentMethod>()).forEach { context.delete($0) }
             try context.fetch(FetchDescriptor<SpendingCategory>()).forEach { context.delete($0) }

@@ -253,7 +253,9 @@ final class BillReminderService {
     @discardableResult
     func refresh(now: Date = .now) -> Task<Void, Never> {
         let settings = BillReminderSettings.load(defaults)
-        let bills = (try? context.fetch(FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.isActive }))) ?? []
+        let silenced = (try? BillTermsStore.silencedBillIds(context: context)) ?? []
+        let bills = ((try? context.fetch(FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.isActive }))) ?? [])
+            .filter { !silenced.contains($0.id) }
         let inputs = bills.map(BillReminderInput.init)
         let plan = BillReminderPlanner.plan(inputs, settings: settings, now: now, calendar: calendar)
         let previous = current

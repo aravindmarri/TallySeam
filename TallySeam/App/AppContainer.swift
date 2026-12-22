@@ -30,6 +30,8 @@ final class AppContainer {
     let inboxDrafts: InboxDraftRepository
     /// Quick Add 3.0: loan payments, purposes and personal debts recorded with their transaction in one save.
     let movements: MoneyMovementRepository
+    /// Bills and subscriptions recorded, linked or set up together with a transaction, in one save.
+    let obligations: ObligationRepository
     /// "Not a duplicate" decisions made in the Financial Inbox (pairs of ids only, no amounts).
     let inboxDismissals: FinancialInboxDismissals
     /// Files picked this session (Import tab and Financial Inbox). Memory only.
@@ -60,8 +62,6 @@ final class AppContainer {
     /// Quick Capture, when it is showing. Every entry point (Home, Transactions, and later widgets,
     /// Siri or Shortcuts) opens it by setting this; `RootTabView` presents it inside the app lock.
     var quickCapture: QuickCaptureRoute?
-    /// The full editor to open once Quick Capture has closed ("Open Full Editor", "Review").
-    var pendingEditorRoute: TransactionEditorRoute?
     /// The Daily Tally review, when it is showing, for this day. Presented by `RootTabView` inside the app lock.
     var dailyReview: DailyReviewRoute?
     /// The Financial Inbox, when it is showing. Presented by `RootTabView` inside the app lock.
@@ -110,6 +110,7 @@ final class AppContainer {
         self.dailyReminders = DailyReminderService(reviews: dailyReviews, scheduler: notificationScheduler)
         self.inboxDrafts = InboxDraftRepository(context: persistence.context, logger: diagnostics)
         self.movements = MoneyMovementRepository(context: persistence.context)
+        self.obligations = ObligationRepository(context: persistence.context)
         self.inboxDismissals = inboxDismissals
         self.importCenter = ImportCenterModel()
         self.catchUp = CatchUpSessionController(preferences: catchUpPreferences)
