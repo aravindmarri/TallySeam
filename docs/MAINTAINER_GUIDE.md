@@ -160,8 +160,8 @@ gh attestation verify TallySeam-unsigned.ipa -R aravindmarri/TallySeam
 Tag only a commit on `main` whose iOS Build run passed, and whose IPA shows the expected version. Use an annotated tag:
 
 ```bash
-git tag -a v2.2.1 <commit> -m "TallySeam 2.2.1"
-git push origin v2.2.1
+git tag -a v2.2.2 <commit> -m "TallySeam 2.2.2"
+git push origin v2.2.2
 ```
 
 Tags cannot be moved or deleted once pushed, so check the commit first.

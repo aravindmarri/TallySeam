@@ -194,7 +194,8 @@ final class ReleaseIntegrityTests: XCTestCase {
         let summary = try s.backup.restore(payload)
         XCTAssertEqual(summary.loansAdded, 1)
         XCTAssertEqual(summary.loansMissingPayments, 1)
-        XCTAssertEqual(try makeStore().backup.restore(payload).loansMissingPayments, 0, "Nothing is missing on a new iPhone")
+        let new = try makeStore() // Kept in a constant: the database closes when its store is released.
+        XCTAssertEqual(try new.backup.restore(payload).loansMissingPayments, 0, "Nothing is missing on a new iPhone")
     }
 
     // MARK: PER-04, PER-07. Stored and exported years are Gregorian on every calendar

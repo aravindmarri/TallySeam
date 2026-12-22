@@ -48,7 +48,7 @@ values are in `TallySeam/Tests/LedgerReconciliationTests.swift`, so every build 
 - Net worth uses balances from the latest check-in, plus live holdings, loans and debts. When money moved since the
   check-in, the screen says so.
 
-## Differences found and corrected in 2.2.1
+## Differences found and corrected in 2.2.2
 
 FIN-01 to FIN-05, FIN-07, FIN-09 to FIN-11 and UX-01 in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md). Each has a test. FIN-06
 (a new budget limit also applies to earlier months) is shown to the person and stays: see

@@ -153,7 +153,10 @@ final class ReleaseFindingsTests: XCTestCase {
         let recorded = try liabilities.recordPayment(LoanPaymentDraft(loanId: created.id, amountMinorUnits: 20_000, date: at(2027, 1, 15)), now: now)
         let splits = SplitRepository(context: p.context)
         let person = try splits.addPerson(name: "Sample Person")
-        try splits.setSplit(transaction: recorded.transaction, shares: [person.id: 5_000])
+        // 2.2 and earlier allowed a loan payment to be split. That is refused now, so the stored row stands in for one.
+        XCTAssertThrowsError(try splits.setSplit(transaction: recorded.transaction, shares: [person.id: 5_000]))
+        p.context.insert(TransactionSplit(transactionId: recorded.transaction.id, personId: person.id, shareMinorUnits: 5_000))
+        try p.context.save()
         let subscriptions = SubscriptionRepository(context: p.context)
         let type = try subscriptions.addType(name: "Synthetic type")
         try subscriptions.setType(type.id, for: recorded.transaction.id)

@@ -9,7 +9,7 @@ Regulations (EAR). The maintainer decides, and is responsible for the answers gi
 | | |
 |---|---|
 | Record date | 2026-12-06 |
-| App version reviewed | 1.6, and 2.2.1 on 2026-12-22 (see the change log) |
+| App version reviewed | 1.6, and 2.2.2 on 2026-12-22 (see the change log) |
 | Source reviewed | `main` at `737c203` plus the Phase E branch `phase-e/app-store-readiness` |
 | Reviewed by | The maintainer |
 | Next review | Before every release (see [Review on every release](#review-on-every-release)) |
@@ -146,4 +146,4 @@ with its own encryption changes the answer.
 | Date | Change |
 |---|---|
 | 2026-12-06 | First record, for version 1.6. |
-| 2026-12-22 | Read again for 2.2.1: Family Sharing files use the same Apple encryption as backups. No other cryptography, third-party code or network code was added. The line numbers above are from the first record. |
+| 2026-12-22 | Read again for 2.2.2: Family Sharing files use the same Apple encryption as backups. No other cryptography, third-party code or network code was added. The line numbers above are from the first record. |

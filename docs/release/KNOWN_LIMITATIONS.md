@@ -1,4 +1,4 @@
-# Known limitations in 2.2.1
+# Known limitations in 2.2.2
 
 None loses data. Where the person could be surprised, the app says so.
 

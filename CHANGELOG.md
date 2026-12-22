@@ -15,7 +15,7 @@ Open-source project files, repository security, security hardening of the app, A
 readiness, the fixes from the production validation (version 1.6),
 Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
 Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with bills and
-subscriptions in one place (version 2.2), and the corrections from the 2.2 release audit. The next version is 2.2.1.
+subscriptions in one place (version 2.2), and the corrections from the 2.2 release audit. The next version is 2.2.2.
 
 ### Added
 
@@ -179,7 +179,7 @@ subscriptions in one place (version 2.2), and the corrections from the 2.2 relea
 
 ### Fixed
 
-- From the 2.2 release audit (docs/release/PRODUCTION_AUDIT.md), version 2.2.1:
+- From the 2.2 release audit (docs/release/PRODUCTION_AUDIT.md), version 2.2.2:
   - Some edits to money lent or borrowed made later backups impossible to restore. They are now refused with a reason, and
     backups that already hold such a debt open.
   - Restoring no longer puts an old split back, loses a loan whose card was deleted, or refuses a check-in recorded with
