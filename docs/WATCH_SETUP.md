@@ -1,44 +1,86 @@
-# Turning on TallySeam for Apple Watch
+# TallySeam for Apple Watch
 
-TallySeam's Apple Watch app and complications (Momentum Phase 16) are written and compiled by CI, but they are
-**not part of the app yet**. Shipping them needs identifiers and provisioning profiles in the Apple Developer account
-that only the maintainer can create. Until then the iPhone app, its archive and the TestFlight workflow are unchanged,
-and the iPhone side does nothing (no watch app is installed, so nothing is sent).
+The watch app (`TallySeamWatch/`) and its complications (`TallySeamWatchWidgets/`) are part of the iPhone app: Xcode
+embeds them, and the App Store or TestFlight installs them together. They need watchOS 10 or later.
+
+What still depends on the maintainer is signing: two App IDs, the App Group and two provisioning profiles. A build for
+the simulator needs none of them. Nothing here has been tried on a physical Apple Watch yet.
 
 ## What the watch does
 
 | Screen | Shows or does |
 |---|---|
-| Today | Daily Allowance status and days left, Tally Rings, how many entries wait in the Financial Inbox. The amount left today only if the user turns on "Show Amounts on Apple Watch" |
-| Quick Capture | Expense or income, an amount on a keypad, and what it was for by dictation (voice) or Scribble. "Send to iPhone" |
-| Complications | Daily Allowance (rectangular, inline, corner) and Tally Rings (circular, rectangular, corner) on watch faces and in the Smart Stack |
+| Today | Daily Allowance status and days left, Tally Rings, how many entries wait in the Financial Inbox. The amount left today only with "Show Amounts on Apple Watch". When there is nothing it may show, it says why: nothing sent yet, app lock on, or figures from an earlier day |
+| Expense, Income | A keypad with the currency's own decimals, then what it was for (dictation, Scribble or keyboard), then Send to iPhone |
+| After sending | What really became of it: waiting for the iPhone, sent, on the iPhone, in the Financial Inbox, or couldn't be sent. Try Again when it helps |
+| Sent | Every payment that isn't confirmed yet, and for a while the ones that are. Send Again, Remove |
+| Complications | Daily Allowance and Tally Rings on watch faces and in the Smart Stack (`SharedUI/`) |
 
-Rules:
+On the iPhone: **Settings > Apple Watch**, always there. It shows whether a watch is paired, whether TallySeam is
+installed on it and when it was last updated, how to install it, "Share with Apple Watch", "Show Amounts on Apple Watch"
+and what stays private. The Financial Inbox's Add menu leads to the same screen ("Add from Apple Watch").
 
-- **Nothing on the watch records a transaction.** A capture travels to the iPhone, which keeps it in memory and saves
-  it as an unfinished Financial Inbox draft only while TallySeam is open and unlocked (the same gate as Tally Tap).
-  The user finishes it on the iPhone like any other draft.
-- The watch holds only the latest privacy-filtered glance (the same one widgets get): no merchant, title, note,
-  account, category, transaction or database. With TallySeam's app lock on, the watch shows only "TallySeam is
-  locked". Amounts are off by default and marked privacy-sensitive.
-- The iPhone checks every capture: version, currency code, a plain amount (digits and one point), a note of at most
-  60 characters, created no more than 7 days ago and no more than 5 minutes ahead. An amount with more decimals
-  than its currency is never rounded; it goes into the draft's notes for the user to enter.
-- WatchConnectivity carries everything directly between the paired devices, encrypted by the system. No server.
-- Settings > Apple Watch (shown only once the watch app is installed): "Share with Apple Watch" (turning it off makes
-  the watch forget what it was sent) and "Show Amounts on Apple Watch".
-- Delete All Data resets both choices, drops captures waiting in memory and tells the watch to forget its glance.
+## Rules
 
-## Steps for the maintainer
+- **Nothing on the watch records a transaction.** A payment becomes one unfinished entry in the Financial Inbox, saved
+  only while TallySeam is open and unlocked (the same gate as Tally Tap). The user finishes it on the iPhone.
+- The watch holds the latest privacy-filtered glance (the one widgets get): no merchant, title, note, account, category,
+  transaction or database. With TallySeam's app lock on it holds only that fact and the keypad's currency. Amounts are
+  off by default, privacy-sensitive, and gone from the screen when the wrist is down. While amounts are hidden in
+  Settings > Privacy Options, the watch and its complications get none either, whatever its switch says.
+- WatchConnectivity carries everything directly between the paired devices. No server.
 
-1. In Certificates, Identifiers & Profiles, create App IDs `io.github.aravindmarri.tallyseam.watchkitapp` and
+## How a payment travels
+
+1. **Watch.** Send writes the payment to a file (`Shared/WatchOutbox.swift`), then hands it to the system's queue
+   (`transferUserInfo`). The queue delivers it even when neither app is running. With the iPhone in reach it is also sent
+   directly for a quick answer.
+2. **iPhone, on arrival.** iOS may start TallySeam in the background with the iPhone locked. The payment is checked
+   (version, currency code, a plain amount, a note of at most 60 characters, at most 7 days old) and written to its own
+   protected file (`TallySeam/Services/WatchCaptureStaging.swift`) before iOS is told that it was taken. The watch is
+   answered: *received*.
+3. **iPhone, open and unlocked.** Each file becomes one unfinished draft whose id is the payment's id, then the id goes
+   into a list of handled ids, then the file is removed. The watch is answered: *in the inbox*. As TallySeam starts, that
+   answer waits for iOS to have the connection ready.
+4. **Watch.** The answer settles the payment, and the watch forgets its amount and note.
+
+| If this happens | Then |
+|---|---|
+| The same payment arrives again (retry, both ways of sending, a restart) | Its id finds the file, the draft or the list. It is answered, never added. A draft that was finished or discarded doesn't come back (ids are kept 14 days; a watch can send for 7) |
+| TallySeam or the watch app is closed at any point | The file on that device is still there. The next start goes on from it |
+| The answer is lost | After 10 minutes the watch sends the payment again, which is how it asks |
+| The iPhone is out of reach for days | It waits on the watch for up to 7 days, then says that it couldn't be sent. At most 20 wait |
+| TallySeam isn't opened on the iPhone | It waits there for up to 30 days. At most 50 wait; the watch keeps any more |
+| The inbox is full | It waits on the iPhone, and Settings > Apple Watch says so |
+| An amount has more decimals than its currency | Never rounded: it goes into the draft's notes |
+
+**Delete All Data** removes the waiting files, the list and both choices, and tells the watch to forget everything it has
+from before that moment. The word (a date, nothing else) goes along with everything the watch is sent later, so a watch
+that was out of reach still learns of it, and anything noted before it is refused.
+
+## Before the first signed build
+
+Signing never goes through the repository. [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md) has every step for all five parts
+of the app, in order; [RELEASE_SIGNING.md](RELEASE_SIGNING.md) says how the release workflow uses them. For the watch it comes to
+this:
+
+1. In Certificates, Identifiers & Profiles, create the App IDs `io.github.aravindmarri.tallyseam.watchkitapp` and
    `io.github.aravindmarri.tallyseam.watchkitapp.widgets`, both with the App Group
-   `group.io.github.aravindmarri.tallyseam` (the same group as the iPhone widgets; each device has its own container).
-2. Create App Store provisioning profiles for both and store them the way the existing release secrets are stored.
-   TallySeam's automation never reads or handles them.
-3. In `project.yml`: add an entitlements file with the App Group to both watch targets, add
-   `- target: TallySeamWatch` (embedded as a watch app) to the iPhone app's dependencies, and remove
-   `SKIP_INSTALL: YES` from both watch targets.
-4. Update `testflight.yml` so the export options map both watch bundle identifiers to their profiles.
-5. Add a watch app icon to an asset catalog in `TallySeamWatch/`.
-6. Test on a paired iPhone and Apple Watch (see the device checklist in `docs/MOMENTUM.md`, DEV-WATCH-01 to 12).
+   `group.io.github.aravindmarri.tallyseam`. The entitlements are in `Entitlements/`.
+2. Create an App Store provisioning profile for each. `project.yml` takes their names from `TALLYSEAM_PROFILE_WATCH` and
+   `TALLYSEAM_PROFILE_WATCH_WIDGETS`.
+3. App Store Connect needs Apple Watch screenshots for an app that contains a watch app.
+
+## Pictures without a watch
+
+A Debug build opens in one state with made-up figures: `--tallyseam-watch-demo=home`, `home-dark-hidden`, `home-over`,
+`locked`, `empty`, `stale`, `keypad`, `capture-expense`, `capture-income`, `sent`, `waiting`, `failed`, `pending` or
+`complications` (`TallySeamWatch/WatchDemo.swift`; not in a Release build). `tools/ci_watch_screens.sh` takes a picture of
+each on a small and a large simulator. The complications' picture shows their views on one screen, not on a watch face.
+`TallySeamUITests/WatchSettingsUITests.swift` takes the pictures of the iPhone's screen.
+
+## Checks on real devices
+
+DEV-WCH-01 to DEV-WCH-12 in section 28 of [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md): installing, amounts and the
+lowered wrist, the app lock, the keypad and dictation, sending while the iPhone is away or locked, repeats, complications,
+midnight, sharing turned off, Delete All Data, and VoiceOver.

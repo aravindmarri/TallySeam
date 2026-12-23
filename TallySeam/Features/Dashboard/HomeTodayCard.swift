@@ -10,7 +10,7 @@ struct HomeTodaySection: View {
     /// Home's query counts, so an insert or delete refreshes even before the save notification arrives.
     let transactionCount: Int
     let statementLineCount: Int
-    /// The month chosen on Home, for Tally Confidence.
+    /// The month or the year chosen on Home, for Tally Confidence. Everything else here is about today.
     let period: DateRange
     let periodTitle: String
     @Query private var settings: [AppSettings]
@@ -36,7 +36,7 @@ struct HomeTodaySection: View {
     }
 
     private var confidenceKey: TallyConfidenceModel.Key {
-        TallyConfidenceModel.Key(generation: confidence.generation, periodStart: period.start, currencyCode: currency,
+        TallyConfidenceModel.Key(generation: confidence.generation, period: period, currencyCode: currency,
                                  day: app.finance.calendar.startOfDay(for: .now), transactionCount: transactionCount,
                                  lineCount: statementLineCount)
     }
@@ -118,7 +118,7 @@ struct HomeTodaySection: View {
         let context = app.persistence.context
         let calendar = app.finance.calendar
         let dismissed = app.inboxDismissals.all
-        let period = self.period
+        let period = key.period
         let currency = key.currencyCode
         confidence.refresh(key: key) {
             try? TallyConfidenceLoader.input(context: context, period: period, today: .now, calendar: calendar, currencyCode: currency,
@@ -138,6 +138,7 @@ struct HomeTodayCard: View {
     /// False for someone who hasn't recorded or imported anything yet: the card then asks for a first record.
     let hasRecords: Bool
     @State private var showInfo = false
+    @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// A medal earned this recently is shown on the card; older ones live in Achievements.
@@ -157,7 +158,7 @@ struct HomeTodayCard: View {
                 firstRecord
             }
         }
-        .animation(.default, value: model.status)
+        .motion(.content, value: model.status)
         .sensoryFeedback(.success, trigger: rings.milestoneCount)
         .card()
         .sheet(isPresented: $showInfo) { TallyRingsInfoSheet() }
@@ -165,15 +166,20 @@ struct HomeTodayCard: View {
 
     // MARK: Parts
 
+    /// The title and the date on one line while both fit; the date goes under the title at large text sizes, where it
+    /// used to be squeezed to one letter per line.
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Label("Today", systemImage: "sun.horizon").font(.headline)
-                .amountLine()
-                .layoutPriority(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Text(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                .font(.caption).foregroundStyle(.secondary)
+        HStack(alignment: .top) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    title
+                    Spacer(minLength: 12)
+                    date
+                }
+                VStack(alignment: .leading, spacing: 2) { title; date }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: Theme.minTapTarget)
             Button { showInfo = true } label: {
                 Image(systemName: "info.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
@@ -181,11 +187,21 @@ struct HomeTodayCard: View {
         }
     }
 
+    private var title: some View {
+        Label("Today", systemImage: "sun.horizon").font(.headline).lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var date: some View {
+        Text(Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+            .font(.caption).foregroundStyle(Theme.textSecondary)
+    }
+
     /// Nothing recorded yet: recording comes before reviewing.
     private var firstRecord: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Record your first transaction. Your Daily Tally, rings and Tally Confidence start from there.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button { app.presentQuickCapture() } label: {
                 Label("Add Your First Transaction", systemImage: "plus.circle.fill")
@@ -213,7 +229,7 @@ struct HomeTodayCard: View {
                 Image(systemName: model.status.systemImage)
                     .foregroundStyle(model.status == .needsAnotherReview ? Theme.warning : Theme.brand)
             }
-            Text(statusDetail).font(.caption).foregroundStyle(.secondary)
+            Text(statusDetail).font(.caption).foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -227,7 +243,7 @@ struct HomeTodayCard: View {
                             TallyRingsGraphic(snapshot: snapshot, size: 64)
                             status
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                         }
                     }
                 }
@@ -247,7 +263,7 @@ struct HomeTodayCard: View {
     /// The status message, and today's records in one line (each currency apart, never added together).
     private var statusDetail: String {
         guard let s = model.todaySummary, s.activity.recordCount > 0 else { return model.status.message }
-        let totals = s.activity.totals.map(DailyTotalsText.compact).filter { !$0.isEmpty }
+        let totals = s.activity.totals.map { DailyTotalsText.compact($0, hidesIncome: hidesIncome) }.filter { !$0.isEmpty }
         return ([DailyTallyWording.recordCount(s.activity.recordCount)] + totals).joined(separator: " · ")
     }
 
@@ -262,7 +278,7 @@ struct HomeTodayCard: View {
         } else if model.outstanding.recordsMissingDetails > 0 {
             let n = model.outstanding.recordsMissingDetails
             Label(n == 1 ? "1 record today is missing details" : "\(n) records today are missing details", systemImage: "tag")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -275,22 +291,13 @@ struct HomeTodayCard: View {
         .foregroundStyle(Theme.onBrand)
     }
 
-    /// Tally Confidence for the month chosen on Home, as one line. Its indicators, next steps and how it's worked
+    /// Tally Confidence for the month or the year chosen on Home, as one line. Its indicators, next steps and how it's worked
     /// out are on the detail screen.
     @ViewBuilder
     private var confidenceLine: some View {
         if let r = confidence, r.state != .newUser {
             NavigationLink { TallyConfidenceDetailView(report: r, periodTitle: periodTitle) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal").foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Tally Confidence").font(.subheadline)
-                        Text(confidenceDetail(r)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text(r.aggregate.map { "\($0.percent)%" } ?? "—").font(.subheadline.weight(.semibold).monospacedDigit())
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
-                }
+                confidenceRow(r)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -301,6 +308,32 @@ struct HomeTodayCard: View {
             .accessibilityHint("Opens how it's worked out and what to look at next.")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("home.today.confidence")
+        }
+    }
+
+    /// Side by side, or the percentage under the name at the accessibility text sizes.
+    @ViewBuilder
+    private func confidenceRow(_ r: TallyConfidenceReport) -> some View {
+        let name = VStack(alignment: .leading, spacing: 1) {
+            Text("Tally Confidence").font(.subheadline)
+            Text(confidenceDetail(r)).font(.caption).foregroundStyle(Theme.textSecondary)
+        }
+        let percent = Text(r.aggregate.map { "\($0.percent)%" } ?? "—").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
+        let chevron = Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                HStack(spacing: 8) { percent; chevron }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.seal").foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
+                name
+                Spacer(minLength: 8)
+                percent
+                chevron
+            }
         }
     }
 
@@ -345,7 +378,7 @@ struct HomeTodayCard: View {
     private func footerLink(_ title: String) -> some View {
         HStack(spacing: 4) {
             Text(title).font(.subheadline)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())

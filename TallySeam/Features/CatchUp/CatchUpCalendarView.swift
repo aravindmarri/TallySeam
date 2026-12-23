@@ -26,7 +26,7 @@ struct CatchUpCalendarView: View {
                 grid.card()
                 legend.card()
                 Text(session == nil ? "Tap a day to review it." : "Tap a day in this session to go to it. Other days open on their own.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
             .padding()
         }
@@ -48,21 +48,8 @@ struct CatchUpCalendarView: View {
     }
 
     private var monthHeader: some View {
-        HStack {
-            Button { month = month.addingMonths(-1) } label: {
-                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Previous month")
-            Spacer()
-            Text(monthTitle).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
-            Spacer()
-            Button { month = month.addingMonths(1) } label: {
-                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Next month")
-            .disabled(month >= today.firstOfMonth)
-        }
-        .hero()
+        PeriodStepper(title: monthTitle, hasNext: month < today.firstOfMonth) { month = month.addingMonths($0) }
+            .hero()
     }
 
     private var monthTitle: String {
@@ -75,7 +62,7 @@ struct CatchUpCalendarView: View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity)
                 }
             }
             .accessibilityHidden(true)
@@ -95,7 +82,7 @@ struct CatchUpCalendarView: View {
         let skipped = inSession && (session?.isSkipped(day) ?? false) && state.isOutstanding
         return Button { open(day) } label: {
             VStack(spacing: 2) {
-                Text("\(day.day)").font(.caption.monospacedDigit()).foregroundStyle(day > today ? .tertiary : .primary)
+                Text("\(day.day)").font(.caption.monospacedDigit()).foregroundStyle(day > today ? Theme.textDisabled : Theme.textPrimary)
                 DailyDayMark(state: state, isToday: day == today, size: 22)
             }
             .frame(maxWidth: .infinity, minHeight: 48)

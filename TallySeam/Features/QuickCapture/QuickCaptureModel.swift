@@ -307,7 +307,7 @@ final class QuickCaptureModel {
         obligationOptions = snapshot.obligations
         subscriptionTypes = snapshot.subscriptionTypes
         recentExpenses = snapshot.records.filter { $0.transactionType == .expense && !$0.isRefund }
-            .sorted { ($1.transactionDate, $1.id.uuidString) < ($0.transactionDate, $0.id.uuidString) }
+            .sorted { $0.transactionDate == $1.transactionDate ? $0.id.uuidString > $1.id.uuidString : $0.transactionDate > $1.transactionDate }
             .prefix(40)
             .map { MovementExpense(id: $0.id, title: $0.title, date: $0.transactionDate, amountMinorUnits: $0.amountMinorUnits, currencyCode: $0.currencyCode) }
         suggestions = QuickCaptureSuggestions(records: snapshot.records, categories: snapshot.categories.map(\.option),
@@ -688,10 +688,8 @@ final class QuickCaptureModel {
         var d = draft
         d.amountText = entry.text
         if d.type == .transfer && d.resolvedTitle.isEmpty {
-            switch effectivePurpose {
-            case .some(let p) where p != .internalTransfer && p != .creditCardRepayment && !isRepaymentTransfer: d.title = p.title
-            default: d.title = isRepaymentTransfer ? "Card payment" : "Transfer"
-            }
+            d.title = MovementTitle.fallback(type: .transfer, isRefund: false, categoryName: nil,
+                                             purpose: isRepaymentTransfer ? .creditCardRepayment : effectivePurpose)
         }
         return QuickCaptureDrafts.withTitle(d, categoryName: d.type.categoryKind == nil ? nil : categoryName(d.categoryId))
     }
@@ -1160,18 +1158,7 @@ final class QuickCaptureModel {
     }
 
     private func personalTitle(_ p: TransactionPurpose) -> String {
-        let name = (selectedDebt?.counterparty ?? personName).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return p.title }
-        switch p {
-        case .moneyLent: return "Lent to \(name)"
-        case .moneyBorrowed: return "Borrowed from \(name)"
-        case .loanRepaymentReceived: return "Repayment from \(name)"
-        case .borrowedMoneyRepaid: return "Repayment to \(name)"
-        case .giftGiven: return "Gift to \(name)"
-        case .giftReceived: return "Gift from \(name)"
-        case .reimbursement: return "Reimbursement from \(name)"
-        default: return "\(p.title): \(name)"
-        }
+        MovementTitle.person(p, name: selectedDebt?.counterparty ?? personName)
     }
 
     private func classification(_ p: TransactionPurpose) -> TransactionClassificationRecord {

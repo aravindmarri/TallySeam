@@ -23,10 +23,10 @@ struct WrappedEntryCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Money Wrapped").font(.headline)
-                    Text("Your week, month or year as a short story").font(.footnote).foregroundStyle(.secondary)
+                    Text("Your week, month or year as a short story").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .card()
         }
@@ -48,9 +48,9 @@ struct MoneyWrappedView: View {
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
     @ReportingLedger private var reportingLedger
-    @State private var playing: WrappedStory?
+    @State private var playing: ReviewStoryRoute?
 
-    private var calendar: Calendar { app.finance.calendar }
+    private var calendar: Calendar { WrappedLoader.weekCalendar(app.finance.calendar, settings: settings.first) }
 
     private var input: WrappedInput {
         WrappedInput(
@@ -65,24 +65,25 @@ struct MoneyWrappedView: View {
 
     var body: some View {
         let input = self.input
-        List {
+        BrandList {
             Section {
                 ForEach(WrappedPeriod.allCases) { period in
                     let story = MoneyWrappedService.story(period, input: input)
-                    Button { playing = story } label: {
+                    Button { playing = ReviewStoryRoute(period: period) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "play.circle.fill").font(.title).foregroundStyle(Theme.brand).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(period.title).font(.headline)
-                                Text(MoneyWrappedService.title(story, calendar: calendar)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(period == .month ? "Monthly Review" : period.title).font(.headline)
+                                Text(MoneyWrappedService.title(story, calendar: calendar)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                                 Text(story.hasData ? "\(story.entryCount) \(story.entryCount == 1 ? "entry" : "entries")" : "Nothing recorded yet")
-                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.textPrimary)
                     .disabled(!story.hasData)
-                    .accessibilityHint(story.hasData ? "Plays the story" : "")
+                    .accessibilityHint(story.hasData ? "Opens the story" : "")
+                    .accessibilityIdentifier("wrapped.\(period.rawValue)")
                 }
             } footer: {
                 Text("Every figure comes from what you recorded, in \(input.currencyCode). Entries in other currencies are counted but not added. Nothing leaves this iPhone unless you share a card.")
@@ -90,80 +91,80 @@ struct MoneyWrappedView: View {
         }
         .brandScreen()
         .navigationTitle("Money Wrapped")
-        .fullScreenCover(item: $playing) { story in
-            WrappedStoryView(story: story, calendar: calendar)
-        }
+        .fullScreenCover(item: $playing) { ReviewStoryView(period: $0.period) }
     }
-}
-
-extension WrappedStory: Identifiable {
-    var id: String { "\(period.rawValue)-\(range.start.timeIntervalSince1970)" }
 }
 
 // MARK: The story
 
-struct WrappedSlide: Identifiable {
-    let id: Int
-    let symbol: String
-    let eyebrow: String
-    let headline: String
-    let detail: [String]
-    /// An amount that counts up when the slide appears.
-    let amount: Int64?
-}
+/// A finished week, a finished month or the year so far, one page at a time. The same screen from Reports, an invitation
+/// or a reminder. Nothing moves on by itself, and amounts hidden on Home are hidden here.
+struct ReviewStoryView: View {
+    @Environment(AppContainer.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
+    @AppStorage(DisplayPrivacy.hideNetWorthKey) private var hidesNetWorth = false
+    @State private var content: Content?
+    @State private var hasFailed = false
+    let period: WrappedPeriod
 
-enum WrappedSlides {
-    static func make(_ s: WrappedStory, calendar: Calendar) -> [WrappedSlide] {
-        let code = s.currencyCode
-        var slides: [WrappedSlide] = []
-        func add(_ symbol: String, _ eyebrow: String, _ headline: String, _ detail: [String], amount: Int64? = nil) {
-            slides.append(WrappedSlide(id: slides.count, symbol: symbol, eyebrow: eyebrow, headline: headline, detail: detail, amount: amount))
-        }
-        add("sparkles", MoneyWrappedService.title(s, calendar: calendar), "Your Money Wrapped",
-            ["\(s.entryCount) \(s.entryCount == 1 ? "entry" : "entries") on \(s.activeDays) of \(s.elapsedDays) days."])
-        if s.spentMinorUnits > 0 || s.incomeMinorUnits > 0 {
-            var detail: [String] = []
-            if let change = s.spendingChangePercent {
-                detail.append(change == 0 ? "About the same as the \(s.period == .year ? "same time last year" : "one before")."
-                              : "\(abs(change))% \(change < 0 ? "less" : "more") than the \(s.period == .year ? "same time last year" : "one before").")
+    private struct Content {
+        var story: WrappedStory
+        var month: MonthlyReview?
+        var calendar: Calendar
+    }
+
+    init(period: WrappedPeriod) { self.period = period }
+
+    var body: some View {
+        Group {
+            if let content, content.story.hasData {
+                WrappedStoryView(story: content.story, slides: slides(content), calendar: content.calendar)
+            } else {
+                NavigationStack {
+                    Group {
+                        if content != nil || hasFailed {
+                            ContentUnavailableView(hasFailed ? "Couldn't Open the Review" : "Nothing to Look Back On Yet", systemImage: "sparkles.rectangle.stack",
+                                                   description: Text(hasFailed ? "Nothing you recorded was changed. Please try again." : "A story needs a few entries first."))
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .brandScreen()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+                }
             }
-            if s.incomeMinorUnits > 0 {
-                detail.append("Income \(s.incomeMinorUnits.money(code)). Cash flow \(s.netMinorUnits.money(code)), which isn't a bank balance.")
+        }
+        .onAppear(perform: load)
+    }
+
+    private func slides(_ content: Content) -> [WrappedSlide] {
+        let privacy = WrappedPrivacy(hidesIncome: hidesIncome, hidesNetWorth: hidesNetWorth)
+        if let month = content.month { return WrappedSlides.make(month, calendar: content.calendar, privacy: privacy) }
+        return WrappedSlides.make(content.story, calendar: content.calendar, privacy: privacy)
+    }
+
+    /// Read once, so the pages don't change under the reader's thumb.
+    private func load() {
+        guard content == nil else { return }
+        let context = app.persistence.context
+        let base = app.finance.calendar
+        let now = Date.now
+        do {
+            var loaded: Content
+            if period == .month {
+                let review = try WrappedLoader.monthlyReview(context: context, achievements: app.achievements.store, now: now, calendar: base)
+                loaded = Content(story: review.story, month: review, calendar: base)
+            } else {
+                loaded = Content(story: MoneyWrappedService.story(period, input: try WrappedLoader.input(context: context, now: now, calendar: base)), calendar: base)
             }
-            if s.otherCurrencyEntries > 0 {
-                detail.append("Plus \(s.otherCurrencyEntries) \(s.otherCurrencyEntries == 1 ? "entry" : "entries") in other currencies, not added here.")
-            }
-            add("creditcard", "You spent", s.spentMinorUnits.money(code), detail, amount: s.spentMinorUnits)
+            loaded.calendar = WrappedLoader.weekCalendar(base, settings: WrappedLoader.appSettings(context))
+            content = loaded
+            app.engagement.didOpenStory(period, start: DayKey(loaded.story.range.start, calendar: loaded.calendar), now: now)
+        } catch {
+            hasFailed = true
         }
-        if let top = s.topCategory {
-            add("square.grid.2x2", "Most went to", top.name,
-                ["\(top.amountMinorUnits.money(code)), \(top.sharePercent)% of your spending.",
-                 "\(s.categoriesUsed) \(s.categoriesUsed == 1 ? "category" : "categories") in all."])
-        }
-        if let big = s.biggestDay {
-            var style = Date.FormatStyle.dateTime.weekday(.wide).month(.abbreviated).day()
-            style.calendar = calendar
-            style.timeZone = calendar.timeZone
-            add("calendar", "Your biggest day", big.date.formatted(style),
-                ["\(big.amountMinorUnits.money(code)) spent that day.",
-                 s.noSpendDays == 1 ? "And 1 day with no spending at all." : "And \(s.noSpendDays) days with no spending at all."])
-        }
-        if let m = s.topMerchant {
-            add("storefront", "Your regular", m.name, ["\(m.count) times. Shown here only, never on a share card."])
-        }
-        if s.reviewedDays > 0 || s.savedTowardGoalsMinorUnits > 0 {
-            var detail: [String] = []
-            if s.reviewedDays > 0 {
-                detail.append("\(s.reviewedDays) \(s.reviewedDays == 1 ? "day" : "days") reviewed in Daily Tally, \(s.longestReviewRun) in a row at best.")
-            }
-            if s.savedTowardGoalsMinorUnits > 0 {
-                detail.append("\(s.savedTowardGoalsMinorUnits.money(code)) put toward your goals.")
-            }
-            add("checkmark.seal", "Your habits", s.reviewedDays > 0 ? "\(s.reviewedDays) days reviewed" : "Saving for what matters", detail)
-        }
-        add("hand.wave", s.isComplete ? "That's a wrap" : "So far, so good",
-            s.isComplete ? "Thanks for keeping count." : "The year isn't over yet.", ["Share a card, or keep it to yourself."])
-        return slides
     }
 }
 
@@ -171,19 +172,25 @@ struct WrappedStoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let story: WrappedStory
+    let slides: [WrappedSlide]
     let calendar: Calendar
     @State private var page = 0
     @State private var sharing = false
 
+    init(story: WrappedStory, slides: [WrappedSlide], calendar: Calendar) {
+        self.story = story
+        self.slides = slides
+        self.calendar = calendar
+    }
+
     var body: some View {
-        let slides = WrappedSlides.make(story, calendar: calendar)
         ZStack {
             SeamBackground(animated: !reduceMotion)
                 .ignoresSafeArea()
             TabView(selection: $page) {
                 ForEach(slides) { slide in
                     WrappedSlideView(slide: slide, code: story.currencyCode, isCurrent: page == slide.id,
-                                     isLast: slide.id == slides.count - 1, share: { sharing = true })
+                                     shareTitle: slide.id == slides.count - 1 ? shareTitle : nil, share: { sharing = true })
                         .tag(slide.id)
                 }
             }
@@ -193,69 +200,66 @@ struct WrappedStoryView: View {
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.title).symbolRenderingMode(.hierarchical).foregroundStyle(.white)
+                    .frame(minWidth: Theme.minTapTarget, minHeight: Theme.minTapTarget)
+                    .contentShape(Rectangle())
             }
-            .padding()
+            .padding(12)
             .accessibilityLabel("Close")
+            .accessibilityIdentifier("story.close")
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $sharing) {
             WrappedShareView(story: story, calendar: calendar)
         }
     }
+
+    private var shareTitle: String { story.period == .month ? "Share My Progress" : "Share a Card" }
 }
 
+/// One page. It is centred while it fits and scrolls when the text is large or the breakdown long.
 struct WrappedSlideView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 40
     let slide: WrappedSlide
     let code: String
     let isCurrent: Bool
-    let isLast: Bool
+    /// The last page has a button to share; nil on every other.
+    let shareTitle: String?
     let share: () -> Void
     @State private var shown: Int64 = 0
     @State private var appeared = false
 
+    init(slide: WrappedSlide, code: String, isCurrent: Bool, shareTitle: String?, share: @escaping () -> Void) {
+        self.slide = slide
+        self.code = code
+        self.isCurrent = isCurrent
+        self.shareTitle = shareTitle
+        self.share = share
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer()
-            Image(systemName: slide.symbol)
-                .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.white)
-                .symbolEffect(.bounce, value: appeared && !reduceMotion)
-                .accessibilityHidden(true)
-            Text(slide.eyebrow).font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.8))
-            Group {
-                if let amount = slide.amount {
-                    Text(shown.money(code))
-                        .contentTransition(.numericText(value: Double(shown)))
-                        .accessibilityLabel(amount.money(code))
-                } else {
-                    Text(slide.headline)
+        GeometryReader { space in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    words
+                    if !slide.rows.isEmpty { breakdown }
+                    if let shareTitle { shareButton(shareTitle) }
                 }
+                .padding(.horizontal, 28)
+                // Clear of the close button above and the page dots below.
+                .padding(.top, 72)
+                .padding(.bottom, 64)
+                .frame(maxWidth: 640, minHeight: space.size.height, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .font(.system(size: 44, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .minimumScaleFactor(0.5)
-            .lineLimit(3)
-            ForEach(slide.detail, id: \.self) { line in
-                Text(line).font(.title3).foregroundStyle(.white.opacity(0.9))
-            }
-            if isLast {
-                Button(action: share) {
-                    Label("Share a Card", systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(Theme.brand)
-                .padding(.top, 8)
-            }
-            Spacer()
-            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.automatic)
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(appeared || reduceMotion ? 1 : 0)
         .offset(y: appeared || reduceMotion ? 0 : 24)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("story.page.\(slide.id)")
         .onChange(of: isCurrent, initial: true) { _, current in
             guard current else { return }
             if reduceMotion {
@@ -269,11 +273,96 @@ struct WrappedSlideView: View {
                 }
             }
         }
+        // Shown again after being hidden: the amount itself, not a count from zero.
+        .onChange(of: slide.amount) { _, amount in shown = amount ?? 0 }
     }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: slide.symbol)
+                .font(.system(size: 44, weight: .semibold))
+                .foregroundStyle(.white)
+                .symbolEffect(.bounce, value: appeared && !reduceMotion)
+                .accessibilityHidden(true)
+            Text(slide.eyebrow).font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+            Group {
+                if let amount = slide.amount {
+                    Text(shown.money(code))
+                        .contentTransition(.numericText(value: Double(shown)))
+                        .accessibilityLabel(amount.money(code))
+                        .lineLimit(1)
+                } else {
+                    Text(slide.headline).accessibilityLabel(slide.spokenHeadline).lineLimit(slide.rows.isEmpty ? 4 : 2)
+                }
+            }
+            .font(.system(size: min(headlineSize, 64), weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .minimumScaleFactor(0.4)
+            ForEach(slide.detail, id: \.self) { line in
+                Text(line).font(.title3).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var breakdown: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // By position: two goals or categories can have the same name.
+            ForEach(Array(slide.rows.enumerated()), id: \.offset) { _, row in
+                VStack(alignment: .leading, spacing: 6) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(row.name).font(.headline)
+                        Text(row.value).font(.body.monospacedDigit()).foregroundStyle(.white.opacity(0.92))
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(row.name).font(.headline).lineLimit(2)
+                            Spacer(minLength: 0)
+                            Text(row.value).font(.body.monospacedDigit()).foregroundStyle(.white.opacity(0.92)).layoutPriority(1)
+                        }
+                    }
+                    if let share = row.share { bar(share) }
+                }
+                .foregroundStyle(.white)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.name)
+                .accessibilityValue(row.spokenValue ?? row.value)
+            }
+        }
+        .padding(16)
+        .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+    }
+
+    private func bar(_ share: Double) -> some View {
+        GeometryReader { space in
+            Capsule().fill(.white.opacity(0.22))
+                .overlay(alignment: .leading) { Capsule().fill(Theme.cream).frame(width: max(4, space.size.width * min(1, max(0, share)))) }
+        }
+        .frame(height: 6)
+    }
+
+    private func shareButton(_ title: String) -> some View {
+        Button(action: share) {
+            Label(title, systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+                .foregroundStyle(Self.shareInk)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .tint(Theme.cream)
+        .padding(.top, 8)
+        .accessibilityIdentifier("story.share")
+    }
+
+    /// The story is always dark, where the brand colour is a pale green: on a pale button it would hardly show.
+    private static let shareInk = Color(red: 14 / 255, green: 54 / 255, blue: 46 / 255)
 }
 
-/// Stitched seam lines drifting across TallySeam teal. Original to TallySeam; still when `animated` is false.
+/// Stitched seam lines drifting across the forest green of Home's summary. Original to TallySeam; still when `animated` is
+/// false.
 struct SeamBackground: View {
+    /// Dark in light and dark mode alike, because everything on it is white. The brand colour itself is a pale green in
+    /// dark mode, where white text can't be read.
+    static let colors = [Theme.heroStart, Theme.brandDeep]
     let animated: Bool
 
     var body: some View {
@@ -281,7 +370,7 @@ struct SeamBackground: View {
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
             Canvas { g, size in
                 g.fill(Path(CGRect(origin: .zero, size: size)),
-                       with: .linearGradient(Gradient(colors: [Theme.brand, Color(red: 0.03, green: 0.25, blue: 0.27)]),
+                       with: .linearGradient(Gradient(colors: Self.colors),
                                              startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
                 let spacing: CGFloat = 46
                 let drift = CGFloat(t.truncatingRemainder(dividingBy: 60) / 60) * spacing
@@ -317,7 +406,7 @@ struct WrappedShareView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     WrappedShareCardView(title: title, lines: lines)
                         .frame(height: 420)

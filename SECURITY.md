@@ -1,6 +1,6 @@
 # Security policy
 
-TallySeam is an offline personal finance recordkeeping app for iPhone. It is maintained by one person, in their own time.
+TallySeam is an offline personal finance recordkeeping app for iPhone, with widgets and an Apple Watch app. It is maintained by one person, in their own time.
 This page explains how to report a security problem privately, and what to expect after you do.
 
 ## Supported versions
@@ -65,7 +65,9 @@ A good report helps the maintainer reproduce the problem quickly. Please include
 
 In scope:
 
-- The app source code in this repository (`TallySeam/`).
+- The source code of the app and its parts in this repository: `TallySeam/`, `TallySeamWidgets/`, `TallySeamShare/`,
+  `TallySeamWatch/`, `TallySeamWatchWidgets/`, and the shared folders `Shared/`, `SharedUI/`, `SharedIntents/` and
+  `SharedImport/`.
 - The CI workflows (`.github/workflows/`), the rulesets (`.github/rulesets/`) and the tools they run (`tools/`).
 - The release process: tags, and the unsigned IPA and dSYM artifacts that CI builds from `main`.
 
@@ -101,6 +103,13 @@ to keep your records private on your iPhone. It does not claim to be immune to e
   screens. It does not add a separate layer of encryption, and it relies on the passcode, Face ID or Touch ID set up in iOS.
 - **Privacy cover.** Whenever the app isn't active, for example in the app switcher, a cover hides the whole app, including
   open sheets and alerts.
+- **Widgets and Apple Watch.** They get one small summary (allowance status, ring counts, how many entries wait) and can't reach
+  the database. Amounts are off by default, and with the app lock on they get only that fact. The iPhone and its paired watch talk
+  to each other directly. A payment noted on the watch only becomes an unfinished entry.
+- **Shared files.** A file shared to TallySeam waits in a folder with "complete" Data Protection that only the app and its share
+  extension can open, outside device backups, for at most 7 days. It is read only while TallySeam is unlocked.
+- **Siri and Shortcuts.** Actions open a screen or prepare an entry for review, behind the app lock. They never speak, show or
+  return a figure. No URL scheme is registered.
 - **Encrypted backups.** Exported backups are encrypted with a password of at least 8 characters. The password is
   Unicode-normalised (NFC), then the key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations by default) and a random
   salt. The data is sealed with AES-256-GCM, and the file header is authenticated. New backups use a binary version 2 file;
@@ -121,8 +130,8 @@ to keep your records private on your iPhone. It does not claim to be immune to e
   marked as data. Answers are checked before they are shown, and they are only suggestions: nothing is applied without a tap.
 - **Diagnostics.** Developer Diagnostics is off by default and stays on the device unless you export a report. Records older
   than 7 days are deleted at every launch, even when diagnostics are off. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
-- **Privacy manifest.** The app includes a privacy manifest (`PrivacyInfo.xcprivacy`) that declares no tracking and no
-  collected data.
+- **Privacy manifests.** The app and each embedded part include a privacy manifest (`PrivacyInfo.xcprivacy`) that declares no
+  tracking and no collected data.
 
 TallySeam is a recordkeeping app. It is not a bank, broker, financial institution or advisory service, and it does not
 connect to any of them.
@@ -142,5 +151,6 @@ connect to any of them.
 - **Traceable builds:** the unsigned IPA is published only for runs on this repository's branches, never for pull requests.
   It comes with a SHA-256 checksum and the source commit, and builds from `main` carry a signed build provenance
   attestation.
-- **Signing credentials:** the project holds no Apple signing credentials today. When it does, they will live only in a
-  protected deployment environment that requires the maintainer's approval and that pull request workflows cannot use.
+- **Signing credentials:** the certificate, the provisioning profiles and the App Store Connect key live only as secrets of a
+  protected deployment environment that requires the maintainer's approval and that pull request workflows cannot use. The
+  repository holds none. See [docs/RELEASE_SIGNING.md](docs/RELEASE_SIGNING.md).

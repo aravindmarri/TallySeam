@@ -26,7 +26,7 @@ struct TallyTapSettingsView: View {
     private var appCurrency: String { appSettings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
     var body: some View {
-        Form {
+        BrandForm {
             Section {
                 TallyTapHeader()
             }
@@ -84,7 +84,7 @@ struct TallyTapSettingsView: View {
             ForEach(mappings) { m in
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\u{201C}\(m.label)\u{201D}").font(.subheadline.weight(.semibold))
-                    Text(status(of: m)).font(.caption).foregroundStyle(isUsable(m) ? Color.secondary : Theme.warning)
+                    Text(status(of: m)).font(.caption).foregroundStyle(isUsable(m) ? Theme.textSecondary : Theme.warning)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -130,7 +130,7 @@ struct TallyTapHeader: View {
                 Text("Tap. Capture. Review.").font(.headline)
                 Text("When you pay by tapping a card in Wallet, a Shortcuts automation you set up can prepare a draft here. You check it and confirm it went through. Nothing is recorded on its own.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(.vertical, 4)
@@ -150,7 +150,7 @@ struct TallyTapMappingEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField("Card or pass name", text: $label)
                         .textInputAutocapitalization(.words)
@@ -215,7 +215,7 @@ struct TallyTapPrivacyView: View {
     ]
 
     var body: some View {
-        List {
+        BrandList {
             ForEach(points, id: \.self) { point in
                 Label { Text(point.text) } icon: { Image(systemName: point.key).foregroundStyle(Theme.brand) }
             }
@@ -249,11 +249,11 @@ struct TallyTapTroubleshootingView: View {
     ]
 
     var body: some View {
-        List {
+        BrandList {
             ForEach(items, id: \.self) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.key).font(.subheadline.weight(.semibold))
-                    Text(item.text).font(.subheadline).foregroundStyle(.secondary)
+                    Text(item.text).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)

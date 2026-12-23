@@ -3,9 +3,10 @@
 
 This is NOT a compiler. It catches structural mistakes that are easy to make
 without Xcode: unbalanced brackets, duplicate top-level type names, and files
-that would be added to the wrong target. It also fails if app code uses any
-network or iCloud API, since the app must work fully offline, and it checks that confirmations are
-alerts with a Cancel button (issue #18). Run: python tools/check_sources.py
+that would be added to the wrong target. It also fails if the app, its extensions or the
+watch app use any network or iCloud API, since TallySeam must work fully offline, if an extension
+uses an API that extensions may not use, and if a confirmation is not an alert with a Cancel button
+(issue #18). Run: python tools/check_sources.py
 """
 import pathlib
 import re
@@ -13,6 +14,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = ROOT / "TallySeam"
+# Everything compiled into the app's extensions or the watch app: code shared with the app, and the targets themselves.
+EXTENSION_FOLDERS = ("Shared", "SharedUI", "SharedIntents", "SharedImport",
+                     "TallySeamWidgets", "TallySeamShare", "TallySeamWatch", "TallySeamWatchWidgets")
 PAIRS = {")": "(", "]": "[", "}": "{"}
 
 
@@ -82,7 +86,9 @@ NETWORK_APIS = re.compile(
 # Link hands the address to Safari; the app itself makes no network request.
 ALLOWED_LINKS = re.compile(
     r'^\s*Link\(destination: URL\(string: "https://(aravindmarri\.com|blogs\.aravindmarri\.com|github\.com/aravindmarri'
-    r'|aravindmarri\.github\.io/TallySeam/privacy\.html|aravindmarri\.github\.io/TallySeam/support\.html)"\)!\) \{$')
+    r'|aravindmarri\.github\.io/TallySeam/privacy\.html|aravindmarri\.github\.io/TallySeam/support\.html)"\)!\) \{$'
+    # The address printed on a shared achievement card and in its caption. It is text; the app never opens it.
+    r'|^\s*static let download = "https://aravindmarri\.github\.io/TallySeam/"$')
 
 
 def check_offline(path: pathlib.Path, errors: list) -> None:
@@ -92,6 +98,17 @@ def check_offline(path: pathlib.Path, errors: list) -> None:
             continue
         if NETWORK_APIS.search(line) and not ALLOWED_LINKS.match(line):
             errors.append(f"{path.relative_to(ROOT)}:{n}: network or cloud API in app code: {line.strip()}")
+
+
+# An app extension has no UIApplication.shared; App Review refuses extensions that reach for it another way.
+NOT_IN_EXTENSIONS = re.compile(r"\bUIApplication\s*\.\s*shared\b|\bsharedApplication\b")
+
+
+def check_extension_safe(path: pathlib.Path, errors: list) -> None:
+    code = strip_strings_and_comments(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    if NOT_IN_EXTENSIONS.search(code) or '"sharedApplication"' in raw:
+        errors.append(f"{path.relative_to(ROOT)}: uses UIApplication.shared, which app extensions may not use")
 
 
 def _closing(code: str, start: int, open_ch: str, close_ch: str) -> int:
@@ -136,11 +153,12 @@ def check_dialogs(path: pathlib.Path, errors: list) -> None:
 
 def main() -> int:
     errors: list = []
-    # The app, the code it shares with the widget extensions and the watch app (Momentum Phases 12 and 16), and those
-    # targets themselves.
     files = sorted(APP.rglob("*.swift"))
-    for extra in ("Shared", "SharedUI", "TallySeamWidgets", "TallySeamWatch", "TallySeamWatchWidgets"):
-        files += sorted((ROOT / extra).rglob("*.swift"))
+    for folder in EXTENSION_FOLDERS:
+        found = sorted((ROOT / folder).rglob("*.swift"))
+        for f in found:
+            check_extension_safe(f, errors)
+        files += found
     decl = re.compile(r"^(?:@\w+\s+)*(?:public |private |fileprivate |internal )?(?:final )?(struct|class|enum|protocol|actor)\s+(\w+)", re.M)
     seen: dict = {}
     for f in files:

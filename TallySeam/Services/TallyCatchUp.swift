@@ -125,10 +125,12 @@ struct CatchUpInboxCounts: Equatable, Sendable {
 
     /// Screenshots picked this session and still waiting for review (Phase 8). Memory only.
     var screenshots = 0
+    /// Files shared from another app and not opened yet. They wait for up to 7 days.
+    var sharedFiles = 0
 
-    var total: Int { receipts + drafts + files + duplicates + statements + screenshots }
+    var total: Int { receipts + drafts + files + duplicates + statements + screenshots + sharedFiles }
     /// Everything except statements, which catch-up lists as reconciliation work.
-    var itemsOtherThanStatements: Int { receipts + drafts + files + duplicates + screenshots }
+    var itemsOtherThanStatements: Int { receipts + drafts + files + duplicates + screenshots + sharedFiles }
 
     init() {}
 
@@ -141,6 +143,7 @@ struct CatchUpInboxCounts: Equatable, Sendable {
             case .possibleDuplicate: duplicates += 1
             case .statement: statements += 1; openStatementLines += item.openParts
             case .screenshot: screenshots += 1
+            case .sharedFile: sharedFiles += 1
             }
         }
         let index = FinancialInboxCatchUpIndex(snapshot)
@@ -186,7 +189,7 @@ struct CatchUpInput: Sendable {
 // MARK: Tasks and next steps
 
 enum CatchUpTaskKind: String, CaseIterable, Sendable {
-    case daysToReview, daysToLookAgain, receipts, drafts, statements, files, duplicates, balanceCheckIn
+    case daysToReview, daysToLookAgain, receipts, drafts, statements, files, sharedFiles, duplicates, balanceCheckIn
 }
 
 /// One kind of waiting work with its count. Each piece of work is counted in exactly one task.
@@ -532,6 +535,12 @@ enum TallyCatchUpService {
                                  title: inbox.files == 1 ? "1 file picked this session" : "\(inbox.files) files picked this session",
                                  detail: "Not saved yet. Files stay in memory until TallySeam closes.",
                                  systemImage: FinancialInboxSource.importedFile.systemImage))
+        }
+        if inbox.sharedFiles > 0 {
+            t.append(CatchUpTask(kind: .sharedFiles, count: inbox.sharedFiles,
+                                 title: inbox.sharedFiles == 1 ? "1 shared file waiting" : "\(inbox.sharedFiles) shared files waiting",
+                                 detail: "Shared from another app and not opened yet. Each waits for up to 7 days.",
+                                 systemImage: FinancialInboxSource.sharedFile.systemImage))
         }
         if inbox.duplicates > 0 {
             t.append(CatchUpTask(kind: .duplicates, count: inbox.duplicates,

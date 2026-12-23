@@ -21,6 +21,23 @@ enum StatementImportError: Error, Equatable, LocalizedError {
     }
 }
 
+/// A statement spelling and the merchant it means here, as the person sees it.
+struct LearnedMerchantName: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let statementName: String
+    let merchant: String
+    let confirmations: Int
+
+    init(_ row: MerchantAlias) {
+        id = row.id
+        statementName = StatementRepository.displayName(forMerchantKey: row.aliasKey)
+        merchant = StatementRepository.displayName(forMerchantKey: row.merchantKey)
+        confirmations = max(1, row.confirmations)
+    }
+
+    var detail: String { confirmations == 1 ? "Confirmed once" : "Confirmed \(confirmations) times" }
+}
+
 /// Saves imported statements and their match suggestions. Never creates, edits or deletes a
 /// MoneyTransaction: matching only proposes, and the user confirms in review (Phase C).
 @MainActor
@@ -57,9 +74,28 @@ final class StatementRepository {
         Dictionary(try context.fetch(FetchDescriptor<MerchantAlias>()).map { ($0.aliasKey, $0.merchantKey) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// Remembers that a statement spelling means a merchant. One row per spelling: a repeat
-    /// confirmation updates the existing row instead of adding another.
-    func learnAlias(statementDescription: String, merchant: String) throws {
+    /// The learned spellings, for the person to see and remove. Alphabetical.
+    func learnedNames() throws -> [LearnedMerchantName] {
+        try context.fetch(FetchDescriptor<MerchantAlias>()).map(LearnedMerchantName.init)
+            .sorted { ($0.statementName.lowercased(), $0.id.uuidString) < ($1.statementName.lowercased(), $1.id.uuidString) }
+    }
+
+    /// Forgets one learned spelling, or all of them. Later statements are matched without it. Matches already
+    /// confirmed, statements and transactions stay as they are.
+    func forgetLearnedNames(_ ids: Set<UUID>) throws {
+        for row in try context.fetch(FetchDescriptor<MerchantAlias>()) where ids.contains(row.id) { context.delete(row) }
+        try context.saveOrRollBack()
+    }
+
+    /// Remembers that a statement spelling means a merchant, in a save of its own.
+    func learnAlias(statementDescription: String, merchant: String, now: Date = .now) throws {
+        try recordAlias(statementDescription: statementDescription, merchant: merchant, now: now)
+        try context.saveOrRollBack()
+    }
+
+    /// The one place a spelling is learned. One row per spelling: a repeat confirmation updates the existing row
+    /// instead of adding another. Joins the caller's save.
+    func recordAlias(statementDescription: String, merchant: String, now: Date) throws {
         let key = StatementMerchantNormalizer.normalize(statementDescription)
         let target = StatementMerchantNormalizer.normalize(merchant)
         guard !key.isEmpty, !target.isEmpty, key != target else { return }
@@ -67,16 +103,8 @@ final class StatementRepository {
             existing.merchantKey = target
             existing.confirmations += 1
         } else {
-            context.insert(MerchantAlias(aliasKey: key, merchantKey: target))
+            context.insert(MerchantAlias(aliasKey: key, merchantKey: target, createdAt: now))
         }
-        try context.saveOrRollBack()
-    }
-
-    /// Transactions already confirmed against some statement line; they can't back another line.
-    func alreadyMatchedTransactionIds(excludingStatement: UUID? = nil) throws -> Set<UUID> {
-        Set(try context.fetch(FetchDescriptor<StatementTransaction>())
-            .filter { $0.status == .matched && $0.statementId != excludingStatement }
-            .compactMap(\.matchedTransactionId))
     }
 
     // MARK: Accounts

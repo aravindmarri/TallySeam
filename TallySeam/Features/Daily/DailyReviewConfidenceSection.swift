@@ -19,7 +19,7 @@ struct DailyReviewConfidenceSection: View {
                     if c.noSpendingDays > 0 { LabeledContent("No spending declared", value: "\(c.noSpendingDays)") }
                     if c.needsAnotherReviewDays > 0 { LabeledContent("Changed after review", value: "\(c.needsAnotherReviewDays)") }
                 case .insufficient(let why), .notApplicable(let why):
-                    Text(why).foregroundStyle(.secondary)
+                    Text(why).foregroundStyle(Theme.textSecondary)
                 }
             } else {
                 ProgressView()

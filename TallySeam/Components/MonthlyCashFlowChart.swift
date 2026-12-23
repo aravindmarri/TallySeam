@@ -1,11 +1,38 @@
 import SwiftUI
 import Charts
 
+extension View {
+    /// A chart's height. At the accessibility text sizes it is taller and its scale has fewer amounts, so they don't run
+    /// into each other.
+    func chartFrame(height: CGFloat) -> some View { modifier(ChartFrame(height: height)) }
+}
+
+private struct ChartFrame: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content
+                .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+                .frame(height: height * 1.7)
+        } else {
+            content.frame(height: height)
+        }
+    }
+}
+
 /// Side-by-side income and expense bars per month.
 struct MonthlyCashFlowChart: View {
     let flows: [MonthlyFlow]
     let currencyCode: String
+    /// Leaves out everything income can be read from: its bars, the scale they set, the net and the table's column.
+    var hidesIncome = false
+    /// Months that haven't started and have nothing recorded: their place stays empty, with no bar and no zero.
+    var notYet: Set<Date> = []
     @State private var selectedMonth: Date?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
 
     private struct Bar: Identifiable {
         let month: Date
@@ -15,7 +42,8 @@ struct MonthlyCashFlowChart: View {
     }
 
     private var bars: [Bar] {
-        flows.flatMap {
+        flows.filter { !notYet.contains($0.monthStart) }.flatMap {
+            hidesIncome ? [Bar(month: $0.monthStart, series: "Expenses", minorUnits: $0.expenseMinorUnits)] :
             [Bar(month: $0.monthStart, series: "Income", minorUnits: $0.incomeMinorUnits),
              Bar(month: $0.monthStart, series: "Expenses", minorUnits: $0.expenseMinorUnits)]
         }
@@ -29,34 +57,96 @@ struct MonthlyCashFlowChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let f = selectedFlow {
-                Text("\(f.monthStart.formatted(.dateTime.month(.wide).year())): net \(CurrencyMath.format(f.netMinorUnits, currencyCode: currencyCode))")
-                    .font(.subheadline.weight(.medium))
-                    .transition(.opacity)
-            }
             Chart(bars) { b in
-                BarMark(x: .value("Month", b.month, unit: .month),
-                        y: .value("Amount", CurrencyMath.plotValue(b.minorUnits, currencyCode: currencyCode)))
-                    .position(by: .value("Series", b.series))
-                    .foregroundStyle(by: .value("Series", b.series))
-                    .cornerRadius(4)
-                    .opacity(selectedMonth == nil || Calendar.current.isDate(b.month, equalTo: selectedMonth!, toGranularity: .month) ? 1 : 0.35)
-                    .accessibilityLabel("\(b.month.formatted(.dateTime.month(.wide).year())) \(b.series)")
-                    .accessibilityValue(CurrencyMath.format(b.minorUnits, currencyCode: currencyCode))
+                if differentiatesWithoutColor && !hidesIncome {
+                    // The green and the red are equally dark, so each bar has its sign too.
+                    bar(b).annotation(position: .top, spacing: 1) {
+                        Text(b.series == "Income" ? "+" : "−").font(.caption2.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                            .dynamicTypeSize(...DynamicTypeSize.large)
+                            .accessibilityHidden(true)
+                    }
+                } else {
+                    bar(b)
+                }
             }
-            .chartForegroundStyleScale(["Income": Theme.income, "Expenses": Theme.expense])
+            .chartForegroundStyleScale(domain: hidesIncome ? ["Expenses"] : ["Income", "Expenses"],
+                                       range: hidesIncome ? [Theme.expense] : [Theme.income, Theme.expense])
+            // Every month keeps its place, also one without a bar.
+            .chartXScale(domain: domain)
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month)) { _ in
-                    AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
+                if dynamicTypeSize.isAccessibilitySize && flows.count > 6 {
+                    // A year of letters doesn't fit at the largest text sizes: every third month, under its own bars.
+                    AxisMarks(values: everyThirdMonth) { _ in
+                        AxisValueLabel(format: .dateTime.month(.narrow), anchor: .top)
+                    }
+                } else {
+                    AxisMarks(values: .stride(by: .month)) { _ in
+                        AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
+                    }
                 }
             }
             .chartXSelection(value: $selectedMonth)
-            .frame(height: 200)
+            .chartFrame(height: 200)
+            // Over the chart, not above it: the bars stay under the finger and nothing on the screen moves.
+            .overlay(alignment: .top) { selection }
 
-            ChartDataTable(rows: flows.map {
-                ($0.monthStart.formatted(.dateTime.month(.abbreviated).year()),
-                 "+\(CurrencyMath.format($0.incomeMinorUnits, currencyCode: currencyCode))  −\(CurrencyMath.format($0.expenseMinorUnits, currencyCode: currencyCode))")
-            })
+            ChartDataTable(rows: Self.tableRows(flows, currencyCode: currencyCode, hidesIncome: hidesIncome, notYet: notYet))
+        }
+    }
+
+    private func bar(_ b: Bar) -> some ChartContent {
+        BarMark(x: .value("Month", b.month, unit: .month),
+                y: .value("Amount", CurrencyMath.plotValue(b.minorUnits, currencyCode: currencyCode)))
+            .position(by: .value("Series", b.series))
+            .foregroundStyle(by: .value("Series", b.series))
+            .cornerRadius(4)
+            .opacity(selectedMonth == nil || Calendar.current.isDate(b.month, equalTo: selectedMonth!, toGranularity: .month) ? 1 : 0.35)
+            .accessibilityLabel("\(b.month.formatted(.dateTime.month(.wide).year())) \(b.series)")
+            .accessibilityValue(CurrencyMath.format(b.minorUnits, currencyCode: currencyCode))
+    }
+
+    @ViewBuilder
+    private var selection: some View {
+        if let f = selectedFlow {
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            Text(selectionText(f))
+                .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Theme.elevated, in: shape)
+                .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// From the first month's first day to the last month's end.
+    private var domain: ClosedRange<Date> {
+        let cal = Calendar.current
+        let first = flows.first?.monthStart ?? .now
+        return first...max(first, cal.monthRange(containing: flows.last?.monthStart ?? first).end)
+    }
+
+    /// The middle of every third month, where a label stands under that month's bars.
+    private var everyThirdMonth: [Date] {
+        flows.enumerated().filter { $0.offset % 3 == 0 }.map { $0.element.monthStart.addingTimeInterval(15 * 86_400) }
+    }
+
+    private func selectionText(_ f: MonthlyFlow) -> String {
+        let month = f.monthStart.formatted(.dateTime.month(.wide).year())
+        if notYet.contains(f.monthStart) { return "\(month): nothing recorded yet" }
+        if hidesIncome { return "\(month): expenses \(CurrencyMath.format(f.expenseMinorUnits, currencyCode: currencyCode))" }
+        return "\(month): net \(CurrencyMath.format(f.netMinorUnits, currencyCode: currencyCode))"
+    }
+
+    static func tableRows(_ flows: [MonthlyFlow], currencyCode: String, hidesIncome: Bool,
+                          notYet: Set<Date> = []) -> [(label: String, value: String)] {
+        flows.map { f in
+            if notYet.contains(f.monthStart) {
+                return (label: f.monthStart.formatted(.dateTime.month(.abbreviated).year()), value: "Nothing yet")
+            }
+            let expenses = "−\(CurrencyMath.format(f.expenseMinorUnits, currencyCode: currencyCode))"
+            let value = hidesIncome ? expenses : "+\(CurrencyMath.format(f.incomeMinorUnits, currencyCode: currencyCode))  \(expenses)"
+            return (label: f.monthStart.formatted(.dateTime.month(.abbreviated).year()), value: value)
         }
     }
 }
@@ -80,7 +170,7 @@ struct DailySpendingChart: View {
                     .accessibilityLabel(d.day.formatted(date: .abbreviated, time: .omitted))
                     .accessibilityValue(CurrencyMath.format(d.minorUnits, currencyCode: currencyCode))
             }
-            .frame(height: 160)
+            .chartFrame(height: 160)
 
             ChartDataTable(rows: days.filter { $0.minorUnits != 0 }.map {
                 ($0.day.formatted(date: .abbreviated, time: .omitted), CurrencyMath.format($0.minorUnits, currencyCode: currencyCode))

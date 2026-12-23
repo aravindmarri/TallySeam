@@ -431,6 +431,65 @@ class PrivacyManifestTests(AppStoreTestCase):
         self.assertTrue(any("FileTimestamp is declared" in n for n in notices))
 
 
+class EmbeddedPartManifestTests(AppStoreTestCase):
+    """The widgets, the Share extension, the watch app and its complications each have a manifest of their own."""
+
+    NOTHING_USED = MANIFEST[:MANIFEST.index("  <array>")] + "  <array/>\n</dict>\n</plist>\n"
+
+    def add(self, part, code="import WidgetKit\n", manifest=None):
+        self.repo.write(f"{part}/{part}.swift", code)
+        if manifest != "":
+            self.repo.write(f"{part}/PrivacyInfo.xcprivacy", manifest or self.NOTHING_USED)
+
+    def test_every_part_with_a_manifest_passes(self):
+        for part in cas.PARTS:
+            if part != "TallySeam":
+                self.add(part)
+        self.assertEqual(self.repo.problems(), [])
+
+    def test_a_part_without_a_manifest_fails(self):
+        for part in cas.PARTS:
+            if part != "TallySeam":
+                self.add(part, manifest="")
+                self.assertProblem(f"{part}/PrivacyInfo.xcprivacy is missing")
+
+    def test_tracking_in_a_part_fails(self):
+        self.add("TallySeamShare", manifest=self.NOTHING_USED.replace("<false/>", "<true/>"))
+        self.assertProblem("TallySeamShare/PrivacyInfo.xcprivacy: NSPrivacyTracking must be false")
+
+    def test_code_shared_with_a_part_counts_for_it_and_for_the_app(self):
+        self.add("TallySeamShare")
+        self.repo.write("SharedImport/Store.swift", "let d = try url.resourceValues(forKeys: [.contentModificationDateKey])\n")
+        self.assertProblem("TallySeamShare/PrivacyInfo.xcprivacy: TallySeamShare uses a FileTimestamp API at SharedImport/Store.swift:1")
+        self.assertProblem("TallySeam/Resources/PrivacyInfo.xcprivacy: the app uses a FileTimestamp API at SharedImport/Store.swift:1")
+
+    def test_code_a_part_does_not_contain_is_not_its_business(self):
+        self.add("TallySeamShare")
+        self.add("TallySeamWatch")
+        self.repo.write("SharedIntents/Capture.swift", "let up = ProcessInfo.processInfo.systemUptime\n")
+        problems = self.repo.problems()
+        self.assertEqual([p.split("/")[0] for p in problems], ["TallySeam"], problems)
+
+    def test_a_part_declares_only_what_it_uses(self):
+        self.add("TallySeamWidgets", manifest=MANIFEST)
+        self.assertProblem("UserDefaults is declared but TallySeamWidgets does not use it; remove it")
+
+    def test_defaults_shared_through_the_app_group_have_their_own_reason(self):
+        code = 'let a = UserDefaults(suiteName: TallyGlanceStore.appGroupIdentifier)\n'
+        self.add("TallySeamWidgets", code, manifest=MANIFEST)
+        self.assertProblem("declare one of 1C8F.1")
+        self.add("TallySeamWidgets", code, manifest=MANIFEST.replace("CA92.1", "1C8F.1"))
+        self.assertEqual(self.repo.problems(), [])
+        self.add("TallySeamWidgets", code + "let b = UserDefaults.standard\n", manifest=MANIFEST.replace("CA92.1", "1C8F.1"))
+        self.assertProblem("declare all of 1C8F.1, CA92.1")
+        self.add("TallySeamWidgets", 'let a = UserDefaults(suiteName: "group.example")\n', manifest=MANIFEST)
+        self.assertProblem("declare one of 1C8F.1")
+
+    def test_crypto_in_a_part_needs_a_new_analysis(self):
+        self.add("TallySeamShare", "import OpenSSL\n")
+        self.assertProblem("TallySeamShare/TallySeamShare.swift:1: imports 'OpenSSL'")
+
+
 class ExportComplianceTests(AppStoreTestCase):
     def test_encryption_key_must_stay_no(self):
         self.repo.write("project.yml", PROJECT.replace(": NO", ": YES"))

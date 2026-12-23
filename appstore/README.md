@@ -12,7 +12,7 @@ each file into the matching App Store Connect field by hand. Nothing here is upl
 | `metadata/en-US/keywords.txt` | Version > Keywords | 100 bytes (UTF-8), comma separated, no spaces after commas, each keyword at least 3 characters, never "TallySeam" or other apps' or companies' names |
 | `metadata/en-US/promotional_text.txt` | Version > Promotional Text | 170 characters; can be changed without a new review |
 | `metadata/en-US/description.txt` | Version > Description | 4000 characters, plain text, no `<` or `>` |
-| `metadata/en-US/release_notes.txt` | Version > What's New | 4000 characters; App Store Connect does not show this field for the first version, so this text is for the next version's What's New (the backup note is on the support page). Rewrite it for that version before pasting it |
+| `metadata/en-US/release_notes.txt` | Version > What's New | 4000 characters; App Store Connect does not show this field for the first version, so this text is for the next version's What's New (the backup note is on the support page). It is written for 2.3; rewrite it for a later version before pasting it |
 | `metadata/en-US/support_url.txt` | Version > Support URL | `https://aravindmarri.github.io/TallySeam/support.html` |
 | `metadata/en-US/privacy_url.txt` | App Privacy > Privacy Policy URL | `https://aravindmarri.github.io/TallySeam/privacy.html` |
 | `metadata/en-US/marketing_url.txt` | Version > Marketing URL | `https://aravindmarri.github.io/TallySeam/` |
@@ -45,6 +45,11 @@ Text files are UTF-8 and end with one newline, which is not counted.
 - Produced on the simulator by `.github/workflows/screenshots.yml`. Download the workflow's artifact, review every image,
   then commit them here in a pull request.
 - No iPad screenshots: the app is iPhone only.
+- **Apple Watch screenshots** are needed from 2.3 on, because the app contains a watch app. They are not in this folder yet and
+  the check below doesn't ask for them. `tools/ci_watch_screens.sh` takes pictures of the watch app with made-up figures in the
+  "UI audit" workflow (suite `features`); Apple's sizes are in
+  [docs/APPLE_SETUP_REQUIRED.md](../docs/APPLE_SETUP_REQUIRED.md#6-the-first-release-with-all-five-parts).
+- The committed iPhone screenshots were taken for 2.2.2. Take them again for 2.3's look before submitting.
 
 ## Checks
 

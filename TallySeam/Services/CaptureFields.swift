@@ -273,12 +273,15 @@ enum CaptureCounterpartyRole: String, Equatable, Sendable {
 // MARK: Capture sources (reusable interface)
 
 /// Where a capture came from. Screenshots (Phase 8), voice or typed sentences (Phase 9) and Shortcuts
-/// payment automations (Phase 10, Tally Tap) exist; the rest are declared so later phases plug into the
+/// payment automations (Phase 10, Tally Tap) and the "Add an Entry" action for Siri and Shortcuts exist; the rest are declared so later phases plug into the
 /// same proposal and review without a new flow. They are never offered as working.
 enum FinancialCaptureSource: String, CaseIterable, Codable, Sendable {
     case screenshot, voice, shortcutsPayment, siri, appIntent, shareSheet, watch
 
-    var isAvailable: Bool { self == .screenshot || self == .voice || self == .shortcutsPayment }
+    var isAvailable: Bool { self == .screenshot || self == .voice || self == .shortcutsPayment || self == .siri }
+
+    /// Said or typed by the user, so its amount is kept as it was said.
+    var isSentence: Bool { self == .voice || self == .siri }
 
     /// The stored source of a transaction recorded from this capture. nil for sources not built yet.
     var transactionSource: TransactionSource? {
@@ -286,7 +289,8 @@ enum FinancialCaptureSource: String, CaseIterable, Codable, Sendable {
         case .screenshot: .screenshot
         case .voice: .voice
         case .shortcutsPayment: .shortcutsPayment
-        case .siri, .appIntent, .shareSheet, .watch: nil
+        case .siri: .siri
+        case .appIntent, .shareSheet, .watch: nil
         }
     }
 
@@ -296,14 +300,15 @@ enum FinancialCaptureSource: String, CaseIterable, Codable, Sendable {
         case .screenshot: .screenshot
         case .voice: .voice
         case .shortcutsPayment: .shortcutsPayment
-        case .siri, .appIntent, .shareSheet, .watch: nil
+        case .siri: .siri
+        case .appIntent, .shareSheet, .watch: nil
         }
     }
 
     /// How review wording names the capture ("The screenshot is a day later").
     var evidenceNoun: String {
         switch self {
-        case .voice: "This entry"
+        case .voice, .siri: "This entry"
         case .shortcutsPayment: "This capture"
         default: "The screenshot"
         }
@@ -314,7 +319,7 @@ enum FinancialCaptureSource: String, CaseIterable, Codable, Sendable {
         case .screenshot: "Screenshot"
         case .voice: "Voice"
         case .shortcutsPayment: "Shortcuts payment capture"
-        case .siri: "Siri"
+        case .siri: "Siri or Shortcuts"
         case .appIntent: "App Intent"
         case .shareSheet: "Share Sheet"
         case .watch: "Apple Watch"

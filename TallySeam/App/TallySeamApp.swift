@@ -15,6 +15,10 @@ struct TallySeamApp: App {
         let diagnostics = DiagnosticsService.shared
         CrashDiagnosticsService.shared.refresh()
         ReminderTapHandler.install()
+        // Before any screen: iOS may start TallySeam in the background only to hand over a payment noted on Apple Watch.
+        Self.startWatchLink()
+        PrivacyShield.hideAmountsInBackground()
+        ScreenEntryPoints.install()
         // Deletes expired diagnostic records even when diagnostics are off. Off the main thread.
         Task.detached(priority: .utility) { DiagnosticsService.shared.performLaunchMaintenance() }
         let token = diagnostics.begin(.startup)
@@ -34,6 +38,15 @@ struct TallySeamApp: App {
         var opened = false
         if case .success = result { opened = true }
         _showsLaunchAnimation = State(initialValue: LaunchSplashRules.plays(claimed: LaunchSplashGate.shared.claim(), opened: opened))
+    }
+
+    /// Not with demo data: that must never reach a real watch, nor take what one sends.
+    @MainActor
+    private static func startWatchLink() {
+        #if DEBUG
+        if ScreenshotDemo.isRequested { return }
+        #endif
+        WatchBridge.shared.start()
     }
 
     /// The app's container. A Debug build launched for the App Store screenshots gets an in-memory
@@ -68,6 +81,8 @@ struct TallySeamApp: App {
                     }
                 }
             }
+            // A tap on a widget. Out here so it is heard while TallySeam is locked too; the screen waits for the lock.
+            .onOpenURL { ScreenEntryPoints.open($0) }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .background else { return }

@@ -65,6 +65,23 @@ final class ImportCenterModel {
         }
     }
 
+    /// Why a shared file couldn't be read, in the reader's own words.
+    struct SharedReadFailure: Error, Equatable { var message: String }
+
+    /// A file shared with TallySeam (SharedItemsCenter), already read from its hand-over. It joins the same list as a picked
+    /// one, once: the same file picked by hand is found by its fingerprint. A file that can't be read isn't listed.
+    func importShared(filename: String, data: Data, service: StatementImportService, currency: String) async -> Result<UUID, SharedReadFailure> {
+        let fingerprint = DocumentFingerprint.sha256(data)
+        if let known = documents.first(where: { $0.fingerprint == fingerprint }) { return .success(known.id) }
+        readingMessage = "Reading \(filename)…"
+        defer { readingMessage = nil }
+        let doc = await service.read(filename: filename, data: data, defaultCurrency: currency)
+        if case .failed(let reason) = doc.content { return .failure(SharedReadFailure(message: reason)) }
+        if let known = documents.first(where: { $0.fingerprint == fingerprint }) { return .success(known.id) }
+        documents.insert(doc, at: 0)
+        return .success(doc.id)
+    }
+
     /// Tries a password on a protected PDF. The password is used for this read only.
     func unlock(_ id: UUID, password: String, service: StatementImportService, currency: String) async -> Bool {
         guard let index = documents.firstIndex(where: { $0.id == id }), case .needsPassword(let data) = documents[index].content else { return false }
@@ -127,7 +144,7 @@ struct ImportCenterSection: View {
                 Image(systemName: "doc.on.doc").font(.system(size: 40)).foregroundStyle(.tint).accessibilityHidden(true)
                 Text("Import Statements & Files").font(.title3.weight(.semibold))
                 Text("Bank and credit card statements (PDF, CSV, TXT), receipts and screenshots. Everything is read on this iPhone; nothing is uploaded.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 6)
             Button { showPicker = true } label: { Label("Choose Files", systemImage: "folder") }
@@ -139,7 +156,7 @@ struct ImportCenterSection: View {
             if let message = model.readingMessage {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                    Text(message).font(.footnote).foregroundStyle(Theme.textSecondary)
                     if model.isImporting {
                         Spacer()
                         Button("Cancel") { model.cancelImport() }.buttonStyle(.borderless)
@@ -221,11 +238,11 @@ struct ImportCenterSection: View {
             }
         case .needsPassword:
             Button { passwordFor = d } label: {
-                fileLabel(d, detail: "Password protected · Tap to enter the password", symbol: "lock.doc", tint: .orange)
+                fileLabel(d, detail: "Password protected · Tap to enter the password", symbol: "lock.doc", tint: Theme.warning)
             }
             .disabled(model.isReading)
         case .failed(let reason):
-            fileLabel(d, detail: reason, symbol: "exclamationmark.triangle", tint: .orange)
+            fileLabel(d, detail: reason, symbol: "exclamationmark.triangle", tint: Theme.warning)
         }
     }
 
@@ -238,10 +255,10 @@ struct ImportCenterSection: View {
 
     private func fileLabel(_ d: ImportedDocument, detail: String, symbol: String, tint: Color) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(tint).frame(width: 28).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(tint).frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.filename).lineLimit(1).foregroundStyle(.primary)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(d.filename).lineLimit(1).foregroundStyle(Theme.textPrimary)
+                Text(detail).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -262,7 +279,7 @@ struct PDFPasswordView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     SecureField("PDF password", text: $password).textContentType(.password)
                 } footer: {

@@ -199,7 +199,7 @@ struct CaptureExtraction: Equatable, Sendable {
     /// The amount field again for another currency (the user corrected it): the same printed numbers,
     /// read with that currency's decimals. Nothing is converted.
     func amount(inCurrency code: String) -> CaptureField<CaptureAmountChoice> {
-        if source == .voice { return VoiceTransactionParser.amountField(spokenAmounts, currency: code) }
+        if source.isSentence { return VoiceTransactionParser.amountField(spokenAmounts, currency: code) }
         if source == .shortcutsPayment { return PaymentCaptureReading.amountField(tappedAmount, currency: code) }
         return ScreenshotExtractor.selectAmount(amountCandidates, currency: code, event: event.value, rows: rows).field
     }

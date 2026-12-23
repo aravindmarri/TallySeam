@@ -174,23 +174,21 @@ final class ReferenceDataRepository {
         return toCreate.count
     }
 
-    /// The guide's "How do you usually pay?" step. For each chosen type an existing method is reused: an
-    /// active one counts as already added, and an inactive one is turned back on. Only types with no method
-    /// at all get a new one, named after the type. Running it again, or tapping twice, adds nothing.
-    /// Returns how many methods were added or turned back on.
+    /// The guide's "How do you usually pay?" step: adds what was chosen, turns inactive methods with the same name back
+    /// on, and leaves everything else as it is (`OnboardingPaymentSelection.outcomes`). Running it again, or tapping
+    /// twice, adds nothing. Returns how many methods were added or turned back on.
     @discardableResult
-    func addOnboardingPaymentMethods(_ types: Set<PaymentMethodType>) throws -> Int {
+    func addOnboardingPaymentMethods(_ selection: OnboardingPaymentSelection) throws -> Int {
         let existing = try context.fetch(FetchDescriptor<PaymentMethod>(sortBy: [SortDescriptor(\.createdAt)]))
         var reactivated = 0
         var newItems: [AccountSetupItem] = []
-        for type in OnboardingPaymentChoices.types where types.contains(type) {
-            let sameType = existing.filter { $0.type == type }
-            if sameType.contains(where: \.isActive) { continue }
-            if let inactive = sameType.first {
-                inactive.isActive = true
+        for choice in selection.outcomes(existing: existing.map(\.onboardingValue)) {
+            switch choice.outcome {
+            case .add(let name): newItems.append(AccountSetupItem(name: name, type: choice.type))
+            case .turnOn(let id, _):
+                existing.first { $0.id == id }?.isActive = true
                 reactivated += 1
-            } else {
-                newItems.append(AccountSetupItem(name: type.displayName, type: type))
+            case .alreadyAdded, .needsName: break
             }
         }
         let toCreate = try AccountSetup.itemsToCreate(newItems, existingNames: existing.map(\.name))
@@ -208,5 +206,11 @@ final class ReferenceDataRepository {
     private static func clean(_ s: String?) -> String? {
         let t = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return t.isEmpty ? nil : t
+    }
+}
+
+extension PaymentMethod {
+    var onboardingValue: OnboardingPaymentSelection.Existing {
+        OnboardingPaymentSelection.Existing(id: id, name: name, type: type, isActive: isActive)
     }
 }

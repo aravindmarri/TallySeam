@@ -29,7 +29,7 @@
 
   <main id="main" class="wrap" tabindex="-1">
     <h1>Privacy policy</h1>
-    <p class="meta">Effective date: 22 December 2026</p>
+    <p class="meta">Effective date: 23 December 2026</p>
 
     <div class="note">
       <p><strong>In short:</strong> TallySeam works offline. Your records stay on your iPhone. The developer does not
@@ -39,14 +39,15 @@
     </div>
 
     <h2 id="who">Who is responsible</h2>
-    <p>This policy covers the TallySeam app for iPhone and this website. TallySeam is made by Aravind Marri, the
+    <p>This policy covers the TallySeam app for iPhone with its widgets, share extension and Apple Watch app, and this website. TallySeam is made by Aravind Marri, the
       developer of TallySeam (called "the developer" below). To contact the developer, see the
       <a href="support.html">support page</a>.</p>
 
     <h2 id="on-device">Your data stays on your iPhone</h2>
     <p>TallySeam has no servers and no accounts, and nothing you enter is sent to the developer or to anyone else. All
-      processing happens on your iPhone. The only download it can start is Apple's speech language files, by iOS, after
-      you tap Download from Apple.</p>
+      processing happens on your iPhone. If you use TallySeam on your own Apple Watch, a small summary goes to that watch and
+      payments you note there come back (see <a href="#widgets-watch">below</a>). The only download the app can start is
+      Apple's speech language files, by iOS, after you tap Download from Apple.</p>
     <p>The app stores what you enter or import in its private storage on your iPhone:</p>
     <ul>
       <li>transactions and their purposes, categories, payment methods (only the last four digits of a card or account
@@ -57,6 +58,9 @@
       <li>daily reviews, achievements, unfinished drafts, and family snapshots you open;</li>
       <li>imported statements, their lines and match results;</li>
       <li>receipt photos and the text read from them;</li>
+      <li>files you share to TallySeam from another app, until you review or remove them, for at most 7 days (see
+        <a href="#sharing">below</a>);</li>
+      <li>a small summary for widgets, and payments you noted on Apple Watch that are waiting;</li>
       <li>your settings and preferences;</li>
       <li>Developer Diagnostics records, only if you turn diagnostics on (see <a href="#diagnostics">below</a>).</li>
     </ul>
@@ -90,15 +94,55 @@
         data.</li>
       <li><strong>Microphone and Speech Recognition:</strong> only when you tap the microphone in Tally Voice to speak an
         entry. Speech is recognized on your iPhone, never by a server, and the recording is not kept.</li>
-      <li><strong>Notifications:</strong> only if you turn on bill reminders or Daily Tally reminders. Reminders are scheduled on
-        your iPhone. By default a bill reminder says only that a bill is due, without its name or amount. A Daily Tally
-        reminder never contains financial details.</li>
+      <li><strong>Notifications:</strong> only if you turn on bill reminders or the daily reminder, or ask to be reminded
+        later. Reminders are scheduled on your iPhone. By default a bill reminder says only that a bill is due, without its
+        name or amount. A daily reminder never contains financial details; it may say that a review is ready or that
+        something is waiting.</li>
     </ul>
     <p><strong>Photos:</strong> TallySeam uses the system photo picker. It can read only the photos you pick and has no
-      access to the rest of your library.</p>
+      access to the rest of your library. If you share an achievement card and choose Save Image, iOS asks before
+      TallySeam may add that one picture to your library.</p>
     <p><strong>Files:</strong> statements, CSV files and backups you choose in the Files picker are read on your iPhone.
       The app does not keep a copy of the original file. An image you import as a receipt is saved inside the app as a new
-      photo.</p>
+      photo. Files you send to TallySeam with the share sheet are different: see <a href="#sharing">below</a>.</p>
+
+    <h2 id="widgets-watch">Widgets and Apple Watch</h2>
+    <p>TallySeam's widgets and its Apple Watch app get one small summary, not your records: whether today's allowance is on
+      track, the days left, the counts of your Tally Rings and how many entries wait in the Financial Inbox. It never contains
+      a merchant, a person, a note, an account, a transaction, a balance or your income. Amounts are left out unless you turn
+      them on, separately for widgets (Settings &gt; Widgets) and for the watch (Settings &gt; Apple Watch). They are then
+      today's allowance figures only, and anyone who can see your Home Screen, Lock Screen or watch can see them. With the app
+      lock on, widgets and the watch are told only that TallySeam is locked, and the watch also which currency you use.</p>
+    <p>The iPhone sends the summary to your own paired watch with Apple's connection between the two devices, without a server
+      of the developer. A payment you note on the watch (amount, expense or income, currency, time and what you say it was for)
+      goes to your iPhone the same way. The watch keeps it until your iPhone has it, and stops trying after 7 days. On the
+      iPhone it waits in a protected file for at most 30 days until you open and unlock TallySeam. Then it becomes an unfinished
+      entry that you complete or discard. You can turn off sharing with the watch in Settings &gt; Apple Watch; the watch then
+      forgets the summary.</p>
+    <p>Buttons for Control Center only open a screen in TallySeam. They show nothing about you.</p>
+
+    <h2 id="sharing">Sharing files to TallySeam</h2>
+    <p>When you share an image, a PDF, or a CSV or text file from another app and choose TallySeam, a copy is kept on your iPhone in
+      a protected folder that only TallySeam and its share screen can open. Widgets and Apple Watch cannot. The copy can't be
+      read while your iPhone is locked and is not part of iCloud or computer backups. Its content is not used until you open and
+      unlock TallySeam and review it, and nothing is recorded until you confirm it. The copy is deleted when you have saved or
+      removed the file, and otherwise after 7 days. What you save, such as a receipt photo or statement lines, is then kept with
+      your records. Nothing is sent anywhere.</p>
+
+    <h2 id="siri">Siri and Shortcuts</h2>
+    <p>You can ask Siri, or a shortcut of your own, to open a screen or to prepare an entry. Apple turns what you say to Siri into
+      text and handles the request under Apple's privacy policy, before TallySeam gets it. Depending on your iPhone, language and
+      settings, Siri may send it to Apple. TallySeam receives only the text or the values and opens them for you to check, after your
+      app lock. If you don't open TallySeam within five minutes, they are forgotten. Nothing is recorded until you save it. TallySeam gives Siri no
+      balance, total or past entry, and answers only with fixed sentences. If you want speech that is recognized on your iPhone
+      only, use Tally Voice (<a href="#voice">below</a>).</p>
+
+    <h2 id="check-ins">Smart Check-Ins</h2>
+    <p>TallySeam can ask one short question when you open it, and suggest a time for your daily reminder. Both are worked out
+      on your iPhone from what you recorded and reviewed. If you turn on Learn My Routine, TallySeam also keeps the quarter
+      hours in which you used it over the last four weeks. This is off by default, stays on your iPhone, holds no financial
+      information and isn't in TallySeam's backups. You can turn it off, reset it or turn each kind of question off in
+      Settings &gt; Smart Check-Ins.</p>
 
     <h2 id="processing">Receipt reading and Apple Intelligence</h2>
     <p>Receipt text is read on your iPhone with Apple's Vision framework. Receipt photos are saved without their photo
@@ -146,6 +190,8 @@
       <li>CSV exports are not encrypted.</li>
       <li>A Money Wrapped image contains only what you choose to include before sharing it. By default it shows habits,
         such as days reviewed, and no amounts or merchants.</li>
+      <li>An achievement card contains the achievement's name, its medal and a fixed sentence, and your current streak if you
+        add it. It never contains amounts, merchants, accounts, people or notes. It is shared only when you choose to.</li>
     </ul>
 
     <h2 id="family">Family Sharing</h2>
@@ -171,8 +217,10 @@
     <ul>
       <li>delete single items, such as a transaction or a bill;</li>
       <li>delete saved statements or unattached receipts in Settings &gt; Backup &amp; Data;</li>
-      <li>erase everything with Settings &gt; Backup &amp; Data &gt; Delete All Data. This cannot be undone. The app lock
-        setting is kept;</li>
+      <li>remove a shared file that is waiting, in the Financial Inbox;</li>
+      <li>erase everything with Settings &gt; Backup &amp; Data &gt; Delete All Data. This cannot be undone. It also erases shared
+        files that are waiting and the summary for widgets, and tells your Apple Watch to forget what it has as soon as the two
+        are connected. The app lock setting is kept;</li>
       <li>clear diagnostics in Settings &gt; Developer Diagnostics;</li>
       <li>delete the app, which removes its data from your iPhone.</li>
     </ul>
@@ -213,7 +261,7 @@
         <li><a href="https://github.com/aravindmarri/TallySeam">Source code</a></li>
       </ul>
       <p>&copy; 2026 Aravind Marri. Source code licensed under the Apache License 2.0. The TallySeam name and icon are reserved.</p>
-      <p>Apple, iPhone, Face ID, Touch ID, Apple Intelligence and App Store are trademarks of Apple Inc., registered in the U.S. and other countries and regions.</p>
+      <p>Apple, Apple Watch, iPhone, Face ID, Siri, Touch ID, Apple Intelligence and App Store are trademarks of Apple Inc., registered in the U.S. and other countries and regions.</p>
     </div>
   </footer>
 </body>

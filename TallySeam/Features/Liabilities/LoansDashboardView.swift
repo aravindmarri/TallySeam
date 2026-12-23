@@ -72,7 +72,7 @@ struct LoansDashboardView: View {
         let overview = LiabilityOverviewBuilder.build(ledger, now: now, calendar: calendar)
         let open = filtered(ledger.loans.filter { $0.status.isOpen })
         let closed = filtered(ledger.loans.filter { !$0.status.isOpen })
-        List {
+        BrandList {
             if ledger.loans.isEmpty && ledger.debts.isEmpty {
                 emptySection
             } else {
@@ -95,13 +95,15 @@ struct LoansDashboardView: View {
             Section {
                 NavigationLink { PersonalLendingView() } label: {
                     LabeledContent {
-                        Text(peopleSummary(overview)).foregroundStyle(.secondary)
+                        Text(peopleSummary(overview)).foregroundStyle(Theme.textSecondary)
                     } label: { Label("Lent & Borrowed", systemImage: "person.2.fill") }
                 }
                 NavigationLink { ReimbursementsView() } label: { Label("Reimbursements", systemImage: "arrow.uturn.backward.circle") }
                 if ledger.loans.contains(where: { $0.status.isOpen }) {
                     NavigationLink { DebtPlannerView() } label: { Label("Repayment Planner", systemImage: "list.number") }
                 }
+                NavigationLink { CheckRecordsView() } label: { Label("Check Records", systemImage: "checkmark.shield") }
+                    .accessibilityIdentifier("loans.checkRecords")
             } header: {
                 Text("More")
             }
@@ -118,7 +120,7 @@ struct LoansDashboardView: View {
             }
             Section {
                 Text("Balances are what you report from your lender plus the principal you confirm on each payment. TallySeam never guesses a balance, a rate or a breakdown, and nothing here leaves your iPhone.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
         .brandScreen()
@@ -165,13 +167,13 @@ struct LoansDashboardView: View {
                 ForEach(ledger.payments.filter { o.paymentsNeedingAllocation.contains($0.id) }.prefix(5)) { p in
                     Button { paymentRoute = .allocate(paymentId: p.id) } label: {
                         LabeledContent {
-                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary).accessibilityHidden(true)
+                            Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                         } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Add the breakdown").foregroundStyle(.primary)
+                                    Text("Add the breakdown").foregroundStyle(Theme.textPrimary)
                                     Text("\(loanName(p.loanId, ledger)) · \(p.amountMinorUnits.loanMoney(loanCurrency(p.loanId, ledger))) · \(LoanText.day(p.date))")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(Theme.textSecondary)
                                 }
                             } icon: { Image(systemName: "chart.pie").foregroundStyle(Theme.brand) }
                         }
@@ -179,14 +181,14 @@ struct LoansDashboardView: View {
                 }
                 if o.paymentsNeedingAllocation.count > 5 {
                     Text("\(o.paymentsNeedingAllocation.count - 5) more payments need a breakdown. Open a loan to see them.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(ledger.loans.filter { o.loansNeedingBalanceUpdate.contains($0.id) }) { loan in
                     NavigationLink { LoanDetailView(loanId: loan.id) } label: {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Check the balance")
-                                Text("\(loan.name) hasn't been updated in over 60 days.").font(.caption).foregroundStyle(.secondary)
+                                Text("\(loan.name) hasn't been updated in over 60 days.").font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         } icon: { Image(systemName: "calendar.badge.clock").foregroundStyle(Theme.brand) }
                     }
@@ -207,12 +209,12 @@ struct LoansDashboardView: View {
                     Button { paymentRoute = .record(loanId: item.loan.id, kind: .regular) } label: {
                         LabeledContent {
                             Text(item.loan.paymentMinorUnits.map { $0.loanMoney(item.loan.currencyCode) } ?? "Amount varies")
-                                .monospacedDigit().foregroundStyle(.primary)
+                                .monospacedDigit().foregroundStyle(Theme.textPrimary)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.loan.name).foregroundStyle(.primary)
+                                Text(item.loan.name).foregroundStyle(Theme.textPrimary)
                                 Text(item.isPast ? "Date passed \(LoanText.day(item.date)). Record it or move the date." : LoanText.day(item.date))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
@@ -271,18 +273,18 @@ struct LoanOverviewCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Outstanding").font(.subheadline).foregroundStyle(Theme.onBrand.opacity(0.85))
+                Text("Outstanding").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
                 if overview.outstanding.isEmpty {
-                    Text("Nothing owed").font(.title.weight(.bold)).foregroundStyle(Theme.onBrand)
+                    Text("Nothing owed").font(.title.weight(.bold)).foregroundStyle(Color.white)
                 } else {
                     ForEach(overview.outstanding) { total in
                         Text(total.minorUnits.loanMoney(total.currencyCode))
-                            .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(Theme.onBrand)
+                            .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(Color.white)
                             .minimumScaleFactor(0.6).lineLimit(1)
                     }
                 }
                 if overview.outstanding.count > 1 {
-                    Text("Each currency is totalled on its own. Nothing is converted.").font(.caption).foregroundStyle(Theme.onBrand.opacity(0.85))
+                    Text("Each currency is totalled on its own. Nothing is converted.").font(.caption).foregroundStyle(Color.white.opacity(0.85))
                 }
             }
             ViewThatFits(in: .horizontal) {
@@ -304,12 +306,12 @@ struct LoanOverviewCard: View {
 
     private func tile(_ title: String, _ totals: [CurrencyAmount], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Theme.onBrand.opacity(0.85))
+            Text(title).font(.caption).foregroundStyle(Color.white.opacity(0.85))
             if totals.isEmpty {
-                Text(empty).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onBrand)
+                Text(empty).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
             } else {
                 ForEach(totals) { t in
-                    Text(t.minorUnits.loanMoney(t.currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.onBrand)
+                    Text(t.minorUnits.loanMoney(t.currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.white)
                 }
             }
         }
@@ -328,7 +330,7 @@ struct LoanCardRow: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(loan.name).font(.headline)
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle).font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                 } icon: {
                     Image(systemName: loan.kind.symbol).foregroundStyle(Theme.brand)
@@ -337,13 +339,13 @@ struct LoanCardRow: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(balance.map { $0.principalMinorUnits.loanMoney(loan.currencyCode) } ?? "No balance")
                         .font(.headline.monospacedDigit())
-                    if let b = balance { Text("as of \(LoanText.day(b.reportedOn))").font(.caption2).foregroundStyle(.secondary) }
+                    if let b = balance { Text("as of \(LoanText.day(b.reportedOn))").font(.caption2).foregroundStyle(Theme.textSecondary) }
                 }
             }
             if let progress {
                 LoanProgressBar(fraction: NSDecimalNumber(decimal: progress).doubleValue)
                 Text("\(LoanText.percent(progress)) of \(loan.originalPrincipalIsEstimate ? "about " : "")\((loan.originalPrincipalMinorUnits ?? 0).loanMoney(loan.currencyCode)) repaid")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(.vertical, 4)
@@ -372,10 +374,10 @@ struct LoansEntryCard: View {
                 Image(systemName: "building.columns.fill").font(.title3).foregroundStyle(Theme.brand).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Loans & Debts").font(.headline)
-                    Text(Self.summary(overview)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(Self.summary(overview)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -402,7 +404,7 @@ struct CashFlowBreakdownCard: View {
     var body: some View {
         let code = flow.currencyCode
         VStack(alignment: .leading, spacing: 8) {
-            Text("Where the Money Went").font(.headline)
+            Text("Where the Money Went").font(.headline).accessibilityAddTraits(.isHeader)
             row("Total cash out", flow.cashOutMinorUnits, code, bold: true)
             row("Spending", flow.spendingMinorUnits, code)
             if flow.interestAndFeesMinorUnits > 0 { row("of which loan interest and fees", flow.interestAndFeesMinorUnits, code, inset: true) }
@@ -420,7 +422,7 @@ struct CashFlowBreakdownCard: View {
                 row("Borrowed, repaid to you or reimbursed", flow.notIncomeMinorUnits, code)
             }
             Text("From the purposes and loan breakdowns you confirmed. Principal lowers what you owe, so it isn't spending, but it is still cash that left your accounts.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -428,7 +430,7 @@ struct CashFlowBreakdownCard: View {
 
     private func row(_ title: String, _ value: Int64, _ code: String, bold: Bool = false, inset: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(inset ? .secondary : .primary).padding(.leading, inset ? 12 : 0)
+            Text(title).foregroundStyle(inset ? Theme.textSecondary : Theme.textPrimary).padding(.leading, inset ? 12 : 0)
             Spacer()
             Text(value.loanMoney(code)).monospacedDigit()
         }
@@ -453,7 +455,7 @@ struct DebtInsightsSection: View {
                 ForEach(insights) { insight in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(insight.title).font(.headline)
-                        Text(insight.detail).font(.subheadline).foregroundStyle(.secondary)
+                        Text(insight.detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }

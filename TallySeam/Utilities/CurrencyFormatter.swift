@@ -12,13 +12,8 @@ enum CurrencyMath {
         supportedCodes.contains(code) || code.isEmpty ? supportedCodes : supportedCodes + [code]
     }
 
-    /// ISO 4217 minor-unit exponents that differ from 2.
-    private static let exponents: [String: Int] = [
-        "JPY": 0, "KRW": 0, "VND": 0, "CLP": 0, "ISK": 0, "UGX": 0,
-        "BHD": 3, "KWD": 3, "OMR": 3, "JOD": 3, "TND": 3, "LYD": 3, "IQD": 3,
-    ]
-
-    static func exponent(for code: String) -> Int { exponents[code.uppercased()] ?? 2 }
+    /// ISO 4217 minor-unit exponents (Shared/CurrencyDecimals.swift, the same table the widgets use).
+    static func exponent(for code: String) -> Int { CurrencyDecimals.count(for: code) }
 
     static func decimal(fromMinorUnits minor: Int64, currencyCode: String) -> Decimal {
         Decimal(minor) / pow(Decimal(10), exponent(for: currencyCode))

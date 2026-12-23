@@ -20,13 +20,13 @@ struct PersonalLendingView: View {
             .sorted { ($0.debt.date, $0.debt.id.uuidString) > ($1.debt.date, $1.debt.id.uuidString) }
         let open = rows.filter { $0.debt.closedAt == nil && !$0.balance.isSettled }
         let settled = rows.filter { $0.debt.closedAt != nil || $0.balance.isSettled }
-        List {
+        BrandList {
             if rows.isEmpty {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Lent & Borrowed", systemImage: "person.2.fill").font(.headline)
                         Text("Keep track of money you lent to someone or borrowed from someone. Getting it back is not income, and paying it back is not spending.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                     .padding(.vertical, 4)
                 }
@@ -98,7 +98,7 @@ private struct PersonalDebtRow: View {
                 Text(balance.remainingMinorUnits.loanMoney(debt.currencyCode)).monospacedDigit()
             }
             LoanProgressBar(fraction: done)
-            Text(caption).font(.caption).foregroundStyle(.secondary)
+            Text(caption).font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -152,10 +152,10 @@ struct PersonalDebtDetailView: View {
         let code = debt.currencyCode
         let entries = ledger.debtEntries.filter { $0.debtId == debt.id }.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
         let lent = debt.direction == .lent
-        return List {
+        return BrandList {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(debt.direction.balanceTitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text(debt.direction.balanceTitle).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     Text(balance.remainingMinorUnits.loanMoney(code)).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .accessibilityIdentifier("personalDebt.remaining")
@@ -195,7 +195,7 @@ struct PersonalDebtDetailView: View {
             }
             Section("History") {
                 if entries.isEmpty {
-                    Text("Nothing recorded yet.").foregroundStyle(.secondary)
+                    Text("Nothing recorded yet.").foregroundStyle(Theme.textSecondary)
                 } else {
                     ForEach(entries) { e in
                         LabeledContent {
@@ -204,7 +204,7 @@ struct PersonalDebtDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(e.kind.title)
                                 Text(LoanText.day(e.date) + (e.transactionId != nil ? " · Linked transaction" : "") + (e.note.isEmpty ? "" : " · \(e.note)"))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -288,7 +288,7 @@ struct PersonalDebtEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField(direction == .lent ? "Who did you lend it to?" : "Who did you borrow it from?", text: $name)
                         .textInputAutocapitalization(.words)
@@ -302,7 +302,7 @@ struct PersonalDebtEditorView: View {
                         Picker("Currency", selection: $currencyCode) {
                             ForEach(CurrencyMath.choices(including: currencyCode), id: \.self) { Text($0).tag($0) }
                         }
-                        DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                        DateRow("Date", date: $date, in: ...Date.now)
                     }
                 } footer: {
                     Text(footer)
@@ -409,7 +409,7 @@ struct PersonalDebtEntryView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField("Amount", text: $amountText).keyboardType(.decimalPad).monospacedDigit()
                         .accessibilityIdentifier("personalDebtEntry.amount")
@@ -418,7 +418,7 @@ struct PersonalDebtEntryView: View {
                             amountText = TransactionDraft.editableAmount(remainingMinorUnits, currencyCode: debt.currencyCode)
                         }
                     }
-                    DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    DateRow("Date", date: $date, in: ...Date.now)
                     TextField("Note (optional)", text: $note)
                 } footer: {
                     Text(footer)

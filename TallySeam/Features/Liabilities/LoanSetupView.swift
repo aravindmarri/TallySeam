@@ -71,13 +71,13 @@ struct LoanSetupView: View {
                 if isNew {
                     switch step {
                     case .type: typeStep
-                    case .basics: Form { basicsSections; messageSection }
-                    case .interest: Form { interestSections; messageSection }
-                    case .repayment: Form { repaymentSections; messageSection }
-                    case .review: Form { reviewSections; messageSection }
+                    case .basics: BrandForm { basicsSections; messageSection }
+                    case .interest: BrandForm { interestSections; messageSection }
+                    case .repayment: BrandForm { repaymentSections; messageSection }
+                    case .review: BrandForm { reviewSections; messageSection }
                     }
                 } else {
-                    Form { basicsSections; interestSections; repaymentSections; notesSection; messageSection }
+                    BrandForm { basicsSections; interestSections; repaymentSections; notesSection; messageSection }
                 }
             }
             .keepsTyping([name, lender, balanceText, originalText, groupName, assetName, rateText, promoRateText, paymentText, termText, notes])
@@ -129,7 +129,7 @@ struct LoanSetupView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 Image(systemName: k.symbol).font(.title2).foregroundStyle(Theme.brand)
-                                Text(k.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                Text(k.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
                                     .multilineTextAlignment(.leading)
                             }
                             .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
@@ -140,7 +140,7 @@ struct LoanSetupView: View {
                     }
                 }
                 Text("Money lent to or borrowed from a person without a lender's statement fits better under Lent & Borrowed.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             .padding()
         }
@@ -179,7 +179,7 @@ struct LoanSetupView: View {
             Section {
                 TextField("Current balance", text: $balanceText).keyboardType(.decimalPad).monospacedDigit()
                     .accessibilityIdentifier("loan.balance")
-                DatePicker("As of", selection: $asOf, in: ...Date.now, displayedComponents: .date)
+                DateRow("As of", date: $asOf, in: ...Date.now)
             } header: {
                 Text("What You Owe Now")
             } footer: {
@@ -255,7 +255,7 @@ struct LoanSetupView: View {
                 Toggle("Promotional rate", isOn: $hasPromo)
                 if hasPromo {
                     TextField("Promotional yearly rate", text: $promoRateText).keyboardType(.decimalPad).monospacedDigit()
-                    DatePicker("Ends", selection: $promoEnd, displayedComponents: .date)
+                    DateRow("Ends", date: $promoEnd)
                 }
             }
         }
@@ -336,7 +336,7 @@ struct LoanSetupView: View {
         LabeledContent {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value).multilineTextAlignment(.trailing)
-                if let tag { Text(tag).font(.caption2.weight(.semibold)).foregroundStyle(tag == "Estimate" ? Theme.warning : .secondary) }
+                if let tag { Text(tag).font(.caption2.weight(.semibold)).foregroundStyle(tag == "Estimate" ? Theme.warning : Theme.textSecondary) }
             }
         } label: { Text(title) }
     }

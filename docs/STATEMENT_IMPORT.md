@@ -50,6 +50,9 @@ marked **Done** as each phase passes CI.
 ### Phase C: review, duplicates, transfers (**Done**: CI run #30)
 - Side-by-side match review; confirm, reject, pick another, create new, mark transfer or card repayment, skip, later.
 - Bulk confirm for strong, unambiguous matches after a preview. All-or-nothing saves; undo of a whole import.
+- Confirming a match whose names differ teaches the statement's spelling of that merchant. A title TallySeam filled in (a
+  category's name, a purpose, the type) names no merchant and is never learned. Import > Saved Statements > Learned Names
+  lists what was learned; one or all can be forgotten without changing a confirmed match.
 - Duplicate document (fingerprint + account + period), duplicate transaction, potential duplicate, and legitimate
   identical purchases are told apart.
 - Transfer pairing across accounts (card payment out of checking ↔ payment credit on the card): one transfer, never an

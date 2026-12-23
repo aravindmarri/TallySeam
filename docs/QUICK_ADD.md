@@ -127,7 +127,8 @@ merchant.
 ## Consistency across capture paths
 
 `TransactionDraft.makeRecord` no longer refuses a blank description and merchant; `TransactionRepository.fallbackTitle`
-supplies the category name. Every path that saves a draft (Quick Add, the full editor, Financial Inbox, receipts,
+supplies the title through `MovementTitle`: what the entry was for ("Lent to Sam", "Car loan payment", "Card payment"), then
+the category's name, then the type. Clearing the title of an entry that has a purpose names it the same way. Every path that saves a draft (Quick Add, the full editor, Financial Inbox, receipts,
 Screenshot Intelligence, Tally Voice, Tally Tap, Daily Tally, Catch-Up, Tally Global) uses the same rule. The full
 editor shows the same validation inline before Save.
 

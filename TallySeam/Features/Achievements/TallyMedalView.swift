@@ -16,7 +16,7 @@ extension TallyMedalTone {
         case .bronze: (top: Self.rgb(205, 140, 90), bottom: Self.rgb(146, 88, 48))
         case .silver: (top: Self.rgb(214, 220, 226), bottom: Self.rgb(140, 149, 160))
         case .gold: (top: Self.rgb(246, 200, 82), bottom: Self.rgb(184, 128, 8))
-        case .teal: (top: Self.rgb(40, 162, 150), bottom: Self.rgb(8, 82, 76))
+        case .teal: (top: Self.rgb(42, 128, 108), bottom: Self.rgb(14, 64, 54))
         case .lavender: (top: Self.rgb(166, 140, 236), bottom: Self.rgb(96, 66, 176))
         }
     }
@@ -35,7 +35,7 @@ extension TallyMedalTone {
         case .bronze: Self.rgb(112, 64, 32)
         case .silver: Self.rgb(98, 106, 116)
         case .gold: Self.rgb(140, 96, 0)
-        case .teal: Self.rgb(6, 60, 56)
+        case .teal: Self.rgb(8, 44, 37)
         case .lavender: Self.rgb(70, 46, 140)
         }
     }
@@ -155,13 +155,13 @@ struct TallyMedalView: View {
                 .shadow(color: .black.opacity(0.12), radius: size * 0.04, y: size * 0.02)
         } else {
             outline
-                .fill(Color.secondary.opacity(increased ? 0.22 : 0.12))
-                .overlay { outline.stroke(Color.secondary.opacity(increased ? 0.9 : 0.5), lineWidth: max(1, size * 0.025)) }
+                .fill(Theme.textSecondary.opacity(increased ? 0.22 : 0.12))
+                .overlay { outline.stroke(Theme.textSecondary.opacity(increased ? 0.9 : 0.5), lineWidth: max(1, size * 0.025)) }
         }
     }
 
     private var stitch: some View {
-        let ink: Color = state == .earned ? artwork.tone.ink.opacity(increased ? 0.9 : 0.55) : Color.secondary.opacity(increased ? 0.8 : 0.45)
+        let ink: Color = state == .earned ? artwork.tone.ink.opacity(increased ? 0.9 : 0.55) : Theme.textSecondary.opacity(increased ? 0.8 : 0.45)
         return outline
             .stroke(ink, style: StrokeStyle(lineWidth: max(1, size * 0.022), lineCap: .round, dash: [max(2, size * 0.055), max(2, size * 0.04)]))
             .frame(width: size * 0.78, height: size * 0.78)
@@ -169,7 +169,7 @@ struct TallyMedalView: View {
 
     @ViewBuilder
     private var content: some View {
-        let ink: Color = state == .earned ? artwork.tone.ink : .secondary
+        let ink: Color = state == .earned ? artwork.tone.ink : Theme.textSecondary
         VStack(spacing: size * 0.01) {
             if let symbol = artwork.symbol {
                 Image(systemName: symbol)
@@ -194,10 +194,10 @@ struct TallyMedalView: View {
     private var badge: some View {
         Image(systemName: state == .comingLater ? "clock.fill" : "lock.fill")
             .font(.system(size: max(9, size * 0.16), weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onBrand)
             .padding(max(3, size * 0.06))
-            .background(Circle().fill(Color.secondary))
-            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: max(1, size * 0.03)))
+            .background(Circle().fill(Theme.textSecondary))
+            .overlay(Circle().stroke(Theme.surface, lineWidth: max(1, size * 0.03)))
             .offset(x: size * 0.34, y: size * 0.34)
     }
 }

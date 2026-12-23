@@ -249,6 +249,11 @@ struct StatementReconciliationService: Sendable {
         guard t.currencyCode == line.currencyCode else { return nil }
         guard let directionReason = directionCompatibility(line: line, transaction: t, account: account) else { return nil }
 
+        // An amount that is too different rules most pairs out, and costs less to compare than two calendar dates.
+        let diff = line.amountMinorUnits.subtractingClamped(t.amountMinorUnits)
+        let ratio = Double(abs(diff)) / Double(max(line.amountMinorUnits, t.amountMinorUnits, 1))
+        guard ratio <= config.maximumAmountDifference else { return nil }
+
         // Date: calendar days, preferring the transaction date, also trying the posting date.
         let dates = [line.transactionDate] + (line.postingDate.map { [$0] } ?? [])
         let diffs = dates.map { calendarDays(from: t.transactionDate, to: $0) }
@@ -267,9 +272,6 @@ struct StatementReconciliationService: Sendable {
         }
 
         // Amount: exact is best; small differences (tips, adjustments) need review.
-        let diff = line.amountMinorUnits.subtractingClamped(t.amountMinorUnits)
-        let ratio = Double(abs(diff)) / Double(max(line.amountMinorUnits, t.amountMinorUnits, 1))
-        guard ratio <= config.maximumAmountDifference else { return nil }
         let amountScore: Double
         if diff == 0 {
             amountScore = 1

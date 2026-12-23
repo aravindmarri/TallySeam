@@ -147,3 +147,4 @@ with its own encryption changes the answer.
 |---|---|
 | 2026-12-06 | First record, for version 1.6. |
 | 2026-12-22 | Read again for 2.2.2: Family Sharing files use the same Apple encryption as backups. No other cryptography, third-party code or network code was added. The line numbers above are from the first record. |
+| 2026-12-23 | Noted for 2.3, for the maintainer to confirm: SHA-256 (CryptoKit) is also used in `SharedImport/ShareHandover.swift` for the fingerprint of a shared file, and in `TallySeam/Services/TallyDaily.swift` and `CaptureDuplicates.swift` for lookups. The share extension uses nothing else from CryptoKit; the widgets and the watch app use no cryptography of their own. No encryption, third-party code or network code was added. |

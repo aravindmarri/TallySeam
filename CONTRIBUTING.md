@@ -215,7 +215,7 @@ These are the conventions the code already follows. Please match them.
 - **SwiftUI with an MVVM-style split.** Views read data with `@Query` and call repositories (for example `TransactionRepository`) to change it. Form state and filtering live in plain value types such as `TransactionDraft` and `TransactionFilter`, not in views.
 - **Pure calculation services.** `FinanceCalculationService` and similar services work on `Codable` snapshot types such as `TransactionRecord`, not on live models. Keep new calculations pure so they are easy to test.
 - **Dependency injection.** `AppContainer` holds the persistence service, the repositories and the calculation service, and is passed with `.environment(...)`. Tests build their own in-memory store with `PersistenceService(inMemory: true)`.
-- **Folders.** App code lives in `TallySeam/App`, `Models`, `Features`, `Services`, `Components` and `Utilities`. Tests live in `TallySeam/Tests`.
+- **Folders.** App code lives in `TallySeam/App`, `Models`, `Features`, `Services`, `Components` and `Utilities`. Tests live in `TallySeam/Tests`. The widgets, the share extension and the Apple Watch app have their own folders, and what they share with the app is in `Shared`, `SharedUI`, `SharedIntents` and `SharedImport` (see [Architecture](docs/ARCHITECTURE.md#one-app-five-parts-23)). Never import the database or a model there.
 - **Unique type names.** Type names must be unique across the app target (the checker enforces this). Some models have longer names to avoid clashes, for example `MoneyTransaction` (not `Transaction`) and `SpendingCategory` (not `Category`).
 - **Enums in models** are stored as raw `String` values with typed computed accessors.
 

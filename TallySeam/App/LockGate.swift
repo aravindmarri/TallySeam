@@ -31,15 +31,16 @@ struct LockGate<Content: View>: View {
         }
         .onChange(of: scenePhase) { _, phase in
             PrivacyShield.shared.update(for: phase)
-            if phase == .background {
-                app.lock.lockIfEnabled(lockEnabled)
-                promptOnActive = app.lock.isLocked
-            }
+            if phase == .background { leave() }
+            if phase == .active { app.engagement.opened(now: .now) }
             if phase == .active, promptOnActive {
                 promptOnActive = false
                 Task { await app.lock.unlock() }
             }
         }
+        // UIKit's own word for it. A quick trip to the background can be over before this view is updated, and the scene
+        // phase then reads inactive before and after, as if TallySeam had never left. Doing it twice changes nothing.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in leave() }
         // The first automatic prompt waits until the launch animation has gone (under a second), so the
         // privacy cover the Face ID sheet brings up never cuts into it. The app stays locked, with the lock
         // screen shown underneath, until Face ID or the passcode succeeds. Without the animation (on return
@@ -50,15 +51,22 @@ struct LockGate<Content: View>: View {
             await app.lock.unlock()
         }
     }
+
+    private func leave() {
+        DisplayPrivacy().appDidEnterBackground()
+        app.lockIfEnabled(lockEnabled)
+        promptOnActive = app.lock.isLocked
+        app.engagement.left(now: .now, isLocked: app.lock.isLocked)
+    }
 }
 
 struct PrivacyCoverView: View {
     var body: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             Label("TallySeam", systemImage: "lock.shield.fill")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
         }
         .accessibilityHidden(true)
     }
@@ -87,6 +95,6 @@ struct LockScreenView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .background(Theme.background)
     }
 }

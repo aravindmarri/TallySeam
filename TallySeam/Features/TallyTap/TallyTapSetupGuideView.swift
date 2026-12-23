@@ -5,6 +5,7 @@ import SwiftData
 // TallySeam can't open, create or change automations (no private links into the Shortcuts app); the guide only explains.
 
 struct TallyTapSetupGuideView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var enabled = TallyTapSettings().isEnabled
 
     init() {}
@@ -29,7 +30,9 @@ struct TallyTapSetupGuideView: View {
     ]
 
     var body: some View {
-        List {
+        // At the accessibility text sizes a step's number stands above its words.
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        BrandList {
             Section {
                 TallyTapHeader()
                 Text("You need Apple Pay set up in Wallet, the Shortcuts app, and Tally Tap turned on here.")
@@ -51,16 +54,14 @@ struct TallyTapSetupGuideView: View {
             }
             Section {
                 ForEach(Array(steps.enumerated()), id: \.element) { index, step in
-                    HStack(alignment: .top, spacing: 12) {
-                        Text("\(index + 1)")
-                            .font(.headline.monospacedDigit())
-                            .foregroundStyle(Theme.onBrand)
-                            .frame(width: 28, height: 28)
-                            .background(Theme.brand, in: Circle())
+                    layout {
+                        Image(systemName: "\(index + 1).circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(Theme.brand)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(step.title).font(.subheadline.weight(.semibold))
-                            Text(step.detail).font(.subheadline).foregroundStyle(.secondary)
+                            Text(step.detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     .padding(.vertical, 2)
@@ -123,7 +124,7 @@ struct TallyTapTestCaptureView: View {
     init() {}
 
     var body: some View {
-        Form {
+        BrandForm {
             Section {
                 LabeledContent("Merchant", value: TallyTapTestCapture.merchant)
                 LabeledContent("Amount", value: TallyTapTestCapture.amountText)

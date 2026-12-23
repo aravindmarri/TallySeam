@@ -67,7 +67,7 @@ struct CSVImportView: View {
     var body: some View {
         let count = importCount
         NavigationStack {
-            Form {
+            BrandForm {
                 fileSection
                 columnsSection
                 amountSection
@@ -200,7 +200,7 @@ struct CSVImportView: View {
     private var summarySection: some View {
         Section {
             if isPlanning || isSaving {
-                HStack(spacing: 10) { ProgressView(); Text(isSaving ? "Adding transactions…" : "Checking rows…").foregroundStyle(.secondary) }
+                HStack(spacing: 10) { ProgressView(); Text(isSaving ? "Adding transactions…" : "Checking rows…").foregroundStyle(Theme.textSecondary) }
             }
             LabeledContent("New", value: "\(plan.newCount)")
             LabeledContent("Already in the app", value: "\(plan.duplicateCount)")
@@ -225,7 +225,7 @@ struct CSVImportView: View {
                 CSVImportRowView(row: row, categoryName: categoryName(row.record?.categoryId), includeDuplicates: includeDuplicates)
             }
             if plan.rows.count > Self.previewLimit {
-                Text("Showing the first \(Self.previewLimit) of \(plan.rows.count) rows.").font(.footnote).foregroundStyle(.secondary)
+                Text("Showing the first \(Self.previewLimit) of \(plan.rows.count) rows.").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text("Rows")
@@ -333,11 +333,11 @@ private struct CSVImportRowView: View {
                         Text(r.title).lineLimit(1)
                         Spacer()
                         Text(signedAmount(r)).monospacedDigit()
-                            .foregroundStyle(r.transactionType == .income ? .green : .primary)
+                            .foregroundStyle(r.transactionType == .income ? Theme.success : Theme.textPrimary)
                     }
-                    Text(detail(r)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail(r)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 } else {
-                    Text("Row \(row.line)").foregroundStyle(.secondary)
+                    Text("Row \(row.line)").foregroundStyle(Theme.textSecondary)
                 }
                 if let note = statusNote {
                     Text(note).font(.caption).foregroundStyle(color)
@@ -357,9 +357,9 @@ private struct CSVImportRowView: View {
 
     private var color: Color {
         switch row.status {
-        case .new: .green
-        case .duplicate: includeDuplicates ? .green : .secondary
-        case .invalid: .orange
+        case .new: Theme.success
+        case .duplicate: includeDuplicates ? Theme.success : Theme.textSecondary
+        case .invalid: Theme.warning
         }
     }
 

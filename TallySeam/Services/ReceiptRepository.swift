@@ -79,15 +79,23 @@ final class ReceiptRepository {
 
     /// Saves a receipt for later review: the image goes to protected storage and a pending `Receipt`
     /// row records what was read. No transaction is created, so nothing is counted until it's reviewed.
+    /// `id`: the shared file it came from, so TallySeam sees that it is already here if it was closed in between.
     @discardableResult
-    func savePending(_ receipt: ReceiptImport, now: Date = .now) throws -> UUID {
-        let receiptId = UUID()
+    func savePending(_ receipt: ReceiptImport, id: UUID? = nil, now: Date = .now) throws -> UUID {
+        let receiptId = id ?? UUID()
+        if id != nil, try fetch(id: receiptId) != nil { return receiptId }
         let path = try storage.save(jpegData: receipt.jpegData, id: receiptId)
         let r = makeReceipt(id: receiptId, path: path, receipt: receipt, now: now)
         r.reviewStatus = .pending
         context.insert(r)
         try saveOrRollBack(removing: path)
         return receiptId
+    }
+
+    /// The transaction that points to this receipt, read from the store.
+    func transactionId(carrying receiptId: UUID) throws -> UUID? {
+        let target: UUID? = receiptId
+        return try context.fetch(FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.receiptId == target })).first?.id
     }
 
     /// True when a transaction points to this receipt.

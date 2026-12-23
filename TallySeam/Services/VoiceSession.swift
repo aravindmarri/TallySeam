@@ -153,6 +153,8 @@ struct VoiceSession: Equatable, Sendable {
     var transcript: String
     var items: [VoiceReviewItem]
     var notices: [String]
+    /// Filled in by a Shortcuts action rather than said or typed as a sentence.
+    var isFromDetails = false
 
     var openItems: [VoiceReviewItem] { items.filter { $0.state == .open } }
     var isFinished: Bool { !items.isEmpty && openItems.isEmpty }
@@ -165,6 +167,19 @@ struct VoiceSession: Equatable, Sendable {
                                  categories: categories, fallback: fallback)
         }
         return VoiceSession(transcript: transcript, items: items, notices: result.notices)
+    }
+
+    /// The review for what a Siri or Shortcuts action was given. The same rules as a sentence said to Tally Voice.
+    static func make(_ request: SiriEntryRequest, context: VoiceParseContext, methods: [CapturePaymentMethod], categories: [CategoryOption],
+                     fallback: (String?, CategoryKind) -> CategorySuggestion?) -> VoiceSession {
+        switch request {
+        case .sentence(let words):
+            return make(transcript: words, context: context, methods: methods, categories: categories, fallback: fallback)
+        case .details(let details):
+            let item = VoiceReviewItem.make(details.candidate(context: context), defaultCurrency: context.defaultCurrency, now: context.now,
+                                            calendar: context.calendar, methods: methods, categories: categories, fallback: fallback)
+            return VoiceSession(transcript: details.summary(calendar: context.calendar), items: [item], notices: [], isFromDetails: true)
+        }
     }
 
     mutating func update(_ item: VoiceReviewItem) {

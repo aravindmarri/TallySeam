@@ -81,7 +81,7 @@ struct ScreenshotReviewView: View {
             Text(outcome.title).font(.title2.weight(.semibold))
             Text(outcome.message)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             if let next {
                 Button {
                     currentId = next
@@ -94,11 +94,13 @@ struct ScreenshotReviewView: View {
                 .tint(Theme.brand)
             }
             Button { dismiss() } label: { Text("Back to List").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
         }
         .padding(24)
         .frame(maxWidth: 480)
         .accessibilityElement(children: .contain)
+        // The form is gone: VoiceOver moves to what became of it.
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
     }
 }
 
@@ -145,7 +147,7 @@ struct ScreenshotReviewForm: View {
     }
 
     var body: some View {
-        Form {
+        BrandForm {
             previewSection
             CaptureStatusSection(review: $review, choices: CapturePaymentStatus.allCases.filter { $0 != .planned })
             if review.extraction.isMultiTransaction { rowsSection }
@@ -193,10 +195,10 @@ struct ScreenshotReviewForm: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Screenshot \(item.position)").font(.headline)
                         Text("Tap to zoom and compare with the fields below.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                         if let format = review.extraction.primaryFormat {
                             Text("Layout looks like \(format.displayName)")
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption2).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -224,7 +226,7 @@ struct ScreenshotReviewForm: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.name.isEmpty ? "Unnamed row" : row.name)
                             Text(row.direction == .moneyIn ? "Money in" : (row.direction == .moneyOut ? "Money out" : "Direction not shown"))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Text(row.amount.printed).monospacedDigit()
@@ -265,7 +267,7 @@ struct ScreenshotReviewForm: View {
                 }
             }
             ForEach(x.notices, id: \.self) { notice in
-                Label(notice, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                Label(notice, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             TextField("Notes", text: $review.draft.notes, axis: .vertical)
                 .lineLimit(1...4)
@@ -285,7 +287,7 @@ struct ScreenshotReviewForm: View {
             if review.duplicates.needsDecision {
                 if review.duplicatesReviewed {
                     Label("You said this is a different payment.", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 } else {
                     Button("It's a Different Payment") { review.markDifferentPayment() }
                     if review.duplicates.transactionMatches.isEmpty {
@@ -314,21 +316,21 @@ struct ScreenshotReviewForm: View {
                 }
             }
             if let record {
-                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Text(match.strength.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.brand)
             ForEach(match.reasons, id: \.self) { reason in
-                Text("• \(reason)").font(.caption).foregroundStyle(.secondary)
+                Text("• \(reason)").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             HStack {
                 Button("Same Payment") {
                     center.markAlreadyRecorded(item.id)
                     onFinish(.alreadyRecorded)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 if record?.receiptId == nil, item.previewJPEG != nil {
                     Button("Same, Keep Screenshot") { attach(to: match.transactionId) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.quiet)
                 }
             }
         }
@@ -366,7 +368,7 @@ struct ScreenshotReviewForm: View {
             }
             .disabled(review.inboxBlocker != nil)
             if let blocker = review.inboxBlocker {
-                Text(blocker.message).font(.caption).foregroundStyle(.secondary)
+                Text(blocker.message).font(.caption).foregroundStyle(Theme.textSecondary)
             }
 
             Button { openEditor() } label: { Label("Open Full Editor", systemImage: "square.and.pencil") }
@@ -391,11 +393,17 @@ struct ScreenshotReviewForm: View {
         }
     }
 
+    /// The message is at the top of the rows, away from the button that was used, and can be the same twice.
+    private func announceRow() {
+        if let rowMessage { AccessibilityNotification.Announcement(rowMessage).post() }
+    }
+
     private func saveToInbox() {
         do {
             _ = try CaptureActions.saveToInbox(review, drafts: app.inboxDrafts)
             if review.extraction.isMultiTransaction, review.selectedRow != nil, review.finishSelectedRow() {
                 rowMessage = "Saved to the inbox. Pick another row, or finish."
+                announceRow()
                 center.update(item.id, review: review)
                 return
             }
@@ -426,6 +434,7 @@ struct ScreenshotReviewForm: View {
         lastRecordedId = transactionId
         if review.extraction.isMultiTransaction, review.selectedRow != nil, review.finishSelectedRow() {
             rowMessage = "Recorded. Pick another row, or finish."
+            announceRow()
             center.update(item.id, review: review)
             return
         }
@@ -559,6 +568,6 @@ struct ScreenshotZoomView: View {
     }
 
     private func toggleZoom() {
-        withAnimation(.easeOut(duration: 0.2)) { setScale(scale > 1 ? 1 : 2.5) }
+        withMotion(.control) { setScale(scale > 1 ? 1 : 2.5) }
     }
 }

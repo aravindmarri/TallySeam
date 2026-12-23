@@ -21,6 +21,7 @@ Before starting: export an encrypted backup from the version on the phone and ke
 | 12 | Start the app from closed ten times | Opens each time; note the slowest | |
 | 13 | A PDF statement and a CSV export of made-up data | Lines are read, matches are suggested, a result is shown | |
 | 14 | The oldest supported iOS 17 iPhone you can borrow, and the smallest screen (section 17) | Rows 2 to 5 again | |
+| 15 | From 2.3: each widget, a Control Center button, sharing a receipt, "Add an entry" with Siri, and an expense from Apple Watch (section 28) | Each opens or prepares what it says, after the app lock. Nothing is recorded without you, and nothing is there twice | |
 
 ## What was covered on the simulator
 

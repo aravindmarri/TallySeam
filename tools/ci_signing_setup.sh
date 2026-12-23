@@ -1,12 +1,15 @@
 #!/bin/bash
-# Installs the Apple Distribution certificate and the App Store provisioning profile for one signed
-# release build. Used only by the sign-and-upload job of .github/workflows/testflight.yml, which
-# runs in the protected 'app-store' environment. Maintainer setup: docs/RELEASE_SIGNING.md.
+# Installs the Apple Distribution certificate and the App Store provisioning profiles for one signed
+# release build: one profile for each of the five signed parts (tools/ci_products.py). Used only by
+# the sign-and-upload job of .github/workflows/testflight.yml, which runs in the protected
+# 'app-store' environment. Maintainer setup: docs/APPLE_SETUP_REQUIRED.md and docs/RELEASE_SIGNING.md.
 #
 # Reads from the environment (mapped from secrets and variables in the step's env: only):
-#   APPLE_DIST_P12_BASE64, APPLE_DIST_P12_PASSWORD, APPSTORE_PROFILE_BASE64, APPLE_TEAM_ID,
-#   EXPECTED_BUNDLE_ID, RUNNER_TEMP
-# Writes SIGNING_KEYCHAIN, PROFILE_NAME and PROFILE_UUID to $GITHUB_ENV for the later steps.
+#   APPLE_DIST_P12_BASE64, APPLE_DIST_P12_PASSWORD, APPLE_TEAM_ID, EXPECTED_BUNDLE_ID, RUNNER_TEMP, and
+#   APPSTORE_PROFILE_BASE64 (app), APPSTORE_PROFILE_WIDGETS_BASE64, APPSTORE_PROFILE_SHARE_BASE64,
+#   APPSTORE_PROFILE_WATCH_BASE64, APPSTORE_PROFILE_WATCH_WIDGETS_BASE64
+# Writes SIGNING_KEYCHAIN, PROFILE_UUIDS and the profile names TALLYSEAM_PROFILE_APP, _WIDGETS, _SHARE,
+# _WATCH and _WATCH_WIDGETS (the build settings in project.yml) to $GITHUB_ENV for the later steps.
 #
 # Secret values are never printed. Every file goes into $RUNNER_TEMP/signing, readable only by this
 # user, and tools/ci_signing_cleanup.sh removes it all at the end of the job.
@@ -14,10 +17,13 @@ set -euo pipefail
 set +x
 umask 077
 
-fail() { echo "::error title=Signing setup::$1 See docs/RELEASE_SIGNING.md."; exit 1; }
+fail() { echo "::error title=Signing setup::$1 See docs/APPLE_SETUP_REQUIRED.md."; exit 1; }
 
-for NAME in APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPSTORE_PROFILE_BASE64 APPLE_TEAM_ID \
-            EXPECTED_BUNDLE_ID RUNNER_TEMP GITHUB_ENV; do
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+: "${EXPECTED_BUNDLE_ID:?set EXPECTED_BUNDLE_ID}"
+PRODUCTS=$(python3 "$TOOLS/ci_products.py" table)
+for NAME in APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD $(printf '%s\n' "$PRODUCTS" | cut -f6) APPLE_TEAM_ID \
+            RUNNER_TEMP GITHUB_ENV; do
   [ -n "${!NAME:-}" ] || fail "$NAME is not set."
 done
 echo "$APPLE_TEAM_ID" | grep -qE '^[A-Z0-9]{10}$' || fail "APPLE_TEAM_ID must be the 10-character Team ID."
@@ -62,58 +68,54 @@ COUNT=$(printf '%s\n' "$IDENTITIES" | grep -c "\"Apple Distribution: .*($APPLE_T
   || fail "Expected exactly one valid Apple Distribution identity for team $APPLE_TEAM_ID in the .p12, found $COUNT. The .p12 must hold one Apple Distribution certificate with its private key (and the Apple WWDR intermediate)."
 echo "Apple Distribution identity for team $APPLE_TEAM_ID installed in a temporary keychain."
 
-# ---- Provisioning profile ----
-PROFILE="$SIGNING_DIR/profile.mobileprovision"
-PROFILE_PLIST="$SIGNING_DIR/profile.plist"
-printf '%s' "$APPSTORE_PROFILE_BASE64" | tr -d ' \r\n\t' | base64 --decode > "$PROFILE" \
-  || fail "APPSTORE_PROFILE_BASE64 is not valid base64."
-security cms -D -i "$PROFILE" -o "$PROFILE_PLIST" 2>/dev/null \
-  || fail "APPSTORE_PROFILE_BASE64 is not a provisioning profile."
+# The profiles must be made for this certificate (its SHA-1 fingerprint is not a secret).
+SIGNING_CERT_SHA1=$(printf '%s\n' "$IDENTITIES" | grep "\"Apple Distribution: .*($APPLE_TEAM_ID)\"" \
+  | grep -oE '[0-9A-F]{40}' | head -1)
+export SIGNING_CERT_SHA1
 
-PROFILE_UUID=$(plutil -extract UUID raw "$PROFILE_PLIST")
-PROFILE_NAME=$(plutil -extract Name raw "$PROFILE_PLIST")
-EXPIRY=$(plutil -extract ExpirationDate raw "$PROFILE_PLIST" 2>/dev/null || echo "unknown date")
-APP_IDENTIFIER=$(plutil -extract Entitlements.application-identifier raw "$PROFILE_PLIST")
-PROFILE_TEAM=$(plutil -extract TeamIdentifier.0 raw "$PROFILE_PLIST")
-
-echo "$PROFILE_UUID" | grep -qE '^[0-9A-Fa-f-]{36}$' || fail "The profile UUID '$PROFILE_UUID' is not valid."
-# The name goes into build settings and GITHUB_ENV, so allow only plain characters.
-echo "$PROFILE_NAME" | grep -qE '^[A-Za-z0-9 ._-]+$' \
-  || fail "Use a profile name with only letters, digits, spaces, dots, hyphens and underscores."
-[ "$PROFILE_TEAM" = "$APPLE_TEAM_ID" ] || fail "The profile belongs to team $PROFILE_TEAM, not $APPLE_TEAM_ID."
-[ "$APP_IDENTIFIER" = "$APPLE_TEAM_ID.$EXPECTED_BUNDLE_ID" ] \
-  || fail "The profile is for '$APP_IDENTIFIER', expected '$APPLE_TEAM_ID.$EXPECTED_BUNDLE_ID'."
-# An App Store profile lists no devices and is not for debugging.
-if plutil -extract ProvisionedDevices xml1 -o - "$PROFILE_PLIST" >/dev/null 2>&1 \
-  || plutil -extract ProvisionsAllDevices xml1 -o - "$PROFILE_PLIST" >/dev/null 2>&1; then
-  fail "The profile lists devices; use an App Store Connect distribution profile."
-fi
-DEBUGGABLE=$(plutil -extract Entitlements.get-task-allow raw "$PROFILE_PLIST" 2>/dev/null || echo false)
-[ "$DEBUGGABLE" = "false" ] || fail "The profile allows debugging (get-task-allow); use a distribution profile."
-
-DAYS_LEFT=$(PROFILE_PLIST="$PROFILE_PLIST" python3 -c '
-import datetime, os, plistlib
-with open(os.environ["PROFILE_PLIST"], "rb") as f:
-    expiry = plistlib.load(f)["ExpirationDate"]
-if expiry.tzinfo is None:
-    expiry = expiry.replace(tzinfo=datetime.timezone.utc)
-print((expiry - datetime.datetime.now(datetime.timezone.utc)).days)')
-[ "$DAYS_LEFT" -ge 0 ] || fail "The provisioning profile expired on $EXPIRY. Renew it."
-if [ "$DAYS_LEFT" -lt 30 ]; then
-  echo "::warning title=Profile expires soon::The provisioning profile expires on $EXPIRY ($DAYS_LEFT days). Renew it."
-fi
+# ---- Provisioning profiles: one for each signed part ----
+# Every profile is checked before any is installed, so one run names everything that has to be fixed:
+# bundle ID, team, App Store type, certificate, expiry and the App Groups in Entitlements/.
+FAILED=0
+UUIDS=""
+NAMES=""
+: > "$SIGNING_DIR/profile-settings.txt"
+while IFS=$'\t' read -r KEY TARGET _PATH _BUNDLE _PLATFORM SECRET SETTING; do
+  PROFILE="$SIGNING_DIR/$KEY.mobileprovision"
+  if ! printf '%s' "${!SECRET}" | tr -d ' \r\n\t' | base64 --decode > "$PROFILE" 2>/dev/null; then
+    echo "::error title=Provisioning profile::$SECRET is not valid base64. See docs/APPLE_SETUP_REQUIRED.md."
+    FAILED=1; continue
+  fi
+  if ! security cms -D -i "$PROFILE" -o "$SIGNING_DIR/$KEY.plist" 2>/dev/null; then
+    echo "::error title=Provisioning profile::$SECRET is not a provisioning profile. See docs/APPLE_SETUP_REQUIRED.md."
+    FAILED=1; continue
+  fi
+  LINE=$(python3 "$TOOLS/ci_products.py" profile "$KEY" "$SIGNING_DIR/$KEY.plist") || { FAILED=1; continue; }
+  IFS=$'\t' read -r PROFILE_UUID PROFILE_NAME EXPIRY <<< "$LINE"
+  mv "$PROFILE" "$SIGNING_DIR/$PROFILE_UUID.mobileprovision"
+  UUIDS="$UUIDS $PROFILE_UUID"
+  NAMES="$NAMES$PROFILE_NAME"$'\n'
+  echo "$SETTING=$PROFILE_NAME" >> "$SIGNING_DIR/profile-settings.txt"
+  echo "$TARGET: provisioning profile '$PROFILE_NAME' ($PROFILE_UUID) is right; expires $EXPIRY."
+done <<< "$PRODUCTS"
+[ "$FAILED" = 0 ] || exit 1
+# Xcode finds a profile by its name, so each needs its own.
+REPEATED=$(printf '%s' "$NAMES" | sort | uniq -d)
+[ -z "$REPEATED" ] || fail "Two provisioning profiles have the same name ('$REPEATED'). Give each its own name."
 
 # Install where Xcode looks: the current location and the older one.
 : > "$SIGNING_DIR/installed-profiles.txt"
 for DIR in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
   mkdir -p "$DIR"
-  cp "$PROFILE" "$DIR/$PROFILE_UUID.mobileprovision"
-  echo "$DIR/$PROFILE_UUID.mobileprovision" >> "$SIGNING_DIR/installed-profiles.txt"
+  for PROFILE_UUID in $UUIDS; do
+    echo "$DIR/$PROFILE_UUID.mobileprovision" >> "$SIGNING_DIR/installed-profiles.txt"
+    cp "$SIGNING_DIR/$PROFILE_UUID.mobileprovision" "$DIR/$PROFILE_UUID.mobileprovision"
+  done
 done
-echo "Provisioning profile '$PROFILE_NAME' ($PROFILE_UUID) installed; expires $EXPIRY."
+echo "$(printf '%s\n' $UUIDS | wc -l | tr -d ' ') provisioning profiles installed."
 
 {
   echo "SIGNING_KEYCHAIN=$KEYCHAIN"
-  echo "PROFILE_NAME=$PROFILE_NAME"
-  echo "PROFILE_UUID=$PROFILE_UUID"
+  echo "PROFILE_UUIDS=${UUIDS# }"
+  cat "$SIGNING_DIR/profile-settings.txt"
 } >> "$GITHUB_ENV"

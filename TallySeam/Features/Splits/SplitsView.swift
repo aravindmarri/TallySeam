@@ -14,7 +14,7 @@ enum BalanceText {
         if balance < 0 { return "You owe \(name) \(balance.magnitudeClamped.money(code))" }
         return "\(name) · settled"
     }
-    static func color(_ balance: Int64) -> Color { balance > 0 ? Theme.income : (balance < 0 ? Theme.expense : .secondary) }
+    static func color(_ balance: Int64) -> Color { balance > 0 ? Theme.income : (balance < 0 ? Theme.expense : Theme.textSecondary) }
 }
 
 // MARK: - Home card
@@ -27,6 +27,8 @@ struct OwedToMeCard: View {
     @Query private var splitLedger: [SplitLedgerEntry]
     @Query private var transactions: [MoneyTransaction]
     @FullLedger private var ledger
+    /// Money lent and borrowed is part of net worth, so it is hidden with it. Shared expenses aren't.
+    @AppStorage(DisplayPrivacy.hideNetWorthKey) private var hidesNetWorth = false
     let currencyCode: String
 
     var body: some View {
@@ -42,13 +44,13 @@ struct OwedToMeCard: View {
                           iOwe: open.filter { $0.direction == .borrowed }.map(\.left).clampedSum())
         if !split.isEmpty || !lent.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Money Owed to Me").font(.headline)
+                Text("Money Owed to Me").font(.headline).accessibilityAddTraits(.isHeader)
                 if !split.isEmpty {
                     NavigationLink { SplitsView() } label: { row("Splits", systemImage: "person.2", split) }
                         .accessibilityIdentifier("home.owed.splits")
                 }
                 if !lent.isEmpty {
-                    NavigationLink { PersonalLendingView() } label: { row("Lent & Borrowed", systemImage: "arrow.left.arrow.right", lent) }
+                    NavigationLink { PersonalLendingView() } label: { row("Lent & Borrowed", systemImage: "arrow.left.arrow.right", lent, isHidden: hidesNetWorth) }
                         .accessibilityIdentifier("home.owed.lending")
                 }
             }
@@ -64,23 +66,34 @@ struct OwedToMeCard: View {
         var isEmpty: Bool { owedToMe == 0 && iOwe == 0 }
     }
 
-    private func row(_ title: String, systemImage: String, _ t: Totals) -> some View {
+    private func row(_ title: String, systemImage: String, _ t: Totals, isHidden: Bool = false) -> some View {
         HStack {
-            Label(title, systemImage: systemImage).font(.subheadline)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                if t.owedToMe > 0 {
-                    Text(t.owedToMe.money(currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.income)
-                }
-                if t.iOwe > 0 {
-                    Text("You owe \(t.iOwe.money(currencyCode))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+            AdaptiveRow {
+                Label(title, systemImage: systemImage).font(.subheadline)
+            } trailing: {
+                amounts(t, isHidden: isHidden)
             }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private func amounts(_ t: Totals, isHidden: Bool) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            if isHidden {
+                Text(DisplayPrivacy.mask).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+                    .accessibilityLabel(DisplayPrivacy.spokenMask)
+            }
+            if !isHidden, t.owedToMe > 0 {
+                Text(t.owedToMe.money(currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.income)
+                    .amountLine()
+            }
+            if !isHidden, t.iOwe > 0 {
+                Text("You owe \(t.iOwe.money(currencyCode))").font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+            }
+        }
     }
 }
 
@@ -102,10 +115,10 @@ struct SplitsView: View {
     var body: some View {
         let balances = SplitMath.balances(splits: shares.map(\.value), ledger: ledger.map(\.value),
                                           transactions: transactions.map(\.record), currencyCode: currency)
-        List {
+        BrandList {
             Section {
                 Text("Split an expense from its transaction screen. Only your share counts in reports and budgets, and money paid back to you isn't counted as income.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section("People") {
                 ForEach(people.filter(\.isActive)) { p in
@@ -184,7 +197,7 @@ struct SplitPersonView: View {
         let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let balance = SplitMath.balances(splits: mine.map(\.value), ledger: entries.map(\.value),
                                          transactions: transactions.map(\.record), currencyCode: currency)[p.id] ?? 0
-        return List {
+        return BrandList {
             Section {
                 Text(BalanceText.text(p.name, balance, currency))
                     .font(.title3.weight(.semibold)).foregroundStyle(BalanceText.color(balance))
@@ -194,31 +207,31 @@ struct SplitPersonView: View {
                 let rows: [(TransactionSplit, MoneyTransaction)] = mine.compactMap { s -> (TransactionSplit, MoneyTransaction)? in
                     byId[s.transactionId].map { (s, $0) }
                 }.sorted { $0.1.transactionDate > $1.1.transactionDate }
-                if rows.isEmpty { Text("No shared expenses yet.").foregroundStyle(.secondary) }
+                if rows.isEmpty { Text("No shared expenses yet.").foregroundStyle(Theme.textSecondary) }
                 ForEach(rows, id: \.0.id) { row in
                     let s = row.0, t = row.1
                     NavigationLink { TransactionDetailView(transactionID: t.id) } label: {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(t.merchant ?? t.title).lineLimit(1)
-                                Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                                Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text("\(s.shareMinorUnits.money(t.currencyCode)) of \(t.amountMinorUnits.money(t.currencyCode))")
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
             }
             Section("Payments and IOUs") {
-                if entries.isEmpty { Text("Nothing recorded yet.").foregroundStyle(.secondary) }
+                if entries.isEmpty { Text("Nothing recorded yet.").foregroundStyle(Theme.textSecondary) }
                 ForEach(entries) { e in
                     HStack {
                         VStack(alignment: .leading) {
                             Text(e.kind.displayName)
                             Text([e.date.formatted(date: .abbreviated, time: .omitted), e.note, e.linkedTransactionId == nil ? nil : "linked to a transaction"]
                                 .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Text(e.amountMinorUnits.money(e.currencyCode)).monospacedDigit()
@@ -301,7 +314,7 @@ struct SplitPaymentView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("Person", selection: $personId) {
                         Text("Choose").tag(UUID?.none)
@@ -313,7 +326,7 @@ struct SplitPaymentView: View {
                     LabeledContent("Amount (\(currency))") {
                         TextField("0", text: $amountText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    DateRow("Date", date: $date)
                     TextField("Note (optional)", text: $note)
                 } footer: {
                     switch kind {
@@ -416,7 +429,7 @@ struct SplitEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     LabeledContent("Expense", value: transaction.merchant ?? transaction.title)
                     LabeledContent("Total", value: transaction.amountMinorUnits.money(code))
@@ -426,9 +439,9 @@ struct SplitEditorView: View {
                         Button { toggle(p.id) } label: {
                             HStack {
                                 Image(systemName: selected.contains(p.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selected.contains(p.id) ? Theme.brand : .secondary)
+                                    .foregroundStyle(selected.contains(p.id) ? Theme.brand : Theme.textSecondary)
                                     .accessibilityHidden(true)
-                                Text(p.name).foregroundStyle(.primary)
+                                Text(p.name).foregroundStyle(Theme.textPrimary)
                             }
                         }
                         .accessibilityElement(children: .combine)

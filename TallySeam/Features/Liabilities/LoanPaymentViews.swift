@@ -56,7 +56,7 @@ struct AllocationFields: View {
             if left == 0 {
                 Label("Adds up to \(payment.loanMoney(currencyCode))", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.income)
             } else if left > 0 {
-                Label("\(left.loanMoney(currencyCode)) left to assign", systemImage: "circle.dashed").foregroundStyle(.secondary)
+                Label("\(left.loanMoney(currencyCode)) left to assign", systemImage: "circle.dashed").foregroundStyle(Theme.textSecondary)
             } else {
                 Label("\(left.magnitudeClamped.loanMoney(currencyCode)) more than the payment", systemImage: "exclamationmark.circle")
                     .foregroundStyle(Theme.warning)
@@ -142,21 +142,23 @@ struct RecordLoanPaymentView: View {
     }
 
     private func form(_ loan: LoanRecord, ledger: LiabilityLedger) -> some View {
-        Form {
+        BrandForm {
             if let p = existingPayment(ledger) {
                 Section {
                     LabeledContent("Loan", value: loan.name)
                     LabeledContent("Payment", value: p.amountMinorUnits.loanMoney(loan.currencyCode))
                     LabeledContent("Date", value: LoanText.day(p.date))
+                    Picker("Kind", selection: $kind) { ForEach(LoanPaymentKind.allCases) { Text($0.title).tag($0) } }
+                        .accessibilityIdentifier("loanPayment.kind")
                 } footer: {
-                    Text("The amount and date belong to the transaction. Change them by editing the transaction.")
+                    Text("The amount and date belong to the transaction. Change them by editing the transaction. The kind only labels the payment: it never moves the loan's next due date.")
                 }
             } else {
                 Section {
                     LabeledContent("Loan", value: loan.name)
                     TextField("Total paid", text: $amountText).keyboardType(.decimalPad).monospacedDigit()
                         .accessibilityIdentifier("loanPayment.amount")
-                    DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    DateRow("Date", date: $date, in: ...Date.now)
                     Picker("Paid from", selection: $methodId) {
                         Text("Not specified").tag(UUID?.none)
                         ForEach(methods.filter { $0.isActive }) { Text($0.name).tag(UUID?.some($0.id)) }
@@ -186,7 +188,7 @@ struct RecordLoanPaymentView: View {
 
     private func confirmation(_ r: RecordedLoanPayment, ledger: LiabilityLedger) -> some View {
         let code = r.transaction.currencyCode
-        return List {
+        return BrandList {
             Section {
                 Label("Payment recorded", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.income)
                 LabeledContent("Cash paid", value: r.transaction.amountMinorUnits.loanMoney(code))
@@ -194,7 +196,7 @@ struct RecordLoanPaymentView: View {
                     LabeledContent("Principal", value: a.principalMinorUnits.loanMoney(code))
                     LabeledContent("Counts as spending", value: a.spendingMinorUnits.loanMoney(code))
                 } else {
-                    Text("No breakdown yet, so the loan balance is unchanged.").font(.footnote).foregroundStyle(.secondary)
+                    Text("No breakdown yet, so the loan balance is unchanged.").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
             Section {
@@ -216,6 +218,7 @@ struct RecordLoanPaymentView: View {
         loaded = true
         if let p = existingPayment(ledger) {
             knowsBreakdown = true
+            kind = p.payment.kind
             if let a = p.allocation { parts = AllocationText(a, currencyCode: loan.currencyCode) }
             return
         }
@@ -235,7 +238,10 @@ struct RecordLoanPaymentView: View {
         }
         do {
             if let p = existingPayment(ledger) {
-                try app.liabilities.setAllocation(allocation, paymentId: p.id, now: .now)
+                try app.liabilities.inOneSave {
+                    try app.liabilities.setAllocation(allocation, paymentId: p.id, now: .now)
+                    if kind != p.payment.kind { try app.liabilities.setPaymentKind(kind, paymentId: p.id, now: .now) }
+                }
                 dismiss()
             } else {
                 guard let amount = CurrencyMath.parseTyped(amountText, currencyCode: loan.currencyCode), amount > 0 else {
@@ -299,7 +305,7 @@ struct AssociateLoanView: View {
     private func form(_ record: TransactionRecord, ledger: LiabilityLedger) -> some View {
         let loans = ledger.loans.filter { $0.status.isOpen && $0.currencyCode == record.currencyCode }
         let loan = loans.first { $0.id == loanId }
-        return Form {
+        return BrandForm {
             Section {
                 LabeledContent("Transaction", value: record.merchant ?? record.title)
                 LabeledContent("Amount", value: record.amountMinorUnits.loanMoney(record.currencyCode))
@@ -309,7 +315,7 @@ struct AssociateLoanView: View {
             }
             Section {
                 if loans.isEmpty {
-                    Text("There's no open loan in \(record.currencyCode). Add the loan first under Loans & Debts.").foregroundStyle(.secondary)
+                    Text("There's no open loan in \(record.currencyCode). Add the loan first under Loans & Debts.").foregroundStyle(Theme.textSecondary)
                 } else {
                     Picker("Loan", selection: $loanId) {
                         Text("Choose").tag(UUID?.none)
@@ -350,7 +356,7 @@ struct AssociateLoanView: View {
                                                                       : "\(before.loanMoney(loan.currencyCode)) → \(after.loanMoney(loan.currencyCode))")
             }
             ForEach(preview.notes, id: \.self) { note in
-                Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text("4. What Changes")
@@ -408,13 +414,13 @@ struct LoanBalanceEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 switch route {
                 case .update:
                     Section {
                         TextField("Principal owed", text: $amountText).keyboardType(.decimalPad).monospacedDigit()
                             .accessibilityIdentifier("loanBalance.amount")
-                        DatePicker("As of", selection: $date, in: ...Date.now, displayedComponents: .date)
+                        DateRow("As of", date: $date, in: ...Date.now)
                     } footer: {
                         Text("From your lender's statement. Payments dated on or before this day are already inside this balance and won't be taken off again; later confirmed payments will.")
                     }
@@ -424,7 +430,7 @@ struct LoanBalanceEditorView: View {
                             ForEach(LoanBalanceEventKind.allCases.filter { $0 != .reportedBalance }) { Text($0.title).tag($0) }
                         }
                         TextField("Amount", text: $amountText).keyboardType(.decimalPad).monospacedDigit()
-                        DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                        DateRow("Date", date: $date, in: ...Date.now)
                     } footer: {
                         Text(kind == .forgiveness ? "Record only what your lender has confirmed. TallySeam doesn't work out eligibility for forgiveness or any repayment programme."
                                                   : "Record what your statement shows. This changes the balance from this date on.")
@@ -432,7 +438,7 @@ struct LoanBalanceEditorView: View {
                 case .rate:
                     Section {
                         TextField("New yearly rate, such as 7.25", text: $amountText).keyboardType(.decimalPad).monospacedDigit()
-                        DatePicker("From", selection: $date, displayedComponents: .date)
+                        DateRow("From", date: $date)
                     } footer: {
                         Text("Estimates use this rate from that date. Recorded payments aren't changed.")
                     }

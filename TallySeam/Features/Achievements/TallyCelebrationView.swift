@@ -1,20 +1,24 @@
 import SwiftUI
 
-/// The unlock digest: a medal reveal, one message and Continue. Shown over Home only when nothing
+/// The unlock digest: a medal reveal, one message, Share, Continue and See Achievements. Shown over Home only when nothing
 /// else is on screen, never during saving, authentication or a warning. No sound, flashing or
-/// confetti; with Reduce Motion the medal fades in without scaling. One optional light haptic.
+/// confetti; with Reduce Motion it is simply there. Nothing is shared unless Share is chosen. One optional light haptic.
 struct TallyCelebrationView: View {
     let digest: TallyCelebrationDigest
     var haptics: Bool
+    /// What Share opens. Without it there is no Share button.
+    var share: AchievementShareRequest?
     var onSeeAll: (() -> Void)?
     let onContinue: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revealed = false
+    @State private var sharing: AchievementShareRequest?
     @AccessibilityFocusState private var focused: Bool
 
-    init(digest: TallyCelebrationDigest, haptics: Bool, onSeeAll: (() -> Void)? = nil, onContinue: @escaping () -> Void) {
+    init(digest: TallyCelebrationDigest, haptics: Bool, share: AchievementShareRequest? = nil, onSeeAll: (() -> Void)? = nil, onContinue: @escaping () -> Void) {
         self.digest = digest
         self.haptics = haptics
+        self.share = share
         self.onSeeAll = onSeeAll
         self.onContinue = onContinue
     }
@@ -22,15 +26,22 @@ struct TallyCelebrationView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.35).ignoresSafeArea().accessibilityHidden(true)
-            card
-                .padding(28)
+            // At large text sizes the card is taller than the screen, so it scrolls.
+            ViewThatFits(in: .vertical) {
+                card
+                ScrollView { card }.scrollBounceBehavior(.basedOnSize)
+            }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
                 .scaleEffect(reduceMotion || revealed ? 1 : 0.92)
                 .opacity(revealed ? 1 : 0)
         }
         .onAppear {
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.45, dampingFraction: 0.8)) { revealed = true }
+            withMotion(.achievement) { revealed = true }
             focused = true
         }
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .achievementShare($sharing)
         .sensoryFeedback(.impact(weight: .light), trigger: revealed) { _, new in new && haptics }
     }
 
@@ -39,8 +50,7 @@ struct TallyCelebrationView: View {
         return VStack(spacing: 14) {
             if let first = definitions.first {
                 TallyMedalView(artwork: first.artwork, state: .earned, size: 120)
-                    .scaleEffect(reduceMotion || revealed ? 1 : 0.6)
-                    .rotationEffect(.degrees(reduceMotion || revealed ? 0 : -8))
+                    .scaleEffect(reduceMotion || revealed ? 1 : 0.8)
             }
             if definitions.count > 1 {
                 HStack(spacing: 8) {
@@ -49,10 +59,20 @@ struct TallyCelebrationView: View {
             }
             Text(digest.headline).font(.title3.weight(.bold)).multilineTextAlignment(.center)
                 .accessibilityFocused($focused)
-            Text(digest.message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(digest.message).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if definitions.count > 1 {
                 Text(names(definitions)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            if let share {
+                Button { sharing = share } label: {
+                    Label("Share Achievement", systemImage: "square.and.arrow.up")
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundStyle(Theme.brandText)
+                        .background(Theme.surfaceSelected, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressFeedbackStyle())
+                .accessibilityIdentifier("celebration.share")
             }
             Button(action: onContinue) {
                 Text("Continue").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
@@ -67,7 +87,7 @@ struct TallyCelebrationView: View {
         .padding(24)
         .frame(maxWidth: 420)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay { SeamStitch(inset: 6, cornerRadius: 24) }
+        .overlay { SeamStitch(color: Theme.coral.opacity(0.8), inset: 6, cornerRadius: 24).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
@@ -85,7 +105,7 @@ struct TallyCelebrationSettingsView: View {
     @Environment(AppContainer.self) private var app
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Toggle(isOn: Binding(get: { app.achievements.celebrationsEnabled },
                                      set: { app.achievements.setCelebrationsEnabled($0, now: .now) })) {
@@ -99,12 +119,12 @@ struct TallyCelebrationSettingsView: View {
                 Text("A short message over Home when you earn something, shown once and never during saving, unlocking or a warning. No sounds and no notifications. With celebrations off, achievements are still earned and listed. Reduce Motion is always respected.")
             }
             Section {
-                LabeledContent("Sharing", value: "Off")
+                LabeledContent("Sharing", value: "Only when you choose")
                 LabeledContent("Leaderboards", value: "None")
             } footer: {
                 Text(app.achievements.canRecordFacts
-                     ? "Achievements stay on this iPhone. Their history is included only in your encrypted backups."
-                     : "Achievements stay on this iPhone and are worked out from your own records.")
+                     ? "\(AchievementShareText.privacy) Their history is included only in your encrypted backups."
+                     : "\(AchievementShareText.privacy) They are worked out from your own records.")
             }
         }
         .brandScreen()

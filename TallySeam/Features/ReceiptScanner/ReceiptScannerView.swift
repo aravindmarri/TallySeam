@@ -20,7 +20,7 @@ struct ReceiptScannerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            BrandList {
                 ImportCenterSection(model: app.importCenter, currency: currency) { data in Task { await process(data) } }
                 SavedStatementsSection()
                 importSection
@@ -34,7 +34,7 @@ struct ReceiptScannerView: View {
                 guard let item else { return }
                 Task { await load(item) }
             }
-            .fullScreenCover(isPresented: $showCamera) {
+            .fullScreenCover(isPresented: $showCamera, onDismiss: { app.receiptScan = nil }) {
                 CameraPicker { data in Task { await process(data) } }
                     .ignoresSafeArea()
             }
@@ -52,6 +52,20 @@ struct ReceiptScannerView: View {
                 Text(model.errorMessage ?? "")
             }
         }
+        // Scan Receipt from Control Center or a shortcut.
+        .task(id: app.receiptScan) { startRequestedScan() }
+    }
+
+    /// Opens the camera. Without one, or when TallySeam may not use it, this screen with its photo button is the answer;
+    /// a receipt already being read or reviewed is never interrupted.
+    private func startRequestedScan() {
+        guard app.receiptScan != nil else { return }
+        guard cameraAvailable, !CameraAccess.isRefused, !model.isProcessing, model.review == nil else {
+            cameraDenied = cameraAvailable && CameraAccess.isRefused
+            app.receiptScan = nil
+            return
+        }
+        showCamera = true
     }
 
     private var importSection: some View {
@@ -63,7 +77,7 @@ struct ReceiptScannerView: View {
                     .accessibilityHidden(true)
                 Text("Scan a Receipt").font(.title3.weight(.semibold))
                 Text("Text is read on this iPhone with Apple Vision. Nothing is uploaded, and you review every field before it's saved.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 8)
             PhotosPicker(selection: $photoItem, matching: .images) {
@@ -79,7 +93,7 @@ struct ReceiptScannerView: View {
     private var recentSection: some View {
         Section("Recent Receipts") {
             if receipts.isEmpty {
-                Text("No receipts imported.").foregroundStyle(.secondary)
+                Text("No receipts imported.").foregroundStyle(Theme.textSecondary)
             } else {
                 let recent = Array(receipts.prefix(20))
                 let linked = Self.linkedTransactions(transactions, receiptIds: Set(recent.map(\.id)))
@@ -108,7 +122,7 @@ struct ReceiptScannerView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(linked?.merchant ?? linked?.title ?? receipt.extractedMerchant ?? "Receipt").lineLimit(1)
                 Text(receipt.importedAt.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             if let linked {
@@ -151,6 +165,8 @@ struct ReceiptScannerView: View {
     }
 
     private func process(_ data: Data) async {
+        app.isReadingReceipt = true
+        defer { app.isReadingReceipt = false }
         let options = categories.map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) }
         await model.process(imageData: data, currencyCode: currency, recognizer: app.textRecognizer,
                             suggester: app.categorySuggester, categories: options, history: transactions.map(\.record))
@@ -169,11 +185,11 @@ struct ReceiptThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
+                Image(systemName: "doc.text").foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(width: size, height: size)
-        .background(Color(.tertiarySystemFill))
+        .background(Theme.surfaceSelected)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
         .task(id: relativePath) {

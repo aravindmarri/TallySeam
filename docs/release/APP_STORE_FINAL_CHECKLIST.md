@@ -1,5 +1,8 @@
 # App Store checklist for 2.2.2
 
+> For 2.3, the additional items are in [APP_STORE_READINESS.md](../APP_STORE_READINESS.md#version-23): signing of five parts, Apple
+> Watch screenshots, new iPhone screenshots and the new privacy policy.
+
 Step by step instructions stay in [APP_STORE_SUBMISSION.md](../APP_STORE_SUBMISSION.md), and the guideline table in
 [APP_STORE_READINESS.md](../APP_STORE_READINESS.md). **App Store Connect was not looked at during this audit**, so every row
 marked Maintainer is unconfirmed.

@@ -8,7 +8,8 @@ on the simulator, so nothing here has been checked on a device yet.
 - **Synthetic data only.** Use made-up merchants, amounts and statements. Never use real bank statements, receipts or
   backups, and never commit screenshots of the tests.
 - Run the app's features in **Airplane Mode** with Wi-Fi and Bluetooth off (test DEV-OFF-01). Only these steps need the
-  network: installing from TestFlight (section 1, DEV-UPD-04, DEV-UPD-10, section 17 and section 20) and DEV-OFF-03.
+  network: installing from TestFlight (section 1, DEV-UPD-04, DEV-UPD-10, section 17 and section 20) and DEV-OFF-03. The Apple
+  Watch rows need Bluetooth, and Siri may need the internet.
 - **iPhone Settings >** means the iPhone Settings app. **Settings >** on its own means the Settings tab in TallySeam.
 - With Require Face ID on, going to the Home Screen locks TallySeam and closes any open sheet. Unsaved drafts are
   discarded; this is by design. Keep the lock off unless a test says to turn it on.
@@ -25,6 +26,7 @@ on the simulator, so nothing here has been checked on a device yet.
 | Main iPhone: model and iOS version | |
 | iOS 17 iPhone (section 17): model and iOS version | |
 | iPad (section 20): model and iPadOS version | |
+| Apple Watch (section 28): model and watchOS version | |
 | Date | |
 | Tester | |
 
@@ -54,10 +56,10 @@ on the simulator, so nothing here has been checked on a device yet.
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
-| DEV-INS-01 | First do the TestFlight internal testing step in [RELEASE_SIGNING.md](RELEASE_SIGNING.md#each-release) (step 7). Install TestFlight, accept the invitation, install TallySeam. | Installs. Settings > About > Version shows 1.6. The build number in TestFlight is above 10000 and matches the run summary. | | |
+| DEV-INS-01 | First do the TestFlight internal testing step in [RELEASE_SIGNING.md](RELEASE_SIGNING.md#each-release) (step 7). Install TestFlight, accept the invitation, install TallySeam. | Installs. Settings > About > Version shows the version of the release tag. The build number in TestFlight is above 10000 and matches the run summary. | | |
 | DEV-INS-02 | Delete any copy of TallySeam. Install and open it. | The Getting Started guide appears (welcome, then "How do you usually pay?"). No permission prompts at launch. | | |
-| DEV-INS-03 | In the guide, choose two payment types, then tap Go to dashboard. | Home appears. Settings > Payment Methods lists the two types. Default categories exist. No sample transactions. | | |
-| DEV-INS-04 | Settings > Getting Started. | The types already added show "Already added" and can't be chosen. Nothing is duplicated. | | |
+| DEV-INS-03 | In the guide, choose Cash and Credit Card. Name the card, add another one without a name, go back and forward again, then tap Go to dashboard. | The name is still there after going back. Settings > Payment Methods lists Cash, the named card and "Credit Card". Quick Add offers them at once. Apple Pay is not a choice. Default categories exist. No sample transactions. | | |
+| DEV-INS-04 | Settings > Getting Started. Finish without changes, then open it again and add a card with a name you already use. | What is already added says so. The name that is taken says so and is not added again. | | |
 | DEV-INS-05 | Delete and reinstall. Skip the guide. Force-quit and reopen. | The guide does not appear again. | | |
 
 ## 2. Offline
@@ -107,6 +109,7 @@ on the simulator, so nothing here has been checked on a device yet.
 | DEV-STM-07 | Import tab > Choose Files > the `.xlsx` (or `.ofx`) file. | "Excel (XLSX) files can't be imported yet. Export the statement as PDF or CSV instead." (for `.ofx`: "OFX files can't be imported yet. …"). Nothing is saved. | | |
 | DEV-STM-08 | Settings > Backup & Data > Export Transactions (CSV). Open the file in Files. | The file has all transactions. Text that starts with `=` is not run as a formula. The file name has today's local date. | | |
 | DEV-STM-09 | Settings > Backup & Data > Delete Saved Statements. | Statements are removed. Transactions stay. | | |
+| DEV-STM-10 | Confirm a statement line against a transaction with a different merchant name. Open Import tab > Saved Statements > Learned Names. Swipe the name, choose Delete, then Forget. | The name is listed with how often it was confirmed. Forgetting it asks first; the confirmed match stays. | | |
 
 ## 6. Budgets
 
@@ -270,6 +273,9 @@ Keep the app lock off in this section unless a test says to turn it on.
 | DEV-CAT-01 | Settings > Categories. Add a category and rename it. Delete a category that transactions use. Then delete an unused one. | Deleting a used category opens a sheet to move its transactions; after you pick a category (or leave them uncategorized) they move. Deleting an unused category asks for confirmation, then deletes it. | | |
 | DEV-PM-01 | Settings > Payment Methods. Add one with last four digits, use it on a transaction, then deactivate it. | The new-transaction picker no longer offers it. The existing transaction shows it with "(inactive)" in the editor. | | |
 | DEV-INV-01 | Settings > Investments. Add an investment; type 1,000 as the shares, then 1000. Record a monthly check-in, then record the same month again. | With 1,000 Save stays disabled; 1000 saves. The second check-in replaces the first; no duplicate month. | | |
+| DEV-NW-02 | Net Worth > Monthly Check-Ins. Tap an earlier month, change an amount and save. Tap it again and choose Delete Check-In. | The month shows the new total, then is gone after a confirmation. Other months and transactions stay. | | |
+| DEV-PREF-01 | Settings > Preferences > Week Starts On. Choose Monday, then Sunday. | The daily calendar, the days in Smart Check-Ins, the weekly ring and Tally Insights follow the choice. | | |
+| DEV-RCP-09 | Scan a receipt that shows a card's last four digits, with that card in Payment Methods. | Paid With offers that card; nothing is chosen until you tap it. | | |
 | DEV-SPL-01 | Settings > Splits. Add a person. Split an expense with them, then record their payment for their share. | Balances update and reach zero after the payment. | | |
 | DEV-SPL-02 | Split an expense of 30.00 so the other person's share is 20.00. Edit the expense amount to 10.00 and save. | The save is refused with "This expense is split. Edit or remove the split first so the shares still fit." Nothing changes. | | |
 | DEV-SUB-01 | Add a recurring bill in the Subscriptions category and set its Subscription type. Open Settings > Subscriptions. Force-quit and reopen. | The bill appears under that type with monthly and yearly figures. The type is kept after the relaunch. | | |
@@ -284,7 +290,8 @@ The app is iPhone only, but App Review may run it on an iPad in compatibility mo
 
 ## 21. Momentum Part 2
 
-Full plans are in [MOMENTUM.md](MOMENTUM.md) (DEV-TAP, DEV-WATCH). Use synthetic amounts only.
+The full plan for Tally Tap is in [MOMENTUM.md](MOMENTUM.md) (DEV-TAP). Widgets and Apple Watch are in section 28. Use synthetic
+amounts only.
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
@@ -294,9 +301,15 @@ Full plans are in [MOMENTUM.md](MOMENTUM.md) (DEV-TAP, DEV-WATCH). Use synthetic
 | DEV-GOAL-01 | Add a goal, put money in and take some out. Restore a backup on a second device. | Saved amount and forecast match; the goal comes back once. | | |
 | DEV-GLB-01 | Enter a rate, record money sent with a fee and expenses. Delete it with its expenses. | Two expenses appear and disappear; totals return. | | |
 | DEV-WRP-01 | Open Money Wrapped for this month; share the image with default options. | The image shows habits only: no amounts or merchants. | | |
-| DEV-FAM-01 | Share a snapshot to a second iPhone with AirDrop; open it with the passphrase, then with a wrong one. | Opens read-only with only what was chosen; the wrong passphrase fails. | | |
+| DEV-FAM-01 | Share a snapshot to a second iPhone with AirDrop; open it with the passphrase, then with a wrong one. | Opens read-only with only what was chosen; the wrong passphrase fails. Pasted with a space after it, or in small letters, the right one still opens it. | | |
+| DEV-FAM-02 | Share a snapshot, save it to On My iPhone, then open it on the same iPhone. Repeat with iCloud Drive. | Opens with its passphrase. Home, reports and transactions are unchanged. | | |
+| DEV-FAM-03 | Open a Snapshot and choose a TallySeam backup, then a photo. | Each message says what is wrong with the file. Neither says it is too large. | | |
+| DEV-FAM-04 | Tap Copy Passphrase, paste it in Notes, wait more than a minute and paste again. Make the file, then tap Regenerate. | "Copied!" shows for about two seconds. The second paste has nothing. The file has to be made again. Nothing arrives on your other devices. | | |
 | DEV-TAP-21 | With Tally Tap on, lock the iPhone, run the automation, quit TallySeam from the app switcher, then unlock and open TallySeam. | One unconfirmed draft appears; nothing is recorded until confirmed. | | |
 | DEV-SC-01 | Ask Siri "Add an expense in TallySeam" with the app lock on. | TallySeam opens behind the lock; no figure is spoken or shown. | | |
+| DEV-SC-02 | Say "Add an entry in TallySeam", then "Spent 15 dollars on lunch yesterday". Repeat with the app lock on. | Siri asks once, says nothing was recorded, and TallySeam opens the review with the amount, day and name. With the lock on, only after unlocking. | | |
+| DEV-SC-03 | Say "Add an entry in TallySeam", then "Lunch at Synthetic Cafe". Then ask "What's my balance?" as the entry. | Siri asks "How much was it?" once. The question isn't answered and opens no review. | | |
+| DEV-SC-04 | In Shortcuts, run Add an Entry with a sentence and Prepare an Entry with an amount in another currency. Assign Add an Entry to the Action button. Wait more than five minutes before unlocking TallySeam. | Each opens the review filled in. After five minutes nothing opens. | | |
 | DEV-UPG-01 | Install the last release with data, then update to this build. | Everything is kept; schema 11 migrates without a prompt. | | |
 
 ## 22. Loans & Debts and transaction purposes
@@ -313,11 +326,12 @@ Design: [LIABILITIES.md](LIABILITIES.md). Use synthetic names and amounts only.
 | DEV-LOAN-06 | Open Repayment Schedule, the Extra Payment Simulator and the Repayment Planner. Try a credit card loan too. | Every figure is labelled an estimate; the card loan explains why no schedule is shown; nothing is saved. | | |
 | DEV-LOAN-07 | Turn on payment reminders for a loan; lock the iPhone and wait for one. | The Lock Screen shows no loan name or amount unless Show Bill Names and Amounts is on. | | |
 | DEV-LOAN-08 | Add a student loan in deferment, record capitalized interest and a forgiven amount. | The balance follows; no schedule is shown while paused; no transaction is created. | | |
+| DEV-LOAN-09 | Open a loan payment's breakdown, change Kind and save. | The payment shows the new kind. The loan's next due date and the balance don't change because of it. | | |
 | DEV-PUR-01 | Add income "Zelle from Sam" of 200. Open it. | It asks what the money was for and lists the options. Nothing changes until one is saved. | | |
 | DEV-PUR-02 | Lend 500 to Sam (purpose Money I lent), then mark a 200 income as his repayment. | Neither counts as spending or income; Lent & Borrowed shows 300 owed to you. | | |
 | DEV-PUR-03 | Mark a 100 dinner as to be reimbursed; link an 60 reimbursement to it. | Reports count 40 for the dinner and no income; Reimbursements shows what is still expected. | | |
 | DEV-NW-01 | With a loan and a monthly check-in that reports card debt, open Home. | Net worth includes the loan; card debt is not added twice; the note says where figures come from. | | |
-| DEV-BAK-01 | Export a backup, Delete All Data, restore. Restore the same file again. | Loans, payments, debts and purposes return once; the second restore adds nothing and says what it skipped. | | |
+| DEV-BAK-12 | Export a backup, Delete All Data, restore. Restore the same file again. | Loans, payments, debts and purposes return once; the second restore adds nothing and says what it skipped. | | |
 | DEV-UPG-02 | Install the last release with data, then update to this build. | Everything is kept; schema 12 migrates without a prompt; no transaction has a purpose until you set one. | | |
 | DEV-ACC-22 | Repeat DEV-LOAN-01 and DEV-LOAN-02 with VoiceOver, at AX5 text size, in Dark Mode and with Increase Contrast. | Every field and figure is read with its label; nothing is cut off; progress never relies on colour alone. | | |
 
@@ -379,6 +393,116 @@ The short list for the release is [release/DEVICE_RELEASE_CHECKLIST.md](release/
 | DEV-REL-07 | Largest text size: Home, Transactions, Bills, Net Worth, Quick Add with the keyboard. | No amount is split or cut off; Quick Add can be scrolled. | | |
 | DEV-REL-08 | Type in a loan, goal or bill form and swipe it down. | It stays open; Cancel closes it. | | |
 
+## 26. Release 2.3: look, hidden amounts and achievement cards
+
+Use made-up records. Do rows 1 to 4 once with the standard text size and once with the largest (Settings > Accessibility >
+Display & Text Size > Larger Text).
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-VIS-01 | Update from the version on the phone. Open Home in light, then dark. | All records are as before. Every amount and label can be read. | | |
+| DEV-VIS-02 | Home: look at Add, Receipt, Screenshot, Speak and use each once. | Names are never cut short. Each opens what it says. | | |
+| DEV-VIS-03 | Quick Add > Subscription > More options. Turn every switch on and off; open every date. | Every switch is whole and inside its card. | | |
+| DEV-VIS-04 | In the same form, scroll to the end with the keyboard open, then closed. | Save and Later never cover a field. | | |
+| DEV-VIS-05 | Repeat DEV-VIS-03 with Display Zoom (Larger Text) and with Bold Text. | As before. | | |
+| DEV-PRV-01 | Tap the eye on Income. Scroll all of Home. | Income, net cash flow, the percentage and income in the chart are hidden. Expenses and net worth are not. | | |
+| DEV-PRV-02 | Tap the eye on Tracked Net Worth, open the breakdown, then Net Worth. | No amount anywhere on the card or the screen. | | |
+| DEV-PRV-03 | With both hidden, force-quit and open TallySeam. | They are hidden from the first moment, with no flash of an amount. | | |
+| DEV-PRV-04 | Settings > Privacy Options: turn on hiding when the app enters the background. Show both, go to another app, come back. | Both are hidden. The app switcher shows only the cover. | | |
+| DEV-PRV-05 | With VoiceOver, read Home with both hidden. | "Income, hidden. Show income." and "Net worth, hidden. Show net worth." No amount of either is spoken. | | |
+| DEV-SHR-01 | Open an earned achievement > Share Achievement. Try the three sizes, then cancel the share sheet. | The preview is what you share. Cancelling returns to it and sends nothing. | | |
+| DEV-SHR-02 | Share a card to Messages (to yourself) and to one social app you use. | The picture is sharp and whole. The caption and its link can be edited. | | |
+| DEV-SHR-03 | Share > Save Image; refuse, then allow. | iOS asks first. Refusing changes nothing else. | | |
+| DEV-SHR-04 | Open an achievement you haven't earned. | There is no Share Achievement. | | |
+| DEV-MOT-01 | Turn on Reduce Motion. Change month, open sections, replay a celebration. | Nothing slides, bounces or counts up. | | |
+| DEV-MOT-02 | Turn Reduce Motion off. Scroll Home quickly on your oldest iPhone. | Scrolling stays smooth. | | |
+
+## 27. Release 2.3: Smart Check-Ins and the monthly review
+
+A check-in comes at most once a day, only at the start of a visit. Settings > Smart Check-Ins > Reset Personalization starts
+again, so a row can be tried on the same day. After 10 minutes away, opening TallySeam is a new visit.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-CHK-01 | Before updating, set a daily reminder with a time and some days. Update. Open Settings > Smart Check-Ins. | Fixed Time, with the same time and days. Learn My Routine is off. iOS doesn't ask for anything. | | |
+| DEV-CHK-02 | After 11 AM, with records from earlier days and nothing today, open TallySeam and wait two seconds on Home. | "How's your day going?" slides up once. | | |
+| DEV-CHK-03 | Tap Nothing So Far. Open Today. | The sheet closes. The day is still open to review. | | |
+| DEV-CHK-04 | Close and open TallySeam several times that day. | No second check-in. | | |
+| DEV-CHK-05 | Open TallySeam and start scrolling to another tab, Quick Add or a search at once. | No check-in appears over it, then or later in that visit. | | |
+| DEV-CHK-06 | Turn on the app lock. Open TallySeam. | Face ID first. A check-in comes only after Home shows. Nothing of it can be seen behind the lock. | | |
+| DEV-CHK-07 | With a check-in showing, go to another app and look at the app switcher. | Only the cover shows. | | |
+| DEV-CHK-08 | In a check-in, tap Remind Me Later. Allow notifications. Leave TallySeam closed. | One notification about three hours later, without any detail. A tap opens Daily Tally, after Face ID. | | |
+| DEV-CHK-09 | Set Fixed Time to three minutes from now, with today unreviewed. Lock the iPhone. | The notification comes at that time. No amounts or names on the Lock Screen. | | |
+| DEV-CHK-10 | Review today before the time. | No notification comes. | | |
+| DEV-CHK-11 | Refuse notifications in iPhone Settings. Choose Fixed Time. | It says they are off, with a link to iPhone Settings. Check-ins inside TallySeam still come. | | |
+| DEV-CHK-12 | After 5 days of recording at about the same time, open TallySeam on a day after an ordinary check-in. | "Would you like a reminder around …?" with a time that fits. No Thanks: never again. | | |
+| DEV-CHK-13 | In the first days of a month, open TallySeam. | "Your … story is ready" names last month. Dismiss: it doesn't come back, and Reports > Money Wrapped still has it. | | |
+| DEV-CHK-14 | Open the monthly review. Compare income, expenses, cash flow and categories with Reports for that month. | The same amounts. Pages without data are missing, not zero. | | |
+| DEV-CHK-15 | Hide income and net worth on Home. Open the review with VoiceOver on. | Neither is shown or spoken anywhere in it. | | |
+| DEV-CHK-16 | Last page > Share My Progress. | The card has no amounts until you add them. Nothing is sent by itself. | | |
+| DEV-CHK-17 | At the largest text size, open a check-in, the review and Settings > Smart Check-Ins. | Everything can be read and reached by scrolling. | | |
+| DEV-CHK-18 | With Reduce Motion on, open a check-in and turn the pages of the review. | Nothing bounces or counts up. | | |
+| DEV-CHK-19 | Pause for a Week, then Resume Reminders. | No check-ins and no daily reminder while paused. Bill reminders still come. | | |
+| DEV-CHK-20 | Turn Learn My Routine on, then off. Then Delete All Data on a test iPhone. | The note there says that turning it off deletes the times. After Delete All Data, Smart Check-Ins is back to how it started. | | |
+
+## 28. Release 2.3: widgets, Apple Watch, sharing, Siri, year view
+
+Needs a TestFlight build signed with both App Groups ([APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md)), an iPhone with iOS 18
+or later and a paired Apple Watch with watchOS 10 or later. DEV-CC-04 needs an iPhone with iOS 17. Use made-up records, with an
+overall monthly budget, so that there is a daily allowance. Speaking an entry to Siri is also in DEV-SC-01 to DEV-SC-04.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-UPG-05 | On an iPhone with the App Store or TestFlight version and records in it, write down this month's totals, the number of transactions, one loan balance and the net worth. Export an encrypted backup. Update to this build, over the old one, and open it. | Every figure is as before, and so are the receipts, the app lock and the settings. Home shows the month. iOS asks for no permission at that moment. | | |
+| DEV-UPG-06 | Then import the backup made by the old version. | It opens. Nothing is there twice. | | |
+| DEV-SGN-01 | Open Settings > Widgets. Add one widget to the Home Screen. | Previews and the switch are shown. Neither says "Widgets can't read TallySeam in this version" or "Not available in this version". | | |
+| DEV-SGN-02 | In Photos, share one made-up picture to TallySeam, tap Save, then open TallySeam. | "Saved for TallySeam", and the picture is in Shared with TallySeam. The row doesn't say "Not available". | | |
+| DEV-WID-01 | On a new install, add Daily Allowance (small, medium) and Tally Rings (small) before opening TallySeam. Then open it, record an expense and go back to the Home Screen. | First "Open TallySeam to start". Then today's state and the rings, without an amount. | | |
+| DEV-WID-02 | Add both widgets to the Lock Screen: rectangular, circular and inline (above the time). | Each can be read, on a light and on a dark wallpaper. | | |
+| DEV-WID-03 | Tap each widget with TallySeam closed. Then with the app lock on. Then with a form open in TallySeam. | Daily Allowance or Tally Rings opens: at once; after Face ID; only after the form is closed. Nothing typed is lost. | | |
+| DEV-WID-04 | Settings > Widgets > Show Amounts in Widgets on. Then turn on Settings > Privacy Options > Hide Net Worth, then off again. | The amount appears, goes and comes back, each time within a moment of leaving TallySeam. | | |
+| DEV-WID-05 | With amounts on, turn on the app lock. Turn it off again. | Every widget says "Locked" and shows no figure, then today's state again. | | |
+| DEV-WID-06 | Amounts on. iPhone Settings > Face ID & Passcode > Allow Access When Locked: turn off Lock Screen Widgets. Lock the iPhone. Then turn it on again. | Off: "Hidden while locked", no amount. On: the amount can be read on the Lock Screen, as the switch in TallySeam says. | | |
+| DEV-WID-07 | Open TallySeam in the evening, close it, and leave it closed. Look at the widgets after midnight, on the two days after, and on the third. Do it once over the end of a month. | The days left go down each day, and a new month starts with its full number of days. On the third day: "Open TallySeam to update", without figures. | | |
+| DEV-WID-08 | iPhone Settings > General > Date & Time: choose a city where it is already tomorrow, then your own again. | The widgets show the day it is in that city, then today. | | |
+| DEV-WID-09 | Settings > Backup & Data > Delete All Data. Look at the widgets and at Settings > Widgets. | No old figure stays. "Set an overall budget". Show Amounts in Widgets is off. | | |
+| DEV-WID-10 | Look at the widgets on a dark, a tinted and a clear Home Screen, with the largest text size, and with VoiceOver. | Nothing is cut off. VoiceOver says one sentence for each and never an amount that isn't shown. | | |
+| DEV-CC-01 | Control Center > + > Add a Control > TallySeam. Add all six and tap each, with TallySeam closed and with it open. | Add Expense, Add Income, Scan Receipt (the camera), Review Today, Financial Inbox and Daily Allowance open. No button shows an amount or a count. | | |
+| DEV-CC-02 | App lock on, iPhone locked: open Control Center and tap Daily Allowance. Do it again and wait more than five minutes before unlocking TallySeam. | iOS asks to unlock, then TallySeam, then the allowance opens. After five minutes TallySeam just opens. | | |
+| DEV-CC-03 | Put Add Expense in a corner of the Lock Screen and Scan Receipt on the Action button. | Each opens its screen after unlocking. | | |
+| DEV-CC-04 | On iOS 17, look for TallySeam in Control Center's settings. Run Scan Receipt from the Shortcuts app. | There are no TallySeam buttons, and the app works. The shortcut opens the camera. | | |
+| DEV-WCH-01 | Install from TestFlight, with the watch paired. Open Settings > Apple Watch, then TallySeam on the watch. | The Watch app offers TallySeam, with the stitched T. The iPhone says that the watch is connected. The watch shows the state, the rings and the inbox count, without an amount. | | |
+| DEV-WCH-02 | Turn on Show Amounts on Apple Watch. Lower your wrist with the always-on display on. Turn on Hide Net Worth on the iPhone, then off again. Turn the switch off. | The amount appears in the app and its complication. With the wrist down it says "Raise to see". While net worth is hidden, and at the end, the amount is gone. | | |
+| DEV-WCH-03 | Turn on the app lock on the iPhone. Send an expense from the watch. | The watch says "TallySeam is locked" and no figure. The expense can still be sent. | | |
+| DEV-WCH-04 | On the smallest watch you have: an expense with the keypad, then an income with dictation, Scribble and the keyboard. Repeat with the yen as currency in TallySeam. | Every key can be hit. The words arrive as said or written. For the yen there is no decimal point. | | |
+| DEV-WCH-05 | Turn on Airplane Mode on the watch and send an expense. Close the watch app, restart the watch, then turn Airplane Mode off. | "Waiting for your iPhone" or "Not sent yet" until then. It arrives once. | | |
+| DEV-WCH-06 | Lock the iPhone with TallySeam closed. Send an expense. Restart the iPhone, unlock it, open and unlock TallySeam. | The watch says "On your iPhone", then "In your Financial Inbox". There is one entry, and nothing is recorded. | | |
+| DEV-WCH-07 | Tap Send Again several times. Finish the entry on the iPhone. Wait 15 minutes with both devices near. | One entry, and no second one follows. | | |
+| DEV-WCH-08 | Add both complications to faces with circular, rectangular, inline and corner places, tinted and not, and to the Smart Stack. Tap them. | Each can be read and shows the same as the app. A tap opens TallySeam on the watch. | | |
+| DEV-WCH-09 | Leave TallySeam closed on the iPhone over midnight. Look at the watch on the next day and on the third day after. | The new day's state, then "From an earlier day" without figures. | | |
+| DEV-WCH-10 | Turn off Share with Apple Watch. Send an expense from the watch. | The watch says "Nothing here yet". The expense still arrives. | | |
+| DEV-WCH-11 | Note an expense with the watch in Airplane Mode. Delete All Data on the iPhone. Turn Airplane Mode off and open TallySeam on both. | The watch is empty, and the expense noted before doesn't arrive. | | |
+| DEV-WCH-12 | VoiceOver through Today, the keypad, Send and the answer. Then the largest text size, and Reduce Motion. | Everything is read in a sensible order, fits by scrolling and works. | | |
+| DEV-SHI-01 | In Photos, share a photo of a made-up receipt to TallySeam. Save. Open TallySeam and tap Review. Record it. | The share screen suggests Receipt. Shared with TallySeam opens by itself once. One transaction with its receipt; the file is gone from the list. | | |
+| DEV-SHI-02 | Share three screenshots of made-up payments at once. In TallySeam tap Review 3 Screenshots Together. | Each is suggested as a payment or banking screenshot. All three can be reviewed one after the other. | | |
+| DEV-SHI-03 | In Files, share a PDF statement with a password, then a CSV file. Review both. | The PDF asks for its password in TallySeam, then shows the statement preview. The CSV opens the import with its columns. | | |
+| DEV-SHI-04 | App lock on. Share a file. Open TallySeam. | Face ID first. Nothing of the file, not even its name, can be seen before that or in the app switcher. | | |
+| DEV-SHI-05 | Share a PDF of nearly 50 MB and tap Cancel while it is copied. Then share it again and save it. | Cancel closes the screen at once, and nothing of it is in TallySeam. The second time it says "Saved for TallySeam", and TallySeam can open it. | | |
+| DEV-SHI-06 | Share an image over 25 MB. Share the same receipt twice. Try to share an Excel file and a video. | "Too large" with the limit. "Already waiting", and it is there once. For Excel and video TallySeam isn't offered. | | |
+| DEV-SHI-07 | Share a receipt, restart the iPhone, open TallySeam, tap Later. Open the Financial Inbox. Tap Review Shared Files, open the receipt, and close TallySeam from the app switcher in the middle of the review. | The file is still there after the restart. After closing, one receipt waits in the inbox, not two. Shared with TallySeam doesn't open by itself again for it. | | |
+| DEV-SHI-08 | With two files waiting, Delete All Data. Then share one more and leave it for 8 days. | Nothing is left after the first step. The last file is gone after 7 days. | | |
+| DEV-SIR-01 | With the iPhone locked, say "Add an entry in TallySeam". Then unlocked, "Tell TallySeam what I spent". | Locked: iOS asks to unlock first, and nothing about your records is said or shown. Unlocked: "What did you spend or receive?" | | |
+| DEV-SIR-02 | Start typing in Quick Add, then say an entry to Siri. | The review waits until Quick Add is closed. What was typed is still there. | | |
+| DEV-SIR-03 | As the entry, say "about 20 dollars at Synthetic Cafe", then "20 or 30 dollars for lunch", in a quiet and in a noisy room. | The first asks you to check the amount; the second leaves it for you to choose. Misheard words can be corrected before recording. | | |
+| DEV-YR-01 | On Home choose Year. Compare income and expenses with Year to Date in Reports. Close TallySeam from the app switcher and open it. | The same amounts, when nothing is dated later this year. Home still shows the year. | | |
+| DEV-YR-02 | In Year, go back two years, then tap This Year. Choose Month. | The current year, then the month that was shown before. Months still to come are empty. | | |
+| DEV-YR-03 | Leave TallySeam open on Home from a few minutes before midnight on the last day of a month, once with Month and once with Year (31 December, or set the date on a test iPhone). | Home moves on to the new month, and at New Year to the new year. A month or year chosen by hand stays. | | |
+| DEV-YR-04 | With VoiceOver and with the largest text size, use Month, Year, the arrows and the cash flow of a year with 12 months. | Month and Year say which one is selected. Every month can be read, in the chart or in its table. | | |
+| DEV-REC-01 | Settings > Loans & Debts > More > Check Records. Open a finding, correct that record, and go back. Compare Loans & Debts and Home with before. | It says what agrees and what doesn't, without an amount. After the correction the finding is gone. Nothing changed but what you changed. | | |
+| DEV-REC-02 | Run it with VoiceOver, and with a few hundred loan payments. | The result is read out once. The screen stays responsive. | | |
+| DEV-PRC-01 | Settings > Investments > Update Price on a holding, with your region's decimal separator. Save. | Value and gain before and after are shown first. Then the holding, the total and Net Worth follow. No transaction is added. | | |
+| DEV-PRC-02 | Type a price ten times too high, then Cancel. Then tap Price Hasn't Changed and save. | "This is very different from the current price." Cancel changes nothing. The second only changes the date. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its
@@ -391,9 +515,10 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 
 | Device | iOS or iPadOS | Sections run | Tester | Passed | Failed | Not run |
 |---|---|---|---|---|---|---|
-| <main iPhone> | | 1-16, 18, 19 | | | | |
-| <iOS 17 iPhone> | | 17 | | | | |
+| <main iPhone> | | 1-16, 18, 19, 21-28 | | | | |
+| <iOS 17 iPhone> | | 17, DEV-CC-04 | | | | |
 | <iPad> | | 20 | | | | |
+| <Apple Watch> | | 28 | | | | |
 
 | Section | Result | Notes |
 |---|---|---|
@@ -417,6 +542,14 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | 18. Launch animation | | |
 | 19. Organize | | |
 | 20. iPad compatibility mode | | |
+| 21. Momentum Part 2 | | |
+| 22. Loans & Debts and transaction purposes | | |
+| 23. Quick Add 3.0 | | |
+| 24. Navigation, bills and subscriptions (2.2) | | |
+| 25. Release 2.2.2 | | |
+| 26. Release 2.3: look, hidden amounts and achievement cards | | |
+| 27. Release 2.3: Smart Check-Ins and the monthly review | | |
+| 28. Release 2.3: widgets, Apple Watch, sharing, Siri, year view | | |
 
 DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue

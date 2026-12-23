@@ -1,6 +1,6 @@
 # TallySeam
 
-An offline, private iPhone app for tracking income, expenses, receipts and bills.
+An offline, private iPhone app for tracking income, expenses, receipts and bills, with widgets and an Apple Watch app.
 It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 17+, and uses no third-party packages, accounts or network access.
 
 > **Build status:** GitHub Actions compiles the app and runs its unit tests on every pull request and every push to `main` (1,567 tests, all passing, for version 2.2 on 22 December 2026). An unsigned IPA is produced for re-signing. Nothing in this repository has been validated on a physical device by CI.
@@ -9,19 +9,28 @@ It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 
 ## What it does
 
 - Record income, expenses and transfers by hand, with Quick Add, from receipts and statements (read on the iPhone),
-  from payment screenshots, by speaking, or with an optional Apple Pay automation (Tally Tap). Nothing is saved until
-  you review it.
+  from payment screenshots, by speaking, or with an optional Apple Pay automation (Tally Tap). Share a receipt, screenshot
+  or statement to TallySeam from another app ([sharing](docs/SHARE_EXTENSION.md)), or say an entry to Siri
+  ([Siri and Shortcuts](docs/SIRI_SETUP.md)). Nothing is recorded until you review it.
+- Home and its cash flow by month or by year.
 - Budgets, recurring bills, splits, subscriptions, investments and tracked net worth.
 - Loans & Debts (Tally Liabilities): any number of loans with balances you report and payment breakdowns you confirm,
   money lent and borrowed, reimbursements, and a purpose for any transaction, so principal, transfers and money paid
   back are not counted as spending or income. Schedules, the extra payment simulator and the repayment planner are
-  labelled estimates. See [docs/LIABILITIES.md](docs/LIABILITIES.md).
+  labelled estimates. Check Records looks for links and breakdowns that don't agree and changes nothing.
+  See [docs/LIABILITIES.md](docs/LIABILITIES.md).
 - Momentum, a set of daily habits: Your Daily Tally review, Tally Rings, Tally Confidence, the Financial Inbox,
   catch-up, achievements and streaks, a daily spending allowance, plain-language insights, savings goals with
   forecasts, money sent abroad with exchange rates you enter, Money Wrapped recaps, and encrypted family snapshots
   shared as a file. See [docs/MOMENTUM.md](docs/MOMENTUM.md).
-- Home Screen widgets and an Apple Watch app are written and compiled in CI but not yet included in the app: they
-  need the maintainer's App Group and signing setup ([widgets](docs/WIDGETS_SETUP.md), [watch](docs/WATCH_SETUP.md)).
+- Smart Check-Ins: at most one short question a day, and a daily reminder at a time that suits you. See
+  [docs/CHECK_INS.md](docs/CHECK_INS.md).
+- Home Screen and Lock Screen [widgets](docs/WIDGETS_SETUP.md), Control Center buttons on iOS 18 and later, and an
+  [Apple Watch app](docs/WATCH_SETUP.md) with complications. They get a small summary, never your records, and amounts only
+  if you turn them on.
+
+Widgets, sharing and the watch app are separate signed parts of the app. A signed release needs the App IDs, App Groups and
+profiles in [docs/APPLE_SETUP_REQUIRED.md](docs/APPLE_SETUP_REQUIRED.md). None of them has been tried on a physical device yet.
 
 ## Repository layout
 
@@ -31,9 +40,14 @@ TallySeam/                ← repository root
 ├── TallySeam/            ← app sources (this is the source folder, not a nested project)
 │   ├── App/  Models/  Features/  Services/  Components/  Utilities/  Resources/
 │   └── Tests/            ← unit tests (Swift Testing + XCTest), synthetic data only
-├── Shared/  SharedUI/    ← code shared by the app, widgets and watch (glance data, watch link, widget views)
-├── TallySeamWidgets/     ← Home Screen widget extension (built in CI, not embedded yet)
-├── TallySeamWatch/  TallySeamWatchWidgets/ ← Apple Watch app and complications (built in CI, not embedded yet)
+├── TallySeamUITests/     ← simulator journeys and pictures, started by hand in CI
+├── Shared/  SharedUI/    ← shared by the app, widgets and watch (glance data, watch link, widget views)
+├── SharedIntents/        ← the action behind the Control Center buttons (app and widget extension)
+├── SharedImport/         ← how a shared file is handed over (app and share extension)
+├── TallySeamWidgets/     ← widgets and Control Center buttons
+├── TallySeamShare/       ← share extension
+├── TallySeamWatch/  TallySeamWatchWidgets/ ← Apple Watch app and its complications
+├── Entitlements/         ← App Groups of each part
 ├── tools/check_sources.py← static checks that run on Windows
 └── docs/                 ← ARCHITECTURE, ROADMAP, BUILD_STATUS
 ```
@@ -66,6 +80,8 @@ Only download IPAs from runs on `main` in this repository. Pull request runs bui
 
 The IPA is **unsigned and can't be installed as-is**. Sideloadly signs it with your Apple Account in the next step. CI checks that it is the real arm64 iPhone app (not the simulator build) with bundle ID `io.github.aravindmarri.tallyseam`.
 
+From 2.3 the IPA also holds the widgets, the share extension and the Apple Watch app. They work only if the signing tool keeps them and gives them the App Groups in `Entitlements/`; whether a free account can do that hasn't been tried. TallySeam itself works without them: Settings > Widgets then says that widgets can't read TallySeam in this version.
+
 ### 2. Prepare the iPhone (first time only)
 
 1. Connect the iPhone by USB, unlock it, and tap **Trust This Computer**.
@@ -87,7 +103,7 @@ With a free Apple Account, the signature lasts **7 days**. After that the app wo
 - To refresh, run step 3 again with the **same Apple Account** and the **same (unchanged) bundle ID**, using the same IPA or a newer one. Sideloadly installs over the existing app and your data is kept.
 - **Don't delete the app to refresh it.** Deleting an iPhone app erases its data, including TallySeam's database and receipt images.
 - Updating to a newer build works the same way: download the newer artifact and install over the old one.
-- Free-account limits: up to 3 sideloaded apps at a time, and 10 new app IDs per 7 days. Keeping the bundle ID constant uses only one.
+- Free-account limits: up to 3 sideloaded apps at a time, and 10 new app IDs per 7 days. Keeping the bundle IDs constant uses each only once: one for the app, and one for every extra part the tool keeps.
 - Optional: Sideloadly can refresh automatically over Wi-Fi while the PC is on. Manual refresh is enough.
 
 If the bundle ID ever changes, iOS treats the app as a different one. You'd get a second, empty copy, and the old copy keeps the old data until it is deleted.
@@ -152,7 +168,7 @@ xcodegen generate
 xcodebuild -project TallySeam.xcodeproj -scheme TallySeam -destination 'platform=iOS Simulator,name=iPhone 16' build test
 ```
 
-To run on an iPhone from a Mac, open `TallySeam.xcodeproj` in Xcode, set your Team under *Signing & Capabilities* for the TallySeam target, choose your device, and run. Without a Mac, see [INSTALL_ON_IPHONE](#install_on_iphone).
+To run on an iPhone from a Mac, open `TallySeam.xcodeproj` in Xcode, set your Team under *Signing & Capabilities* for all five targets (see [APPLE_SETUP_REQUIRED.md](docs/APPLE_SETUP_REQUIRED.md), section 7), choose your device, and run. Without a Mac, see [INSTALL_ON_IPHONE](#install_on_iphone).
 
 After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 
@@ -161,10 +177,20 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
 - Everything stays on the device and its backups. The app has no iCloud sync, analytics, ads or accounts, and never connects to your bank.
 - iCloud Backup and computer backups of your iPhone include TallySeam's data. If you back up to a computer, turn on **Encrypt Local Backup**.
 - Bill reminders are off by default. They are local notifications scheduled on the iPhone, and notification permission is asked only when you turn them on. Unless you choose otherwise, a reminder says only that a bill is due, with no name or amount.
+- The daily reminder is off by default and never names an amount, a merchant or an account. Smart Check-Ins works out its
+  times and questions on the device. Learning when you use the app is off by default and can be reset. See
+  [docs/CHECK_INS.md](docs/CHECK_INS.md).
+- Income and net worth can be hidden on screen, separately. This covers the amounts; it is not a lock. Achievement cards are
+  shared only when you ask and never include amounts or anything you recorded.
 - Optional features stay on the device too. Tally Tap is off by default; a payment it captures while TallySeam is
   locked waits in a protected file that is read only after you unlock. Family Sharing makes an encrypted file that
   you share yourself, with a passphrase you pass on separately; it never includes transactions, merchants or notes.
   The plain-language summary in Insights is off by default, uses Apple's on-device model and never states an amount.
+- Widgets and the Apple Watch app get one small summary: allowance status, ring counts and how many entries wait. Amounts are
+  off by default, and with the app lock on they get only that fact. The iPhone sends it to the watch directly, without a server.
+- A file shared to TallySeam waits in a protected folder on the iPhone until you review or remove it, for at most 7 days.
+- Siri never gets a balance, a total or a past entry. What you say to Siri is turned into text by Apple before TallySeam gets
+  it; TallySeam only prepares an entry for you to check. Tally Voice recognizes speech on the iPhone only.
 - Developer Diagnostics is off by default, stays on the device and is shared only by a manual export. It holds no personal or financial data: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - Never commit screenshots of real finances, real receipts, local databases, exports, signing keys or credentials. `.gitignore` blocks common cases, but always review `git status` before committing.
 
@@ -182,8 +208,10 @@ Please don't report security problems in public issues. Use GitHub's private vul
 - [Navigation inventory](docs/NAVIGATION.md)
 - [Recording transactions, bills and subscriptions](docs/TRANSACTIONS.md)
 - [Loans, debts and transaction purposes](docs/LIABILITIES.md)
-- [Momentum features](docs/MOMENTUM.md), [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [widgets setup](docs/WIDGETS_SETUP.md)
-  and [Apple Watch setup](docs/WATCH_SETUP.md)
+- [Momentum features](docs/MOMENTUM.md) and [Smart Check-Ins](docs/CHECK_INS.md)
+- [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [Siri and Shortcuts](docs/SIRI_SETUP.md),
+  [sharing into TallySeam](docs/SHARE_EXTENSION.md), [widgets and Control Center](docs/WIDGETS_SETUP.md) and
+  [Apple Watch](docs/WATCH_SETUP.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Build status](docs/BUILD_STATUS.md)
 - [Developer diagnostics](docs/DIAGNOSTICS.md)
@@ -196,7 +224,8 @@ Please don't report security problems in public issues. Use GitHub's private vul
 - [Changelog](CHANGELOG.md)
 - [Maintainer guide](docs/MAINTAINER_GUIDE.md)
 - [App Store submission](docs/APP_STORE_SUBMISSION.md) and [readiness checklist](docs/APP_STORE_READINESS.md)
-- [Release signing (TestFlight)](docs/RELEASE_SIGNING.md)
+- [Release signing (TestFlight)](docs/RELEASE_SIGNING.md) and
+  [Apple setup for the widgets, the share extension and the watch app](docs/APPLE_SETUP_REQUIRED.md)
 - [Export compliance record](docs/EXPORT_COMPLIANCE.md)
 - [Real-device acceptance tests](docs/DEVICE_ACCEPTANCE_TESTS.md)
 - Website: privacy policy and support, published from [`site/`](site/) to https://aravindmarri.github.io/TallySeam/

@@ -26,6 +26,12 @@ final class AppSettings {
         preferredAppearanceRaw = AppearancePreference.system.rawValue
     }
 
+    /// What Home shows: one month or a whole year. A value this version doesn't know shows the month.
+    var selectedDashboardPeriod: DashboardPeriod {
+        get { DashboardPeriod(rawValue: selectedDashboardPeriodRaw) ?? .month }
+        set { selectedDashboardPeriodRaw = newValue.rawValue }
+    }
+
     var preferredAppearance: AppearancePreference {
         get { AppearancePreference(rawValue: preferredAppearanceRaw) ?? .system }
         set { preferredAppearanceRaw = newValue.rawValue }

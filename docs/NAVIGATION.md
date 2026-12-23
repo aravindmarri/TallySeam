@@ -39,24 +39,61 @@ automated check of the tap itself.
 
 ## Current map
 
+Home, from the top (2.3): Month or Year and the period; income, expenses, net cash flow, spent of income; Quick Actions; Today; daily allowance;
+bills; recent transactions; budgets; spending breakdown; cash flow; Tracked Net Worth; Money Owed to Me. Someone new sees
+Today and the account setup higher up, as before.
+
 | From | Action | Opens |
 |---|---|---|
-| Home | Month selector | Changes the month in place |
+| Home | Month, Year | Changes between a month and a year in place, and stays that way |
+| Home | Arrows beside the period / This Month, This Year | The month or year before or after / back to the current one, in place |
 | Home | Today: rings, confidence | The day's review; Tally Confidence |
 | Home | Daily allowance | Allowance details |
+| Home | Eye on Income, eye on Tracked Net Worth | Hides or shows those amounts in place |
 | Home | Quick Actions: Add, Receipt, Screenshot, Speak | Quick Add; camera or photos; screenshot capture; Tally Voice |
 | Home | Bills card, a bill | Recurring Bills; that bill |
 | Home | Recent Transactions, a row / All | That transaction / Transactions tab |
 | Home | Budget Progress | Budgets |
-| Home | Tracked Net Worth | Net Worth |
+| Home | Tracked Net Worth: figures / Show breakdown / Monthly check-in | Net Worth / opens in place / the check-in |
 | Home | Money Owed to Me | Splits; Lent & Borrowed |
 | Net Worth | Cash, Bank accounts, Credit cards | Monthly check-in, where those balances come from |
 | Net Worth | Investments | Investments |
 | Net Worth | Loans | Loans & Debts |
 | Net Worth | Owed to you, Borrowed from people | Lent & Borrowed |
+| Net Worth | Monthly Check-Ins, a month | That check-in, to correct it or delete it |
+| Investments | Update Price on a holding | The price form in a sheet, back to the list |
+| Loans & Debts | More > Check Records | Check Records |
+| Check Records | A finding, then its record | What was found; the loan, the debt or the transaction |
+| A loan, one of its payments | Payment Breakdown | The breakdown and the kind of payment, in a sheet |
 | Transaction Details | Bill or Subscription | That bill or subscription |
 | Transaction Details | Convert to Bill, Convert to Subscription, Link | A form in a sheet, back to the same transaction |
 | Subscriptions | A subscription | Its details, payments and management |
+| Import | Saved Statements > Learned Names | Learned Names, once there is one |
+| Financial Inbox | Add > Add with Siri or Shortcuts / Add from Apple Watch / Share from Photos or Files | Siri & Shortcuts / the Apple Watch settings / how to share, in a sheet |
+| Financial Inbox | Sort and select > Suggest Set-Aside Duplicates Again | Asks, then lists the pairs again in place |
+| Financial Inbox, a shared file | Review Shared Files | Shared with TallySeam |
+| Shared with TallySeam | Review on a file | Receipt review, the screenshot list, the statement preview or the CSV import |
+| Settings | Tally Tap; Siri & Shortcuts | Under Capture |
+| Settings | Week Starts On | Chosen in place, under Preferences |
+| Settings | Widgets; Smart Check-Ins; Apple Watch | Their own screens |
+
+## From outside TallySeam (2.3)
+
+Each of these waits for the app lock and for anything already open. A request older than five minutes is dropped.
+
+| From | Action | Opens |
+|---|---|---|
+| Home or Lock Screen | Daily Allowance widget / Tally Rings widget | Daily Allowance / Tally Rings, in a sheet |
+| Control Center, Lock Screen or Action button (iOS 18) | Add Expense, Add Income | Quick Add with that type |
+| the same | Scan Receipt | The Import tab with the camera |
+| the same | Review Today / Financial Inbox / Daily Allowance | The day's review / Financial Inbox / Daily Allowance |
+| Siri, Spotlight, Shortcuts | The same six, and Tally Rings | The same screens |
+| Siri or Shortcuts | Add an Entry, Prepare an Entry | The Tally Voice review, filled in |
+| Another app's share sheet | TallySeam | The share screen there. TallySeam then shows Shared with TallySeam once when it is opened |
+| Apple Watch | Expense, Income | Nothing on the iPhone by itself: the payment waits in the Financial Inbox |
+| A watch face | A complication | The watch app |
+| A bill reminder | Tap | That bill |
+| The daily reminder | Tap | The day's review, or what it was about: a monthly or weekly review, the Financial Inbox, Catch-Up or a changed day |
 
 ## Kept on purpose
 
@@ -65,4 +102,6 @@ automated check of the tap itself.
 - **"All" on Recent Transactions switches to the Transactions tab** rather than pushing a second copy of the list.
 - **A bill reminder opens its bill.** The notification carries the bill's id only, never a name or amount, and the bill
   opens once TallySeam is unlocked and nothing else is on screen.
-- There are no URL-scheme deep links and no Home Screen quick actions.
+- **A widget has a private address** (`tallyseam-widget://open/allowance` or `…/rings`). iOS hands it to TallySeam itself. The
+  scheme isn't registered, so another app or a website can't use it, and TallySeam accepts only these two.
+- There are no other deep links and no Home Screen quick actions.

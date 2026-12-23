@@ -362,13 +362,38 @@ extension CashDirection {
 // MARK: - Titles
 
 enum MovementTitle {
+    /// The title for money between the person and someone they named: "Lent to Sam". Without a name, the purpose alone.
+    static func person(_ purpose: TransactionPurpose, name: String?) -> String {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return purpose.title }
+        switch purpose {
+        case .moneyLent: return "Lent to \(name)"
+        case .moneyBorrowed: return "Borrowed from \(name)"
+        case .loanRepaymentReceived: return "Repayment from \(name)"
+        case .borrowedMoneyRepaid: return "Repayment to \(name)"
+        case .giftGiven: return "Gift to \(name)"
+        case .giftReceived: return "Gift from \(name)"
+        case .reimbursement: return "Reimbursement from \(name)"
+        default: return "\(purpose.title): \(name)"
+        }
+    }
+
+    /// True for a title TallySeam filled in (a category's name, a purpose, the type), so it says nothing about where
+    /// the money went and is never learned as a merchant's name.
+    static func isFilledIn(_ title: String, type: TransactionType, isRefund: Bool, categoryName: String?) -> Bool {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var known = [TransactionDraft.genericTitle(type: type, isRefund: isRefund), TransactionDraft.genericTitle(type: type, isRefund: false),
+                     categoryName ?? "", "Imported transaction"]
+        known += TransactionPurpose.allCases.map(\.title)
+        return t.isEmpty || known.contains { $0.lowercased() == t }
+    }
+
     /// The title used when the person typed neither a description nor a merchant. In order: the purpose (when it
-    /// isn't ordinary), the category, then the type. A merchant is never made up.
+    /// isn't ordinary, with the person when there is one), the category, then the type. A merchant is never made up.
     static func fallback(type: TransactionType, isRefund: Bool, categoryName: String?, purpose: TransactionPurpose?,
-                         loanName: String? = nil, destinationName: String? = nil) -> String {
+                         loanName: String? = nil, destinationName: String? = nil, personName: String? = nil) -> String {
         if let loanName, purpose == .loanPayment { return "\(loanName) payment" }
         if purpose == .creditCardRepayment { return destinationName.map { "\($0) payment" } ?? "Card payment" }
-        if let p = purpose, p != .expense, p != .income, p != .unclassified, p != .internalTransfer { return p.title }
+        if let p = purpose, p != .expense, p != .income, p != .unclassified, p != .internalTransfer { return person(p, name: personName) }
         if let name = categoryName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, type.categoryKind != nil { return name }
         return TransactionDraft.genericTitle(type: type, isRefund: isRefund)
     }

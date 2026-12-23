@@ -1,6 +1,6 @@
 #!/bin/bash
 # Removes everything tools/ci_signing_setup.sh and the release steps created: the temporary
-# keychain, the installed provisioning profile, the API key, the export options, the signed
+# keychain, the installed provisioning profiles, the API key, the export options, the signed
 # archive and the export folder. Runs as the last step of the sign-and-upload job in
 # .github/workflows/testflight.yml with `if: always()`, so it also runs after a failure.
 # GitHub-hosted runners are destroyed after each job; this is a second line of defence.
@@ -25,16 +25,17 @@ if [ -e "$KEYCHAIN" ]; then
   security delete-keychain "$KEYCHAIN" || true
 fi
 
-# Remove the installed provisioning profile from both places Xcode looks.
+# Remove the installed provisioning profiles from both places Xcode looks.
 if [ -f "$SIGNING_DIR/installed-profiles.txt" ]; then
   while IFS= read -r PROFILE_PATH; do
     [ -n "$PROFILE_PATH" ] && rm -f "$PROFILE_PATH"
   done < "$SIGNING_DIR/installed-profiles.txt"
 fi
-if [ -n "${PROFILE_UUID:-}" ]; then
+# The same by UUID, in case the list is gone. PROFILE_UUIDS comes from the setup script.
+for PROFILE_UUID in ${PROFILE_UUIDS:-}; do
   rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.mobileprovision" \
         "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
-fi
+done
 
 rm -rf "$SIGNING_DIR" "$RUNNER_TEMP/export" "$RUNNER_TEMP/release"
 echo "Signing files removed."

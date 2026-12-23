@@ -4,21 +4,24 @@ import Observation
 import WatchConnectivity
 #endif
 
-// Momentum Phase 16: the iPhone side of TallySeam on Apple Watch.
+// The iPhone side of TallySeam on Apple Watch (docs/WATCH_SETUP.md).
 //
 // - The watch gets the same privacy-filtered glance as the widgets (`TallyGlance`), sent when TallySeam goes to the
 //   background or comes back. Amounts only after the user turns on "Show Amounts on Apple Watch" (off by default);
-//   with TallySeam's app lock on, the watch gets nothing but that fact.
-// - A payment noted on the watch arrives as a `WatchCapture`. It's checked, kept in memory, and saved as an unfinished
-//   Financial Inbox draft only while TallySeam is open and unlocked (the same gate as Tally Tap). It's never recorded
-//   as a transaction until the user finishes it on the iPhone.
-// - Nothing here runs until the watch app is installed, which needs the maintainer's watch setup
-//   (docs/WATCH_SETUP.md). Until then the session reports no watch app and nothing is sent.
+//   with TallySeam's app lock on, the watch gets only that fact, and the currency for its keypad.
+// - A payment noted on the watch arrives as a `WatchCapture`. It's checked, kept in a protected file
+//   (`WatchCaptureStaging`), and saved as an unfinished Financial Inbox draft only while TallySeam is open and unlocked
+//   (the same gate as Tally Tap). It's never recorded as a transaction until the user finishes it on the iPhone.
+// - Every capture is answered with a `WatchReceipt`, also when it arrives again, so the watch knows what became of it.
+// - The session starts with TallySeam, not with its first screen: iOS may start TallySeam in the background just to hand
+//   over a capture.
 
 /// The Apple Watch choices, kept with the other device preferences (UserDefaults, not backed up, reset by Delete All).
 struct WatchPreferences: @unchecked Sendable {
     static let showAmountsKey = "watch.showAmounts"
     static let pausedKey = "watch.paused"
+    static let lastSentKey = "watch.lastSent"
+    static let eraseBeforeKey = "watch.eraseBefore"
 
     let defaults: UserDefaults
 
@@ -28,83 +31,111 @@ struct WatchPreferences: @unchecked Sendable {
     var showAmounts: Bool { defaults.bool(forKey: Self.showAmountsKey) }
     /// On when the user turned "Share with Apple Watch" off. Off by default once the watch app is installed.
     var isPaused: Bool { defaults.bool(forKey: Self.pausedKey) }
+    /// When the watch was last given something to show, for the Apple Watch screen.
+    var lastSent: Date? { defaults.object(forKey: Self.lastSentKey) as? Date }
+    /// When Delete All Data last ran. Payments noted on a watch before it are refused, and a watch that was out of reach
+    /// learns of it later. A date, nothing else.
+    var eraseBefore: Date? { defaults.object(forKey: Self.eraseBeforeKey) as? Date }
 
     func setShowAmounts(_ on: Bool) { defaults.set(on, forKey: Self.showAmountsKey) }
     func setPaused(_ on: Bool) { defaults.set(on, forKey: Self.pausedKey) }
+    func setLastSent(_ date: Date?) { defaults.set(date, forKey: Self.lastSentKey) }
 
+    /// Back to how a new iPhone starts.
     func reset() {
-        defaults.removeObject(forKey: Self.showAmountsKey)
-        defaults.removeObject(forKey: Self.pausedKey)
+        for key in [Self.showAmountsKey, Self.pausedKey, Self.lastSentKey] { defaults.removeObject(forKey: key) }
+    }
+
+    /// Delete All Data: the choices go, and what was noted on a watch until now is not taken any more.
+    func eraseEverything(now: Date) {
+        reset()
+        defaults.set(now, forKey: Self.eraseBeforeKey)
     }
 }
 
 /// Where watch captures are saved: `InboxDraftRepository` in the app, a fake in tests.
 @MainActor
 protocol WatchCaptureDraftStore: AnyObject {
-    func saveDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord
+    /// Saves a new draft with this id, or returns the one that already has it.
+    func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord
 }
 
 extension InboxDraftRepository: WatchCaptureDraftStore {}
 
-/// Captures from the watch waiting to be saved as drafts. Memory only.
+/// Captures from the watch, from their arrival to their draft. What waits is on disk (`WatchCaptureStaging`); this only
+/// says that something may be waiting.
 @MainActor
 @Observable
 final class WatchCaptureCenter {
-    static let shared = WatchCaptureCenter()
-    static let queueLimit = 20
-    static let rememberedIds = 200
-    static let idMemory: TimeInterval = 24 * 60 * 60
+    static let shared = WatchCaptureCenter(staging: WatchCaptureStaging())
 
     struct ProcessingResult: Equatable, Sendable {
+        /// Now drafts in the inbox.
         var saved = 0
+        /// Couldn't be saved (the inbox is full, or the save failed). They stay waiting.
         var failed = 0
+        /// What to tell the watch.
+        var receipts: [WatchReceipt] = []
     }
 
-    private(set) var waiting: [WatchCapture] = []
-    /// How many were saved to the inbox since TallySeam was last opened. Shown once, then cleared.
-    private(set) var savedSinceShown = 0
-    private var seen: [UUID: Date] = [:]
+    /// Goes up when a capture arrives, so the root view looks again.
+    private(set) var arrivals = 0
+    /// How many are waiting to become drafts. File names only.
+    private(set) var waitingCount = 0
+    let staging: WatchCaptureStaging
 
-    init() {}
+    init(staging: WatchCaptureStaging) {
+        self.staging = staging
+        waitingCount = staging.waitingCount
+    }
 
-    /// Queues a checked capture. Refuses a repeat of one seen in the last day, and anything past the queue limit.
-    @discardableResult
-    func receive(_ capture: WatchCapture, now: Date) -> Bool {
-        seen = seen.filter { now.timeIntervalSince($0.value) < Self.idMemory }
-        guard seen[capture.id] == nil, waiting.count < Self.queueLimit else { return false }
-        seen[capture.id] = now
-        if seen.count > Self.rememberedIds, let oldest = seen.min(by: { $0.value < $1.value })?.key { seen[oldest] = nil }
-        waiting.append(capture)
-        return true
+    /// Checks, keeps and answers what a watch sent. Runs where WatchConnectivity calls, before iOS is told that the
+    /// capture was taken. nil when there's no capture in the message, or not even its id can be read.
+    nonisolated static func receipt(for message: [String: Any], staging: WatchCaptureStaging, eraseBefore: Date?, now: Date) -> WatchReceipt? {
+        guard let id = WatchLinkCoding.captureId(from: message) else { return nil }
+        guard let capture = WatchLinkCoding.capture(from: message, now: now) else {
+            // One that is too old may be here already, or handled.
+            return WatchReceipt(id: id, outcome: staging.wasHandled(id, now: now) ? .inInbox : (staging.isWaiting(id) ? .received : .refused))
+        }
+        if let eraseBefore, capture.createdAt <= eraseBefore { return WatchReceipt(id: id, outcome: .refused) }
+        return WatchReceipt(id: id, outcome: staging.receive(capture, now: now))
+    }
+
+    func noteArrival() {
+        arrivals += 1
+        waitingCount = staging.waitingCount
     }
 
     /// Saves every waiting capture as an unfinished draft. Call only while TallySeam is unlocked (`TallyTapGate`).
-    /// A capture that can't be saved stays waiting.
+    /// A capture that can't be saved stays waiting. One that was handled before is only answered again.
     @discardableResult
     func process(into store: any WatchCaptureDraftStore, now: Date) -> ProcessingResult {
         var result = ProcessingResult()
-        var still: [WatchCapture] = []
-        for capture in waiting {
+        let pending = staging.pending(now: now)
+        result.receipts = pending.dropped.map { WatchReceipt(id: $0, outcome: staging.wasHandled($0, now: now) ? .inInbox : .refused) }
+        for capture in pending.captures {
+            if staging.wasHandled(capture.id, now: now) {
+                staging.discard(capture.id)
+                result.receipts.append(WatchReceipt(id: capture.id, outcome: .inInbox))
+                continue
+            }
             do {
-                _ = try store.saveDraft(Self.draft(from: capture), replacing: nil, source: .watch, now: now)
+                _ = try store.saveNewDraft(Self.draft(from: capture), id: capture.id, source: .watch, now: now)
+                try staging.finish(capture.id, now: now)
                 result.saved += 1
+                result.receipts.append(WatchReceipt(id: capture.id, outcome: .inInbox))
             } catch {
                 result.failed += 1
-                still.append(capture)
             }
         }
-        waiting = still
-        savedSinceShown += result.saved
+        waitingCount = staging.waitingCount
         return result
     }
 
-    func markShown() { savedSinceShown = 0 }
-
     /// Delete All Data: waiting captures go too.
     func reset() {
-        waiting = []
-        seen = [:]
-        savedSinceShown = 0
+        staging.removeAll()
+        waitingCount = 0
     }
 
     /// The draft a capture becomes. An amount is kept only when it fits the currency exactly (no rounding); otherwise
@@ -133,7 +164,30 @@ final class WatchCaptureCenter {
     }
 }
 
-/// The WatchConnectivity session. Does nothing on an iPhone without a paired watch that has TallySeam installed.
+/// What the Apple Watch screen says about the connection.
+enum WatchConnectionStatus: Equatable, Sendable {
+    /// Not an iPhone that can have an Apple Watch.
+    case unsupported
+    /// iOS hasn't answered yet.
+    case checking
+    case notPaired
+    case appNotInstalled
+    /// Installed, and "Share with Apple Watch" is off.
+    case paused
+    /// Installed and sharing. `lastSent` is nil until something was sent.
+    case connected(lastSent: Date?)
+
+    static func current(isSupported: Bool, isActivated: Bool, isPaired: Bool, isAppInstalled: Bool, isPaused: Bool,
+                        lastSent: Date?) -> WatchConnectionStatus {
+        guard isSupported else { return .unsupported }
+        guard isActivated else { return .checking }
+        guard isPaired else { return .notPaired }
+        guard isAppInstalled else { return .appNotInstalled }
+        return isPaused ? .paused : .connected(lastSent: lastSent)
+    }
+}
+
+/// The WatchConnectivity session. Sends nothing without a paired watch that has TallySeam installed.
 @MainActor
 @Observable
 final class WatchBridge: NSObject {
@@ -142,10 +196,32 @@ final class WatchBridge: NSObject {
     /// True once the session is active and the paired watch has TallySeam's watch app.
     private(set) var isWatchAppInstalled = false
     private(set) var isPaired = false
+    private(set) var isActivated = false
+    /// When the watch was last given something to show.
+    private(set) var lastSent: Date?
+    /// Answers for the watch that couldn't go out yet. As TallySeam starts, what waits is saved before iOS has the
+    /// connection ready.
+    @ObservationIgnored private(set) var unsent: [WatchReceipt] = []
 
-    var canSend: Bool { isPaired && isWatchAppInstalled }
+    var canSend: Bool { isActivated && isPaired && isWatchAppInstalled }
 
-    override init() { super.init() }
+    override init() {
+        super.init()
+        lastSent = WatchPreferences().lastSent
+    }
+
+    static var isSupported: Bool {
+        #if canImport(WatchConnectivity)
+        return WCSession.isSupported()
+        #else
+        return false
+        #endif
+    }
+
+    func status(isPaused: Bool) -> WatchConnectionStatus {
+        .current(isSupported: Self.isSupported, isActivated: isActivated, isPaired: isPaired, isAppInstalled: isWatchAppInstalled,
+                 isPaused: isPaused, lastSent: lastSent)
+    }
 
     func start() {
         #if canImport(WatchConnectivity)
@@ -155,55 +231,103 @@ final class WatchBridge: NSObject {
         #endif
     }
 
-    /// Sends the current glance, or tells the watch to forget it when sharing is off.
-    func send(_ glance: TallyGlance?, preferences: WatchPreferences = WatchPreferences()) {
+    /// What the watch is sent: the glance and the keypad's currency, or the word to forget them when sharing is off or
+    /// there's nothing to show. Delete All Data's date always goes along, for a watch that was out of reach at the time.
+    static func context(glance: TallyGlance?, currencyCode: String?, preferences: WatchPreferences) -> [String: Any] {
+        var context: [String: Any] = [:]
+        if let glance, !preferences.isPaused, let data = try? WatchLinkCoding.encode(glance.applyingPrivacyRules()) {
+            context[WatchLinkKeys.glance] = data
+            if let currencyCode { context[WatchLinkKeys.currency] = currencyCode }
+        } else {
+            context[WatchLinkKeys.erase] = true
+        }
+        if let date = preferences.eraseBefore { context[WatchLinkKeys.eraseBefore] = date.timeIntervalSince1970 }
+        return context
+    }
+
+    /// Sends the current glance, or tells the watch to forget it when sharing is off. The system keeps only the newest and
+    /// delivers it when the watch is in reach.
+    func send(_ glance: TallyGlance?, currencyCode: String? = nil, preferences: WatchPreferences = WatchPreferences(), now: Date = .now) {
         #if canImport(WatchConnectivity)
         guard WCSession.isSupported(), WCSession.default.activationState == .activated, canSend else { return }
-        let context: [String: Any]
-        if let glance, !preferences.isPaused, let data = try? WatchLinkCoding.encode(glance.applyingPrivacyRules()) {
-            context = [WatchLinkKeys.glance: data]
-        } else {
-            context = [WatchLinkKeys.erase: true]
+        let context = Self.context(glance: glance, currencyCode: currencyCode, preferences: preferences)
+        guard (try? WCSession.default.updateApplicationContext(context)) != nil else { return }
+        lastSent = context[WatchLinkKeys.glance] == nil ? nil : now
+        preferences.setLastSent(lastSent)
+        #endif
+    }
+
+    /// Tells the watch what became of its captures: now, or once the connection is ready. Queued by the system until the
+    /// watch is in reach.
+    func confirm(_ receipts: [WatchReceipt]) {
+        guard !receipts.isEmpty else { return }
+        let ids = Set(receipts.map(\.id))
+        unsent = unsent.filter { !ids.contains($0.id) } + receipts
+        sendReceipts()
+    }
+
+    private func sendReceipts() {
+        #if canImport(WatchConnectivity)
+        guard !unsent.isEmpty, WCSession.isSupported(), WCSession.default.activationState == .activated, canSend else { return }
+        for start in stride(from: 0, to: unsent.count, by: WatchReceipt.maximumPerMessage) {
+            let part = unsent[start..<min(start + WatchReceipt.maximumPerMessage, unsent.count)]
+            WCSession.default.transferUserInfo(WatchLinkCoding.message(for: Array(part)))
         }
-        try? WCSession.default.updateApplicationContext(context)
+        unsent = []
         #endif
     }
 
     /// Delete All Data, or sharing turned off: the watch forgets what it was sent.
-    func erase() { send(nil) }
+    func erase(preferences: WatchPreferences = WatchPreferences()) { send(nil, preferences: preferences) }
 
-    fileprivate func update(paired: Bool, installed: Bool) {
+    fileprivate func update(activated: Bool, paired: Bool, installed: Bool) {
+        isActivated = activated
         isPaired = paired
         isWatchAppInstalled = installed
+        sendReceipts()
     }
 }
 
 #if canImport(WatchConnectivity)
 extension WatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {
-        let paired = activationState == .activated && session.isPaired
-        let installed = activationState == .activated && session.isWatchAppInstalled
-        Task { @MainActor in self.update(paired: paired, installed: installed) }
+        report(session)
     }
 
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) { report(session) }
 
     /// Switching to another watch: start again for the new one.
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
+        report(session)
         session.activate()
     }
 
-    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        let paired = session.isPaired
-        let installed = session.isWatchAppInstalled
-        Task { @MainActor in self.update(paired: paired, installed: installed) }
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) { report(session) }
+
+    private nonisolated func report(_ session: WCSession) {
+        let activated = session.activationState == .activated
+        let paired = activated && session.isPaired
+        let installed = activated && session.isWatchAppInstalled
+        Task { @MainActor in self.update(activated: activated, paired: paired, installed: installed) }
     }
 
-    /// A capture from the watch. Checked here; nothing is saved until TallySeam is open and unlocked.
+    /// A capture the system delivered, perhaps while the iPhone is locked. It's on disk before this returns; the answer
+    /// goes back the same way.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
-        let now = Date()
-        guard let capture = WatchLinkCoding.capture(from: userInfo, now: now) else { return }
-        Task { @MainActor in WatchCaptureCenter.shared.receive(capture, now: now) }
+        guard let receipt = take(userInfo) else { return }
+        session.transferUserInfo(WatchLinkCoding.message(for: [receipt]))
+    }
+
+    /// The same capture sent directly because both are in reach: answered at once.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        replyHandler(take(message).map { WatchLinkCoding.message(for: [$0]) } ?? [:])
+    }
+
+    private nonisolated func take(_ message: [String: Any]) -> WatchReceipt? {
+        let receipt = WatchCaptureCenter.receipt(for: message, staging: WatchCaptureStaging(), eraseBefore: WatchPreferences().eraseBefore,
+                                                 now: Date())
+        if receipt?.outcome == .received { Task { @MainActor in WatchCaptureCenter.shared.noteArrival() } }
+        return receipt
     }
 }
 #endif

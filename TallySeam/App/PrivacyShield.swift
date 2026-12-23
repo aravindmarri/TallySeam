@@ -13,6 +13,12 @@ final class PrivacyShield {
 
     private init() {}
 
+    /// Hides the amounts as TallySeam goes to the background, for someone who chose that. Said by UIKit while the app is
+    /// still running, so it doesn't depend on a view being updated in time. Called once, at launch.
+    static func hideAmountsInBackground(_ center: NotificationCenter = .default, privacy: DisplayPrivacy = DisplayPrivacy()) {
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in privacy.appDidEnterBackground() }
+    }
+
     nonisolated static func shouldCover(_ phase: ScenePhase) -> Bool { phase != .active }
 
     /// Shows the cover for every phase other than active, and hides it again when the app is active.

@@ -149,8 +149,11 @@ flash. The lock, the privacy cover and onboarding sit underneath it as before; o
 runs once at launch, after seeding: the guide opens by itself only when the `onboarding.completed` flag (UserDefaults) is unset and
 the store holds nothing the user made (transactions, payment methods, bills, budgets, receipts, statements, investments,
 check-ins, split people, own categories, or an enabled lock). Seeded categories, settings and subscription types don't count. An
-existing user gets the flag set. Finishing or skipping sets it too. The payment step reuses active methods, turns inactive ones back
-on and creates only missing types, so repeating it adds nothing. Settings → Getting Started reopens it. No schema change.
+existing user gets the flag set. Finishing or skipping sets it too. The payment step offers cash, debit cards and credit cards;
+each kind of card can have several, with optional names. `OnboardingPaymentSelection` holds what is chosen while the user goes back
+and forth and works out what finishing does (`outcomes`): an unnamed card is called "Debit Card", then "Debit Card 2", but only while
+no card of that kind is saved, no name is used twice, and an inactive method with the same name is turned back on, so repeating it
+adds nothing. Apple Pay is not offered, because it is how a card is used; Apple Pay methods and their links are never touched. Settings → Getting Started reopens it. No schema change.
 
 ## Bill reminders
 
@@ -190,10 +193,82 @@ Category totals will come from the children, while cash flow counts the parent o
 - **Records stay separate from plans.** Reserves, goals, contributions, rates and family snapshots never create or
   change a transaction. Only "Record Money Sent" creates expenses, in the same save as its own row.
 - **Extensions.** `Shared/` (glance data, watch link) and `SharedUI/` (widget views) compile into the app, the widget
-  extension, the watch app and its complications. The extensions build in CI as separate schemes but are not embedded
-  until the maintainer's App Group and profiles exist.
+  extension, the watch app and its complications. From 2.3 they are embedded in the app: see
+  [One app, five parts](#one-app-five-parts-23).
 - **Home.** `HomeTodaySection` owns the Daily Tally, Rings, Inbox, Catch-Up and Confidence models and refreshes them
   on any save; `HomeTodayCard` renders one compact card.
+
+## One app, five parts (2.3)
+
+| Part | Source | Also compiled in | App Groups |
+|---|---|---|---|
+| iPhone app | `TallySeam/` | `Shared/`, `SharedUI/`, `SharedIntents/`, `SharedImport/` | both |
+| Widgets and Control Center buttons | `TallySeamWidgets/` | `Shared/`, `SharedUI/`, `SharedIntents/` | shared data |
+| Share extension | `TallySeamShare/` | `SharedImport/` | shared files |
+| Apple Watch app | `TallySeamWatch/` | `Shared/`, `SharedUI/` | shared data |
+| Apple Watch complications | `TallySeamWatchWidgets/` | `Shared/`, `SharedUI/` | shared data |
+
+`project.yml` is the source of this table, `Entitlements/` holds the groups and `tools/ci_products.py` checks both. No part but
+the app has any code for the database. The two groups keep a shared receipt or statement away from the widgets and the watch.
+What Apple needs for signing is in [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md).
+
+- **Widgets.** `TallyGlanceBuilder` works out a small `TallyGlance` (today and the next two days), `TallyGlanceWriter` writes it
+  to one file, and `GlanceRefresh` decides when. App lock and amount choices are applied while writing and once more while
+  reading. See [WIDGETS_SETUP.md](WIDGETS_SETUP.md).
+- **Controls and shortcuts.** `OpenScreenIntent` only names a screen. Controls, App Shortcuts, widget taps and reminders all put
+  their request into `AppShortcutRouter`. `RootTabView` takes it once TallySeam is unlocked, active and nothing else is open; a
+  request older than five minutes is dropped.
+- **Watch delivery.** The watch keeps a payment in `WatchOutbox` until the iPhone has answered. `WatchBridge` checks what
+  arrives, `WatchCaptureStaging` writes it to a protected file before iOS is told that it was taken, and it becomes one
+  unfinished inbox draft inside the app lock. The payment's id is the file's name and the draft's id, so a repeat adds nothing.
+  See [WATCH_SETUP.md](WATCH_SETUP.md).
+- **Shared files.** `ShareHandover` is the folder both sides use; the extension only copies. `SharedItemsCenter` reads it while
+  TallySeam is unlocked, and `Features/SharedItems` opens the import that was there before. See
+  [SHARE_EXTENSION.md](SHARE_EXTENSION.md).
+- **Siri and shortcut entries.** `SiriEntry` takes a sentence or values, keeps them in memory for at most five minutes and opens
+  the Tally Voice review. See [SIRI_SETUP.md](SIRI_SETUP.md).
+
+## Home by month or year (2.3)
+
+`DashboardViewModel` holds one shown month. Month and Year are two ranges around it, so going to Year and back lands on the same
+month. The choice is `AppSettings.selectedDashboardPeriod`, a field that existed before, so there is no schema change. The
+summary, recent transactions, spending, cash flow, budgets and Tally Confidence follow the period; Today, the daily allowance,
+bills, net worth and money owed are always about today. A year's cash flow has twelve months, and months to come stay empty
+until something is recorded in them. A year's budgets are the monthly limits added up through the current month, from the month
+each budget began: there is no yearly budget to keep. `DashboardPeriodText` holds the words, and says less while income is
+hidden.
+
+## Check Records and Update Price (2.3)
+
+- **Check Records.** `LoanRecordCheck` compares loans, payments, breakdowns, purposes, personal debts and the transactions they
+  name, in nine areas. It reads through a context of its own, off the main thread, writes nothing and never states an amount.
+  `CheckRecordsModel` runs it and checks again quietly when the person comes back from a record.
+- **Update Price.** `PriceUpdatePreview` is pure: a typed price and a holding give the value and gain before and after. Saving
+  changes the price and its date only. Shares, cost, check-ins and transactions stay.
+
+## Smart Check-Ins (2.3)
+
+Whether TallySeam asks something, about what and when is decided in one place, `EngagementDecisionEngine`: pure functions
+over counts, days and short codes, with the clock and the calendar passed in. The check-in inside the app and the daily
+reminder (`DailyReminderPlanner`) both follow it. `StoreEngagementFacts` reads what the existing services already know,
+`EngagementCoordinator` in `AppContainer` keeps the session and carries out answers, and `CheckInHost` shows the sheet
+inside the app lock with the same idle rules as celebrations. Settings, what was asked and learned times are in
+`UserDefaults`, with no schema or backup change. See [CHECK_INS.md](CHECK_INS.md).
+
+## Look, hidden amounts and movement (2.3)
+
+- **Colours.** `Theme` has one name for each use (background, surface, text, income, warning, divider, switch and so on),
+  each with a light, dark and Increase Contrast value. Screens never name a colour of their own. `DesignSystemTests`
+  measures text at 4.5:1 or more on every surface, and graphics and controls at 3:1. The app icon and the launch screen
+  keep the icon's teal.
+- **Shared controls.** `BrandForm`, `BrandList`, `AdaptiveSwitchStyle`, `DateRow`, `TextRow`, `ExpandableSection`,
+  `AmountRow` and `BottomActionBar` hold the layout rules: a label wraps, a control goes under its label at the
+  accessibility text sizes, and nothing is clipped. `ExpandableSection` replaces `DisclosureGroup`, which cut off what
+  touched its edge.
+- **Hidden amounts.** `DisplayPrivacy` keeps three choices in `UserDefaults`: hide income, hide net worth, hide both
+  when the app goes to the background. Views ask it for the text to show and the words to speak. The mask never depends on the
+  amount. It changes nothing that is stored, calculated, reported or backed up, and it is not a lock.
+- **Movement.** `Motion` names every duration. `withMotion` and `.motion(_:value:)` do nothing under Reduce Motion.
 
 ## Tally Liabilities and transaction purposes
 

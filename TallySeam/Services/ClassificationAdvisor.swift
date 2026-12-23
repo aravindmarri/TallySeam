@@ -216,7 +216,7 @@ enum ClassificationAdvisor {
 struct DebtInsight: Hashable, Sendable, Identifiable {
     enum Kind: String, Sendable {
         case paymentApproaching, paymentDatePassed, balanceNotUpdated, needsBreakdown, progress, paidOff
-        case promoEnding, rateReview, reimbursementOutstanding, classificationSuggested
+        case promoEnding, rateReview, reimbursementOutstanding
     }
     var kind: Kind
     var loanId: UUID?

@@ -74,6 +74,8 @@ extension ModelContext {
             try save()
         } catch {
             rollback()
+            // Written only when Developer Diagnostics is on, without any of the data.
+            DiagnosticsService.shared.log(.databaseSaveFailed, error: error)
             throw error
         }
     }

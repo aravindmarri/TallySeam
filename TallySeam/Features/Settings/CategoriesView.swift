@@ -11,13 +11,13 @@ struct CategoriesView: View {
     @State private var deleteFailure: String?
 
     var body: some View {
-        List {
+        BrandList {
             ForEach([CategoryKind.expense, .income]) { kind in
                 Section(kind.displayName) {
                     ForEach(categories.filter { $0.kind == kind }) { c in
                         Button { editing = .edit(c) } label: {
                             Label {
-                                Text(c.name).foregroundStyle(.primary)
+                                Text(c.name).foregroundStyle(Theme.textPrimary)
                             } icon: {
                                 Image(systemName: c.symbol).foregroundStyle(Theme.color(c.colorIdentifier))
                             }
@@ -94,6 +94,8 @@ struct CategoryEditorView: View {
         "graduationcap.fill": "Education", "airplane": "Travel", "bed.double.fill": "Lodging", "pawprint.fill": "Pets",
         "figure.run": "Fitness", "wrench.and.screwdriver.fill": "Tools", "briefcase.fill": "Work", "banknote.fill": "Cash",
         "percent": "Percent", "building.columns.fill": "Bank",
+        // Savings goals only.
+        "star.fill": "Star", "laptopcomputer": "Computer", "shield.lefthalf.filled": "Shield", "leaf.fill": "Leaf",
     ]
 
     static func symbolName(_ symbol: String) -> String {
@@ -114,10 +116,10 @@ struct CategoryEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     HStack {
-                        Image(systemName: symbol).foregroundStyle(.white).frame(width: 40, height: 40)
+                        Image(systemName: symbol).foregroundStyle(Theme.onCategory).frame(width: 40, height: 40)
                             .background(Theme.color(color), in: Circle())
                         TextField("Name", text: $name)
                     }
@@ -142,7 +144,7 @@ struct CategoryEditorView: View {
                         ForEach(Self.colors, id: \.self) { c in
                             Button { color = c } label: {
                                 Circle().fill(Theme.color(c)).frame(width: 30, height: 30)
-                                    .overlay(Circle().stroke(.primary, lineWidth: color == c ? 2 : 0))
+                                    .overlay(Circle().stroke(Theme.textPrimary, lineWidth: color == c ? 2 : 0))
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
@@ -194,12 +196,12 @@ struct ReassignCategoryView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Text("“\(category.name)” is used by \(usage.transactions) transaction(s)\(usage.bills > 0 ? " and \(usage.bills) bill(s)" : ""). Choose where to move them.")
                     if usage.budgets > 0 {
                         Text("\(usage.budgets) budget(s) for this category will be turned off.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                 }
                 Section("Move To") {

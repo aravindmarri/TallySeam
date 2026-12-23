@@ -23,24 +23,10 @@ struct ReconciliationOverviewView: View {
         let verified = Set(lines.filter { $0.status == .matched || $0.status == .created }.compactMap(\.matchedTransactionId))
         let coverage = ReconciliationSummaryService.coverage(records: records, verifiedIds: verified, range: range,
                                                              currencyCode: currency, calendar: calendar)
-        List {
+        BrandList {
             Section {
-                HStack {
-                    Button { month = calendar.date(byAdding: .month, value: -1, to: month) ?? month } label: {
-                        Image(systemName: "chevron.left")
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Previous month")
-                    Spacer()
-                    Text(month.formatted(.dateTime.month(.wide).year())).font(.headline)
-                    Spacer()
-                    Button { month = calendar.date(byAdding: .month, value: 1, to: month) ?? month } label: {
-                        Image(systemName: "chevron.right")
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Next month")
+                PeriodStepper(title: month.formatted(.dateTime.month(.wide).year())) { delta in
+                    withMotion(.content) { month = calendar.date(byAdding: .month, value: delta, to: month) ?? month }
                 }
                 .buttonStyle(.borderless)
             }
@@ -56,7 +42,7 @@ struct ReconciliationOverviewView: View {
     private func coverageSection(_ c: SpendingCoverage) -> some View {
         Section {
             if c.totalMinorUnits == 0 {
-                Text("No spending recorded this month.").foregroundStyle(.secondary)
+                Text("No spending recorded this month.").foregroundStyle(Theme.textSecondary)
             } else {
                 ProgressView(value: Double(c.percentVerified), total: 100) {
                     Text("\(c.percentVerified)% of spending verified by a statement")
@@ -76,7 +62,7 @@ struct ReconciliationOverviewView: View {
         let names = Dictionary(methods.map { ($0.id, ($0.name, $0.type)) }, uniquingKeysWith: { a, _ in a })
         let cardTotal = totals.filter { $0.key.flatMap { names[$0]?.1 } == .creditCard }.map(\.minorUnits).clampedSum()
         return Section {
-            if totals.isEmpty { Text("No spending this month.").foregroundStyle(.secondary) }
+            if totals.isEmpty { Text("No spending this month.").foregroundStyle(Theme.textSecondary) }
             ForEach(totals) { g in
                 LabeledContent(g.key.flatMap { names[$0]?.0 } ?? "No payment method",
                                value: CurrencyMath.format(g.minorUnits, currencyCode: currency))
@@ -99,7 +85,7 @@ struct ReconciliationOverviewView: View {
         let moneyOut = monthLines.filter { $0.direction == .moneyOut }.map(\.amountMinorUnits).clampedSum()
         return Section {
             if monthLines.isEmpty {
-                Text("No bank statement covers this month.").foregroundStyle(.secondary)
+                Text("No bank statement covers this month.").foregroundStyle(Theme.textSecondary)
             } else {
                 LabeledContent("Money in", value: CurrencyMath.format(moneyIn, currencyCode: currency))
                 LabeledContent("Money out", value: CurrencyMath.format(moneyOut, currencyCode: currency))
@@ -114,7 +100,7 @@ struct ReconciliationOverviewView: View {
 
     private var statementsSection: some View {
         Section {
-            if statements.isEmpty { Text("No statements imported yet.").foregroundStyle(.secondary) }
+            if statements.isEmpty { Text("No statements imported yet.").foregroundStyle(Theme.textSecondary) }
             ForEach(statements) { s in
                 let sLines = lines.filter { $0.statementId == s.id }
                 let open = sLines.filter { $0.status == .unmatched || $0.status == .suggested }.count
@@ -122,7 +108,7 @@ struct ReconciliationOverviewView: View {
                 NavigationLink { StatementDetailView(statementId: s.id) } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(accounts.first { $0.id == s.accountId }?.nickname ?? s.institutionName ?? s.originalFilename)
-                        if let end = s.periodEnd { Text("Period ending \(end.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary) }
+                        if let end = s.periodEnd { Text("Period ending \(end.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(Theme.textSecondary) }
                         HStack(spacing: 8) {
                             Label(report.verdict.displayName, systemImage: symbol(report.verdict))
                                 .foregroundStyle(color(report.verdict))
@@ -131,7 +117,7 @@ struct ReconciliationOverviewView: View {
                         .font(.caption)
                         if let closing = s.closingBalance, let end = s.periodEnd {
                             Text("Statement balance \(CurrencyMath.format(closing, currencyCode: s.currencyCode)) on \(end.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption2).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -153,9 +139,9 @@ struct ReconciliationOverviewView: View {
 
     private func color(_ v: BalanceVerdict) -> Color {
         switch v {
-        case .verified: .green
+        case .verified: Theme.success
         case .differences: Theme.warning
-        case .notEnoughInformation: .secondary
+        case .notEnoughInformation: Theme.textSecondary
         }
     }
 }
@@ -169,7 +155,7 @@ struct StatementBalanceSection: View {
         Section {
             Label(report.verdict.displayName, systemImage: report.verdict == .verified ? "checkmark.seal.fill"
                   : (report.verdict == .differences ? "exclamationmark.triangle.fill" : "questionmark.circle"))
-                .foregroundStyle(report.verdict == .verified ? Color.green : (report.verdict == .differences ? Theme.warning : Color.secondary))
+                .foregroundStyle(report.verdict == .verified ? Theme.success : (report.verdict == .differences ? Theme.warning : Theme.textSecondary))
             Text(report.explanation).font(.footnote)
             ForEach(report.checks) { c in
                 VStack(alignment: .leading, spacing: 2) {
@@ -177,16 +163,16 @@ struct StatementBalanceSection: View {
                         Text(c.title).font(.subheadline)
                         Spacer()
                         switch c.result {
-                        case .balanced: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Adds up")
+                        case .balanced: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success).accessibilityLabel("Adds up")
                         case .difference(let d): Text("Off by \(CurrencyMath.format(d.magnitudeClamped, currencyCode: currencyCode))").font(.caption).foregroundStyle(Theme.warning)
-                        case .notAvailable: Text("Can't check").font(.caption).foregroundStyle(.secondary)
+                        case .notAvailable: Text("Can't check").font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     if let e = c.expected, let a = c.actual, !c.result.isBalanced {
                         Text("Expected \(CurrencyMath.format(e, currencyCode: currencyCode)), statement shows \(CurrencyMath.format(a, currencyCode: currencyCode))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
-                    if case .notAvailable(let why) = c.result { Text(why).font(.caption).foregroundStyle(.secondary) }
+                    if case .notAvailable(let why) = c.result { Text(why).font(.caption).foregroundStyle(Theme.textSecondary) }
                     if let hint = c.hint { Text(hint).font(.caption).foregroundStyle(Theme.warning) }
                 }
             }

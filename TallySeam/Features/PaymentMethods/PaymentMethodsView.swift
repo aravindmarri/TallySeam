@@ -18,7 +18,7 @@ struct PaymentMethodsView: View {
                                message: "Add cash, debit cards and credit cards to record how you paid. Only a name and optional last four digits are stored.",
                                actionTitle: "Set Up Accounts") { showSetup = true }
             } else {
-                List {
+                BrandList {
                     Section {
                         Button { showSetup = true } label: { Label("Quick Setup: Add Several", systemImage: "rectangle.stack.badge.plus") }
                     } footer: {
@@ -66,9 +66,9 @@ struct PaymentMethodsView: View {
                     Button { editing = .edit(m) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Label(m.lastFourDigits.map { "\(m.name) •••• \($0)" } ?? m.name, systemImage: m.type.symbol)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Theme.textPrimary)
                             Text([m.type.displayName, m.accountNickname].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Color.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -138,7 +138,7 @@ struct PaymentMethodEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("Type", selection: $type) {
                         ForEach(PaymentMethodType.allCases) { Label($0.displayName, systemImage: $0.symbol).tag($0) }
@@ -149,7 +149,7 @@ struct PaymentMethodEditorView: View {
                             HStack {
                                 ForEach(AccountPresets.suggestions(for: type), id: \.self) { s in
                                     Button(s) { name = AccountPresets.defaultName(s, type: type) }
-                                        .buttonStyle(.bordered).controlSize(.small)
+                                        .buttonStyle(.quiet).controlSize(.small)
                                 }
                             }
                         }
@@ -162,7 +162,7 @@ struct PaymentMethodEditorView: View {
                             .keyboardType(.numberPad)
                             .onChange(of: lastFour) { _, v in if v.count > 4 { lastFour = String(v.prefix(4)) } }
                         if lastFourIsInvalid {
-                            Text("Enter exactly 4 digits, or leave it empty.").font(.footnote).foregroundStyle(.red)
+                            Text("Enter exactly 4 digits, or leave it empty.").font(.footnote).foregroundStyle(Theme.destructive)
                         }
                     } footer: {
                         Text("Never enter a full card number, security code or bank password. TallySeam only stores the last four digits.")

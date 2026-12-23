@@ -47,7 +47,7 @@ struct ObligationFields: View {
             if let o = options.first(where: { $0.id == id }) {
                 let expected = o.expectedAmountMinorUnits.map { CurrencyMath.format($0, currencyCode: o.currencyCode) } ?? "Amount varies"
                 Text("\(expected), due \(o.nextDueDate.formatted(date: .abbreviated, time: .omitted))")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -64,9 +64,9 @@ struct ObligationFields: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("obligation.paid")
         }
-        LabeledContent("Name") {
+        TextRow("Name") { stacked in
             TextField(namePlaceholder, text: field(\.name))
-                .multilineTextAlignment(.trailing)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
                 .textInputAutocapitalization(.words)
                 .accessibilityLabel("\(kind.title) name")
                 .accessibilityIdentifier("obligation.name")
@@ -87,28 +87,24 @@ struct ObligationFields: View {
             .accessibilityIdentifier("obligation.repeats")
         }
         if setup.rule == .custom {
-            LabeledContent("Every how many days") {
-                TextField("30", text: field(\.customIntervalText)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+            TextRow("Every how many days") { stacked in
+                TextField("30", text: field(\.customIntervalText)).keyboardType(.numberPad).multilineTextAlignment(stacked ? .leading : .trailing)
                     .accessibilityLabel("Every how many days")
             }
             .frame(minHeight: 44)
         }
         dateRow
-        DisclosureGroup("More options", isExpanded: $showMore) { moreRows }
-            .tint(Theme.brand)
-            .accessibilityIdentifier("obligation.more")
+        ExpandableSection("More options", isExpanded: $showMore, identifier: "obligation.more") { moreRows }
     }
 
     @ViewBuilder
     private var dateRow: some View {
         if !setup.isPaid {
-            DatePicker(kind == .bill ? "Due on" : "Starts on", selection: Binding(get: { firstDue }, set: { d in change { $0.dueDate = d } }),
-                       displayedComponents: .date)
+            DateRow(kind == .bill ? "Due on" : "Starts on", date: Binding(get: { firstDue }, set: { d in change { $0.dueDate = d } }))
                 .accessibilityIdentifier("obligation.due")
             LastDayToggle(rule: setup.rule, dueDate: firstDue, dueDay: field(\.dueDay))
         } else if setup.rule != .once, let next = setup.resolvedDueDate(paidOn: draft.date, now: .now, calendar: .current) {
-            DatePicker(kind == .bill ? "Next due" : "Next renewal", selection: Binding(get: { next }, set: { d in change { $0.dueDate = d } }),
-                       displayedComponents: .date)
+            DateRow(kind == .bill ? "Next due" : "Next renewal", date: Binding(get: { next }, set: { d in change { $0.dueDate = d } }))
                 .accessibilityIdentifier("obligation.due")
             LastDayToggle(rule: setup.rule, dueDate: next, dueDay: Binding(get: { setup.resolvedDueDay(paidOn: draft.date, calendar: .current) },
                                                                            set: { d in change { $0.dueDay = d } }))
@@ -122,7 +118,7 @@ struct ObligationFields: View {
         Toggle("Amount changes each time", isOn: field(\.amountVaries))
         Toggle("Paid automatically", isOn: field(\.paysAutomatically))
         if setup.paysAutomatically {
-            Text("A note for you. TallySeam records a payment only when you do.").font(.caption).foregroundStyle(.secondary)
+            Text("A note for you. TallySeam records a payment only when you do.").font(.caption).foregroundStyle(Theme.textSecondary)
         }
         Toggle("Remind me before it's due", isOn: field(\.remindersOn))
         if kind == .subscription {
@@ -133,9 +129,9 @@ struct ObligationFields: View {
 
     /// A menu with its name beside it. Outside a form, where Quick Add shows these rows, a menu alone hides its name.
     private func row(_ title: String, @ViewBuilder picker: () -> some View) -> some View {
-        HStack {
+        AdaptiveRow {
             Text(title).accessibilityHidden(true)
-            Spacer(minLength: 8)
+        } trailing: {
             picker().labelsHidden().pickerStyle(.menu)
         }
         .frame(minHeight: 44)
@@ -175,7 +171,7 @@ struct LastDayToggle: View {
                 .accessibilityIdentifier("bill.lastDay")
             if !isLast {
                 Text("Due on day \(BillSchedule.chosenDay(dueDay, dueDate: dueDate, calendar: .current)) of each month. A shorter month uses its last day.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -188,10 +184,11 @@ struct OptionalDateToggle: View {
     let fallback: Date
 
     var body: some View {
-        Toggle(title, isOn: Binding(get: { date != nil }, set: { date = $0 ? fallback : nil }))
+        Toggle(title, isOn: Binding(get: { date != nil }, set: { on in withMotion(.expand) { date = on ? fallback : nil } }))
         if let d = date {
             DatePicker(title, selection: Binding(get: { d }, set: { date = $0 }), displayedComponents: .date)
                 .labelsHidden()
+                .frame(minHeight: Theme.minTapTarget)
                 .accessibilityLabel(title)
         }
     }
@@ -207,7 +204,7 @@ struct ObligationEffectView: View {
             Label(text, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.warning)
                 .accessibilityIdentifier("obligation.issue")
         } else if let effect {
-            Label(effect, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+            Label(effect, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
                 .accessibilityIdentifier("obligation.effect")
         }
     }

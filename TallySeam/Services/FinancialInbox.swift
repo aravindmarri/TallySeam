@@ -27,6 +27,8 @@ enum FinancialInboxSource: String, CaseIterable, Sendable, Codable {
     /// A financial screenshot picked this session (Momentum Phase 8), read on this iPhone and waiting
     /// for review. Kept in memory only, until TallySeam closes.
     case screenshot
+    /// A file shared from Photos, Files or another app, not opened yet. Kept protected on this iPhone, for up to 7 days.
+    case sharedFile
 
     var title: String {
         switch self {
@@ -36,6 +38,7 @@ enum FinancialInboxSource: String, CaseIterable, Sendable, Codable {
         case .possibleDuplicate: "Possible duplicate"
         case .draft: "Unfinished entry"
         case .screenshot: "Screenshot"
+        case .sharedFile: "Shared file"
         }
     }
 
@@ -47,6 +50,7 @@ enum FinancialInboxSource: String, CaseIterable, Sendable, Codable {
         case .possibleDuplicate: "square.on.square"
         case .draft: "square.and.pencil"
         case .screenshot: "rectangle.on.rectangle"
+        case .sharedFile: "square.and.arrow.down.on.square"
         }
     }
 }
@@ -59,8 +63,7 @@ enum FinancialInboxCaptureMethod: String, CaseIterable, Sendable {
 
     var isAvailable: Bool {
         switch self {
-        case .camera, .photoLibrary, .files, .quickCaptureDraft, .bankingScreenshot, .voice, .shortcutsPayment: true
-        case .appIntent, .watch, .shareSheet: false
+        case .camera, .photoLibrary, .files, .quickCaptureDraft, .bankingScreenshot, .voice, .shortcutsPayment, .appIntent, .watch, .shareSheet: true
         }
     }
 
@@ -75,9 +78,9 @@ enum FinancialInboxCaptureMethod: String, CaseIterable, Sendable {
         case .bankingScreenshot: "Import Financial Screenshot"
         case .voice: "Speak or Type an Entry"
         case .shortcutsPayment: "Set Up Tally Tap Payment Capture"
-        case .appIntent: "Siri"
-        case .watch: "Apple Watch"
-        case .shareSheet: "Share Sheet"
+        case .appIntent: "Add with Siri or Shortcuts"
+        case .watch: "Add from Apple Watch"
+        case .shareSheet: "Share from Photos or Files"
         }
     }
 
@@ -376,6 +379,8 @@ enum FinancialInboxReference: Hashable, Sendable {
     case draft(UUID)
     /// A screenshot in this session's list (Phase 8). Memory only.
     case screenshot(UUID)
+    /// A file shared from another app that hasn't been opened yet.
+    case sharedFile(UUID)
     case processing
 }
 
@@ -387,6 +392,7 @@ enum FinancialInboxAction: String, CaseIterable, Sendable {
     case compareDuplicates, notADuplicate
     case finishDraft, discardDraft
     case reviewScreenshot, readScreenshotAgain, removeScreenshot
+    case reviewSharedFile, removeSharedFile
 
     var title: String {
         switch self {
@@ -408,6 +414,8 @@ enum FinancialInboxAction: String, CaseIterable, Sendable {
         case .reviewScreenshot: "Review Screenshot"
         case .readScreenshotAgain: "Read Again"
         case .removeScreenshot: "Remove from List"
+        case .reviewSharedFile: "Review Shared Files"
+        case .removeSharedFile: "Remove Shared File"
         }
     }
 
@@ -439,6 +447,8 @@ struct FinancialInboxItem: Identifiable, Equatable, Sendable {
     var searchText = ""
     /// Read from a screenshot: a session screenshot, or an unfinished entry saved from one.
     var fromScreenshot = false
+    /// What the person said a shared file is.
+    var sharedAs: SharedFileKind?
 
     var isActionable: Bool { status.isActionable }
 }
@@ -535,6 +545,19 @@ struct InboxScreenshotInput: Equatable, Sendable {
     var canRetry = false
 }
 
+/// A file shared with TallySeam that waits to be opened. Nothing in it has been read, so only its name, size and what the
+/// person said it is are known.
+struct InboxSharedFileInput: Equatable, Sendable {
+    var id: UUID
+    var name: String
+    var format: String
+    var byteCount: Int
+    var kind: SharedFileKind
+    var sharedAt: Date
+    var expiresAt: Date
+    var problem: String?
+}
+
 struct FinancialInboxInput: Sendable {
     var now: Date
     var calendar: Calendar
@@ -544,6 +567,8 @@ struct FinancialInboxInput: Sendable {
     var drafts: [InboxDraftInput] = []
     /// Screenshots picked this session (Phase 8). Memory only.
     var screenshots: [InboxScreenshotInput] = []
+    /// Files shared from another app and not opened yet.
+    var sharedFiles: [InboxSharedFileInput] = []
     /// "Reading 2 of 5: name", while the import center is reading.
     var processingMessage: String?
     var duplicates: [InboxDuplicatePair] = []
@@ -600,6 +625,7 @@ enum FinancialInboxService {
         items += input.files.map(fileItem)
         items += input.drafts.map { draftItem($0, calendar: input.calendar) }
         items += input.screenshots.map { screenshotItem($0, calendar: input.calendar) }
+        items += input.sharedFiles.map { sharedFileItem($0, calendar: input.calendar) }
         items += input.duplicates.filter { !input.dismissed.contains($0.key) }.map { duplicateItem($0, calendar: input.calendar) }
         if let message = input.processingMessage {
             items.append(FinancialInboxItem(id: "processing", source: .importedFile, status: .processing, title: "Reading files",
@@ -759,6 +785,9 @@ enum FinancialInboxService {
         } else if d.source == .voice {
             detail.append("from voice")
             notes.append("Saved from Tally Voice. Only the values you reviewed were kept, not the recording or what was said.")
+        } else if d.source == .siri {
+            detail.append("from Siri or Shortcuts")
+            notes.append("Saved from the Add an Entry action. Only the values you reviewed were kept, not what was said.")
         } else if d.source == .watch {
             detail.append("from Apple Watch")
             notes.append("Noted on your Apple Watch. Check it and add anything missing before you finish it.")
@@ -830,6 +859,21 @@ enum FinancialInboxService {
             searchText: "screenshot", fromScreenshot: true)
     }
 
+    // MARK: Shared files
+
+    static func sharedFileItem(_ f: InboxSharedFileInput, calendar: Calendar) -> FinancialInboxItem {
+        let status: FinancialInboxStatus = f.problem != nil ? .processingFailed : (f.kind == .undecided ? .needsConfirmation : .readyForReview)
+        let size = ByteCountFormatter.string(fromByteCount: Int64(f.byteCount), countStyle: .file)
+        var notes = ["Shared with TallySeam and not opened yet. Nothing has been read from it and nothing is recorded until you review it."]
+        if f.kind == .undecided { notes.insert("Choose whether it's a receipt or a screenshot, then review it.", at: 0) }
+        notes.append("It waits protected on this iPhone until \(DayKey(f.expiresAt, calendar: calendar).string), then it's deleted.")
+        return FinancialInboxItem(
+            id: "shared:\(f.id.uuidString)", source: .sharedFile, status: status, title: f.name,
+            detail: f.problem ?? [f.kind == .undecided ? "Shared, not sorted yet" : f.kind.title, f.format, size].joined(separator: " · "),
+            captureDate: f.sharedAt, transactionDay: nil, reference: .sharedFile(f.id), actions: [.reviewSharedFile, .removeSharedFile], notes: notes,
+            searchText: "shared share sheet", fromScreenshot: f.kind == .screenshot, sharedAs: f.kind)
+    }
+
     // MARK: Duplicates
 
     static func duplicateItem(_ p: InboxDuplicatePair, calendar: Calendar) -> FinancialInboxItem {
@@ -870,8 +914,8 @@ enum FinancialInboxService {
             case .all: true
             case .ready: i.status == .readyForReview
             case .possibleMatches: i.status == .possibleMatch
-            case .receipts: i.source == .receipt || (i.source == .importedFile && i.actions.contains(.readAsReceipt))
-            case .statements: i.source == .statement || (i.source == .importedFile && !i.actions.contains(.readAsReceipt))
+            case .receipts: i.source == .receipt || (i.source == .importedFile && i.actions.contains(.readAsReceipt)) || i.sharedAs == .receipt
+            case .statements: i.source == .statement || (i.source == .importedFile && !i.actions.contains(.readAsReceipt)) || i.sharedAs == .statement
             case .drafts: i.source == .draft
             case .screenshots: i.fromScreenshot
             case .needsAttention: i.status.needsAttention
@@ -941,7 +985,7 @@ struct FinancialInboxBatchResult: Equatable, Sendable {
 enum FinancialInboxBatch {
     /// Operations allowed on several items at once. Each changes no financial record: creating or
     /// linking transactions always goes through the one-item review.
-    enum Operation: Sendable { case discardReceipts, removeFiles, notDuplicates, discardDrafts, removeScreenshots }
+    enum Operation: Sendable { case discardReceipts, removeFiles, notDuplicates, discardDrafts, removeScreenshots, removeSharedFiles }
 
     static func isEligible(_ item: FinancialInboxItem, for operation: Operation) -> Bool {
         switch operation {
@@ -950,6 +994,7 @@ enum FinancialInboxBatch {
         case .notDuplicates: item.source == .possibleDuplicate
         case .discardDrafts: item.source == .draft && item.actions.contains(.discardDraft)
         case .removeScreenshots: item.source == .screenshot && item.actions.contains(.removeScreenshot)
+        case .removeSharedFiles: item.source == .sharedFile
         }
     }
 

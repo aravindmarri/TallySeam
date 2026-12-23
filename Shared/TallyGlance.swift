@@ -9,8 +9,12 @@ import Foundation
 //   states and counts.
 // - Never a merchant, title, note, account, category or transaction. Ring counts, an inbox count and at most two
 //   allowance figures for today.
-// - The file is kept in the App Group container only while that container exists (it needs the App Group
-//   entitlement, which the widget setup adds). Without it nothing is written anywhere.
+// - The file is kept in the App Group container. An app signed without the App Group has no such container: nothing is
+//   written anywhere then, and both Settings > Widgets and the widgets say so.
+//
+// A glance also holds the next two days, as TallySeam would show them on those mornings with nothing new recorded, so a
+// widget moves on at midnight (and into a new month) without the app being opened. After that its figures are out of
+// date and widgets ask to open TallySeam instead of showing them.
 
 struct TallyGlance: Codable, Equatable, Sendable {
     static let currentVersion = 1
@@ -41,6 +45,17 @@ struct TallyGlance: Codable, Equatable, Sendable {
         }
     }
 
+    /// One of the coming days, worked out from what is recorded now.
+    struct Day: Codable, Equatable, Sendable {
+        /// yyyy-MM-dd
+        var day: String
+        var allowance: Allowance?
+        var rings: [Ring]
+    }
+
+    /// How many coming days a glance holds.
+    static let upcomingDays = 2
+
     var version = TallyGlance.currentVersion
     var generatedAt: Date
     /// The day it describes, yyyy-MM-dd in the user's time zone.
@@ -50,6 +65,8 @@ struct TallyGlance: Codable, Equatable, Sendable {
     var allowance: Allowance?
     var rings: [Ring]
     var inboxCount: Int?
+    /// The days after `day`, in order. nil in a glance written by an earlier version.
+    var upcoming: [Day]?
 
     /// What a widget shows before TallySeam has written anything.
     static func placeholder(now: Date) -> TallyGlance {
@@ -65,16 +82,41 @@ struct TallyGlance: Codable, Equatable, Sendable {
             g.rings = []
             g.inboxCount = nil
             g.amountsShown = false
+            g.upcoming = nil
             return g
         }
-        if !g.amountsShown, var a = g.allowance {
+        func allowed(_ allowance: Allowance?) -> Allowance? {
+            guard !g.amountsShown, var a = allowance else { return allowance }
             a.leftTodayMinorUnits = nil
             a.dailyAllowanceMinorUnits = nil
-            g.allowance = a
+            return a
         }
+        g.allowance = allowed(g.allowance)
         g.rings = Array(g.rings.prefix(4))
+        g.upcoming = g.upcoming.map { days in
+            days.prefix(Self.upcomingDays).map { Day(day: $0.day, allowance: allowed($0.allowance), rings: Array($0.rings.prefix(4))) }
+        }
         if let count = g.inboxCount { g.inboxCount = max(0, min(count, 999)) }
         return g
+    }
+
+    /// The glance for `today` (yyyy-MM-dd): this one, or the same with that day's figures when it is one of the coming
+    /// days. nil when it says nothing about that day, so its figures must not be shown. The app lock holds on any day.
+    func on(_ today: String) -> TallyGlance? {
+        if day == today || appLockOn { return self }
+        guard let next = upcoming?.first(where: { $0.day == today }) else { return nil }
+        var g = self
+        g.day = next.day
+        g.allowance = next.allowance
+        g.rings = next.rings
+        return g
+    }
+
+    /// True when both say the same, whenever they were made.
+    func saysTheSame(as other: TallyGlance?) -> Bool {
+        guard var other else { return false }
+        other.generatedAt = generatedAt
+        return self == other
     }
 
     /// True when it describes a day other than `today` (yyyy-MM-dd), so its figures are out of date.
@@ -87,8 +129,8 @@ struct TallyGlance: Codable, Equatable, Sendable {
     }
 }
 
-/// Reads and writes the glance in the App Group container. Every method does nothing when the container isn't
-/// available, which is the case until the App Group entitlement is added with the widget setup.
+/// Reads and writes the glance in the App Group container. Without the container (a build signed without the App Group)
+/// `isAvailable` is false, `write` says that nothing was written, and there is nothing to read or delete.
 struct TallyGlanceStore: Sendable {
     static let appGroupIdentifier = "group.io.github.aravindmarri.tallyseam"
     static let fileName = "TallyGlance.json"
@@ -106,14 +148,21 @@ struct TallyGlanceStore: Sendable {
     private var fileURL: URL? { folder?.appending(path: Self.fileName) }
 
     /// Writes atomically. Readable after the first unlock since restart, so Lock Screen widgets can show it; never
-    /// readable before that.
-    func write(_ glance: TallyGlance) throws {
-        guard let url = fileURL else { return }
+    /// readable before that, and never in the iPhone's own backup: TallySeam makes it again. False when there is no App
+    /// Group container, so nothing was written.
+    @discardableResult
+    func write(_ glance: TallyGlance) throws -> Bool {
+        guard let url = fileURL else { return false }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(glance.applyingPrivacyRules())
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var file = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? file.setResourceValues(values)
+        return true
     }
 
     /// The saved glance with the privacy rules applied again, or nil when there's none or it can't be read.

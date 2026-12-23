@@ -172,7 +172,7 @@ struct TransactionEditorView: View {
     }
 
     private var form: some View {
-        Form {
+        BrandForm {
             typeSection
             amountSection
             if showsKinds { kindSection }
@@ -221,7 +221,7 @@ struct TransactionEditorView: View {
                     ForEach(openLoans, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
                 }
                 if openLoans.isEmpty {
-                    Text("You have no open loans in \(draft.currencyCode). Add one under Loans & Debts first.").font(.footnote).foregroundStyle(.secondary)
+                    Text("You have no open loans in \(draft.currencyCode). Add one under Loans & Debts first.").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
             if kind == .moneyLent {
@@ -259,7 +259,7 @@ struct TransactionEditorView: View {
 
     private func choose(_ k: ExpenseKind) {
         guard k != kind else { return }
-        withAnimation {
+        withMotion(.expand) {
             let wasSubscription = kind == .subscription
             obligation = .none
             carried = nil
@@ -387,7 +387,7 @@ struct TransactionEditorView: View {
                     .foregroundStyle(Theme.warning)
                 Text("Card purchases are already counted as expenses when you make them. Recording the card payment as an expense would count that spending twice.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 Button(action: convertToTransfer) {
                     Text("Record as Transfer Instead").foregroundStyle(Theme.onBrand)
                 }
@@ -402,16 +402,18 @@ struct TransactionEditorView: View {
         Section {
             // Merchant, description and notes are each optional and stored on their own: a blank one is never an error.
             if draft.type != .transfer {
-                LabeledContent(draft.type == .income ? "Received from" : "Merchant") {
+                TextRow(draft.type == .income ? "Received from" : "Merchant") { stacked in
                     TextField(draft.type == .income ? "Enter payer" : "Enter merchant", text: $draft.merchant)
-                        .multilineTextAlignment(.trailing)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
                         .textInputAutocapitalization(.words)
+                        .accessibilityLabel(draft.type == .income ? "Received from" : "Merchant")
                 }
             }
-            LabeledContent("Description") {
-                TextField("Optional", text: $draft.title).multilineTextAlignment(.trailing)
+            TextRow("Description") { stacked in
+                TextField("Optional", text: $draft.title).multilineTextAlignment(stacked ? .leading : .trailing)
+                    .accessibilityLabel("Description")
             }
-            DatePicker("Date", selection: $draft.date, displayedComponents: .date)
+            DateRow("Date", date: $draft.date)
             if draft.type == .income || draft.type == .expense {
                 Picker("Counts in", selection: $draft.countedMonthOffset) {
                     ForEach(Array(CountedMonth.allowedOffsets).reversed(), id: \.self) { offset in
@@ -420,7 +422,7 @@ struct TransactionEditorView: View {
                 }
                 if draft.countedMonthOffset == 0, draft.type == .income, isNearMonthEnd {
                     Button("Pay for next month? Count it in \(monthName(offset: 1))") {
-                        withAnimation { draft.countedMonthOffset = 1 }
+                        withMotion(.expand) { draft.countedMonthOffset = 1 }
                     }
                     .font(.footnote)
                 }
@@ -480,7 +482,7 @@ struct TransactionEditorView: View {
             if draft.type == .transfer {
                 Text(transferNote)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -545,19 +547,13 @@ struct TransactionEditorView: View {
 
     /// One button that names what is stored, where Quick Add has it.
     private var saveBar: some View {
-        Button { save() } label: {
-            Text(composition.saveTitle).font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(canSave ? Theme.onBrand : Theme.brandText)
-                .background(canSave ? Theme.brand : Theme.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!canSave)
-        .accessibilityIdentifier("editor.save")
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
+        BottomActionBar {
+            Button { save() } label: { SaveButtonLabel(title: composition.saveTitle, isActive: canSave) }
+                .buttonStyle(PressFeedbackStyle(dimsWhenDisabled: false))
+                .disabled(!canSave)
+                .accessibilityShowsLargeContentViewer { Text(composition.saveTitle) }
+                .accessibilityIdentifier("editor.save")
+        } secondary: { EmptyView() }
     }
 
     private var errorBinding: Binding<Bool> {
@@ -587,7 +583,7 @@ struct TransactionEditorView: View {
     }
 
     private func convertToTransfer() {
-        withAnimation {
+        withMotion(.expand) {
             draft.type = .transfer
             draft.categoryId = nil
             draft.isRefund = false
@@ -623,7 +619,7 @@ struct TransactionEditorView: View {
             LabeledContent("For", value: c.summary(loanName: loanName))
             if let a = c.allocation, let amount, !a.isValid(forPayment: amount) {
                 Text("The breakdown no longer adds up to this amount, so it's left out. Add it again from the loan.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             if let type = c.requiredType, draft.type != type {
                 Text("A loan payment is money paid out. Change the type back to \(type.displayName), or remove the loan payment.")

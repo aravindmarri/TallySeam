@@ -90,7 +90,7 @@ struct SubscriptionsView: View {
         let spent = groups.map(\.spentThisMonth).clampedSum()
         let stopped = allBills.filter { !$0.isActive && $0.categoryId.map(subscriptionCategoryIds.contains) == true }
 
-        List {
+        BrandList {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Expected cost").font(.subheadline).opacity(0.9)
@@ -113,14 +113,14 @@ struct SubscriptionsView: View {
             ForEach(groups) { g in
                 Section {
                     if g.bills.isEmpty && g.spentThisMonth == 0 {
-                        Text("Nothing here yet.").foregroundStyle(.secondary)
+                        Text("Nothing here yet.").foregroundStyle(Theme.textSecondary)
                     }
                     ForEach(g.bills) { b in
                         NavigationLink { BillDetailView(bill: b) } label: {
                             HStack {
                                 Text(b.title).lineLimit(1)
                                 Spacer()
-                                Text(billText(b)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(billText(b)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }

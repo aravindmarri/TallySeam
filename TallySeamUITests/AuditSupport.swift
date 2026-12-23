@@ -227,8 +227,9 @@ final class Auditor {
     }
 
     func swipeUpGently() {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        // Along the margin: a drag that starts on a chart picks a month instead of scrolling.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.75))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.3)))
         settle(0.8)
     }
 

@@ -23,7 +23,7 @@ struct AssumptionsSection: View {
 
     var body: some View {
         Section("How This Is Worked Out") {
-            ForEach(assumptions, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(assumptions, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.textSecondary) }
         }
     }
 }
@@ -54,7 +54,7 @@ struct AmortizationScheduleView: View {
 
     var body: some View {
         let rows = showAll ? schedule.rows : Array(schedule.rows.prefix(Self.firstRows))
-        List {
+        BrandList {
             Section {
                 EstimateBanner(text: "An estimate from the balance, rate and payment you entered. Your lender's figures are the ones that count.")
                 LabeledContent("Estimated payoff", value: LoanText.month(schedule.payoffDate))
@@ -88,8 +88,8 @@ private struct ScheduleRow: View {
                 Text(row.paymentMinorUnits.loanMoney(currencyCode)).font(.subheadline).monospacedDigit()
             }
             Text("Principal \(row.principalMinorUnits.loanMoney(currencyCode)) · Interest \(row.interestMinorUnits.loanMoney(currencyCode))")
-                .font(.caption).foregroundStyle(.secondary)
-            Text("Balance after \(row.balanceMinorUnits.loanMoney(currencyCode))").font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+            Text("Balance after \(row.balanceMinorUnits.loanMoney(currencyCode))").font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -148,7 +148,7 @@ struct ExtraPaymentSimulatorView: View {
     }
 
     var body: some View {
-        Form {
+        BrandForm {
             Section {
                 EstimateBanner(text: "Try a change and see an estimate. Nothing here is saved, and no payment is made or recorded.")
             }
@@ -222,7 +222,7 @@ struct ExtraPaymentSimulatorView: View {
         LabeledContent(title) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(changed ? then : now).monospacedDigit()
-                if changed && now != then { Text("now \(now)").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+                if changed && now != then { Text("now \(now)").font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit() }
             }
         }
     }
@@ -276,13 +276,13 @@ struct DebtPlannerView: View {
         let currencies = Array(Set(candidates.included.map(\.currencyCode))).sorted()
         let code = currencyCode ?? currencies.first ?? (settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode)
         let debts = candidates.included.filter { $0.currencyCode == code }.map(\.debt)
-        Form {
+        BrandForm {
             Section {
                 EstimateBanner(text: "A projection to help you compare. It never makes or schedules a payment, and no single order suits everyone.")
             }
             if debts.isEmpty {
                 Section {
-                    Text("Add a loan with a balance, a rate and a regular payment to compare repayment plans.").foregroundStyle(.secondary)
+                    Text("Add a loan with a balance, a rate and a regular payment to compare repayment plans.").foregroundStyle(Theme.textSecondary)
                 }
             } else {
                 if currencies.count > 1 {
@@ -298,7 +298,7 @@ struct DebtPlannerView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("planner.strategy")
-                    Text(strategy.summary).font(.footnote).foregroundStyle(.secondary)
+                    Text(strategy.summary).font(.footnote).foregroundStyle(Theme.textSecondary)
                     if strategy != .manual {
                         LabeledContent("Extra each month") {
                             TextField("0", text: $extraText).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
@@ -315,7 +315,7 @@ struct DebtPlannerView: View {
                     ForEach(candidates.excluded, id: \.name) { item in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
-                            Text(item.reason).font(.caption).foregroundStyle(.secondary)
+                            Text(item.reason).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 } header: { Text("Not Included") } footer: {
@@ -366,7 +366,7 @@ struct DebtPlannerView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(d.name)
             Text("\(d.balanceMinorUnits.loanMoney(code)) · \(LoanRate.format(d.rateMilliPercent)) · \(d.monthlyPaymentMinorUnits.loanMoney(code)) a month")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -407,7 +407,7 @@ struct DebtPlannerView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(index + 1). \(o.name)")
-                                Text("Estimated interest \(o.interestMinorUnits.loanMoney(code))").font(.caption).foregroundStyle(.secondary)
+                                Text("Estimated interest \(o.interestMinorUnits.loanMoney(code))").font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }

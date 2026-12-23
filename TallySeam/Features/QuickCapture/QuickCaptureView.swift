@@ -98,8 +98,8 @@ struct QuickCaptureView: View {
                 }
                 .padding()
                 .disabled(!model.isEditing)
-                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.activity)
-                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.expenseKind)
+                .motion(.expand, value: model.activity)
+                .motion(.expand, value: model.expenseKind)
             }
             .scrollDismissesKeyboard(.interactively)
             .brandScreen()
@@ -112,7 +112,7 @@ struct QuickCaptureView: View {
                 if case .savedToInbox(let d) = model.phase { inboxPanel(d) }
                 if case .scheduled(let title, let kind) = model.phase { scheduledPanel(title, kind: kind) }
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.phase)
+            .motion(.content, value: model.phase)
             .sensoryFeedback(.success, trigger: model.savedCount)
             .sensoryFeedback(.success, trigger: model.inboxSavedCount)
             .alert("Can't Save", isPresented: errorBinding) {
@@ -191,30 +191,26 @@ struct QuickCaptureView: View {
             .accessibilityLabel(isToday ? "Dated today" : "Dated " + model.draft.date.formatted(date: .complete, time: .omitted))
     }
 
-    /// What the expense is for. Regular is already chosen, so an everyday entry needs nothing here.
+    /// What the expense is for: one row that slides sideways, like the accounts further down. Regular is already chosen, so
+    /// an everyday entry needs nothing here. A chosen one that is cut off slides into view.
     private var kindSection: some View {
-        let columns = [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 104), spacing: 8)]
-        return LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(model.availableKinds) { kind in
-                let selected = model.expenseKind == kind
-                Button { model.chooseKind(kind) } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: kind.symbol).font(.caption).accessibilityHidden(true)
-                        Text(kind.title).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+        ScrollViewReader { row in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.availableKinds) { kind in
+                        chip(kind.title, systemImage: kind.symbol, selected: model.expenseKind == kind) { model.chooseKind(kind) }
+                            .accessibilityIdentifier("quickAdd.kind.\(kind.rawValue)")
+                            .id(kind)
                     }
-                    .padding(.horizontal, 6)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(selected ? Theme.onBrand : Color.primary)
-                    .background(selected ? Theme.brand : Theme.surface, in: Capsule())
-                    .overlay { Capsule().strokeBorder(selected ? Color.clear : Theme.stitch) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("quickAdd.kind.\(kind.rawValue)")
             }
+            .scrollClipDisabled()
+            .onAppear { row.scrollTo(model.expenseKind) }
+            .onChange(of: model.expenseKind) { _, kind in withMotion(.control) { row.scrollTo(kind) } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Kind of expense")
+        .accessibilityIdentifier("quickAdd.kinds")
     }
 
     /// The bill or subscription this creates or pays, and what saving it will do.
@@ -248,7 +244,7 @@ struct QuickCaptureView: View {
                 }
                 .accessibilityIdentifier("quickAdd.suggestion")
                 Button { model.dismissSuggestion() } label: {
-                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 44)
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textSecondary).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss suggestion")
@@ -259,9 +255,8 @@ struct QuickCaptureView: View {
     }
 
     private var dateRow: some View {
-        DatePicker("Date", selection: Binding(get: { model.draft.date }, set: { model.setDate($0) }), displayedComponents: .date)
+        DateRow("Date", date: Binding(get: { model.draft.date }, set: { model.setDate($0) }))
             .font(.subheadline.weight(.semibold))
-            .frame(minHeight: 44)
             .accessibilityIdentifier("quickAdd.date")
     }
 
@@ -297,11 +292,12 @@ struct QuickCaptureView: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(currencySymbol)
                     .font(amountFont)
-                    .foregroundStyle(model.entry.isEmpty ? Color.secondary : Color.primary)
+                    .foregroundStyle(model.entry.isEmpty ? Theme.textSecondary : Theme.textPrimary)
                     .accessibilityHidden(true)
                 // The font is set on the field itself: a scale factor on the row shrank typed digits to 40%.
                 TextField("0", text: $amountInput)
                     .font(amountFont)
+                    .foregroundStyle(Theme.textPrimary)
                     .keyboardType(model.entry.allowsDecimalPoint ? .decimalPad : .numberPad)
                     .focused($amountFocused)
                     .fixedSize()
@@ -316,13 +312,13 @@ struct QuickCaptureView: View {
             if showsCurrencyCode {
                 Text(model.draft.currencyCode)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .accessibilityHidden(true)
             }
             if let notice = model.currencyNotice {
                 Label(notice, systemImage: "info.circle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -350,24 +346,27 @@ struct QuickCaptureView: View {
                 Button { showAllCategories = true } label: { AllLinkLabel() }
                     .accessibilityLabel("All categories")
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 160 : 88), spacing: 8)], spacing: 8) {
+            // One under the other at the accessibility text sizes, with the symbol beside the name.
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isLarge ? 240 : 88), spacing: 8)], spacing: 8) {
                 ForEach(model.categoryShortcuts()) { c in
                     let selected = model.draft.categoryId == c.id
                     Button { model.selectCategory(selected ? nil : c.id) } label: {
                         // The symbol carries the category's colour; the name is in the label colour, because yellow,
                         // orange, green, mint and cyan text on white is far below 4.5:1.
-                        VStack(spacing: 4) {
+                        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+                        layout {
                             Image(systemName: c.symbol).font(.title3).accessibilityHidden(true)
                                 .foregroundStyle(selected ? Theme.onBrand : Theme.color(c.colorIdentifier))
                             Text(c.name).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
-                                .foregroundStyle(selected ? Theme.onBrand : Color.primary)
+                                .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 58)
                         .padding(4)
                         .background(selected ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(selected && model.provenance.categorySuggested ? Theme.onBrand.opacity(0.8) : Theme.stitch,
+                                .strokeBorder(selected && model.provenance.categorySuggested ? Theme.onBrand.opacity(0.8) : Theme.controlBorder,
                                               style: StrokeStyle(lineWidth: 1, dash: selected && model.provenance.categorySuggested ? [4, 3] : []))
                         }
                     }
@@ -380,18 +379,20 @@ struct QuickCaptureView: View {
         }
         .sheet(isPresented: $showAllCategories) {
             NavigationStack {
-                List(model.allCategories()) { c in
-                    Button {
-                        model.selectCategory(c.id)
-                        showAllCategories = false
-                    } label: {
-                        HStack {
-                            Label(c.name, systemImage: c.symbol).foregroundStyle(.primary)
-                            Spacer()
-                            if model.draft.categoryId == c.id { Image(systemName: "checkmark").foregroundStyle(Theme.brand) }
+                BrandList {
+                    ForEach(model.allCategories()) { c in
+                        Button {
+                            model.selectCategory(c.id)
+                            showAllCategories = false
+                        } label: {
+                            HStack {
+                                Label(c.name, systemImage: c.symbol).foregroundStyle(Theme.textPrimary)
+                                Spacer()
+                                if model.draft.categoryId == c.id { Image(systemName: "checkmark").foregroundStyle(Theme.brand) }
+                            }
                         }
+                        .accessibilityAddTraits(model.draft.categoryId == c.id ? .isSelected : [])
                     }
-                    .accessibilityAddTraits(model.draft.categoryId == c.id ? .isSelected : [])
                 }
                 .navigationTitle(model.labels.category ?? "Category")
                 .navigationBarTitleDisplayMode(.inline)
@@ -410,7 +411,7 @@ struct QuickCaptureView: View {
             }
             if model.activeMethods.isEmpty {
                 Text("No accounts yet. You can add them in Settings, or save without one.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -421,6 +422,7 @@ struct QuickCaptureView: View {
                         }
                     }
                 }
+                .scrollClipDisabled()
                 .accessibilityLabel(model.labels.source)
             }
         }
@@ -432,22 +434,22 @@ struct QuickCaptureView: View {
             Text(model.labels.destination ?? "To").font(.headline)
             Button { showDestinations = true } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: destinationSymbol).font(.title3).foregroundStyle(Theme.brand).frame(width: 28).accessibilityHidden(true)
+                    Image(systemName: destinationSymbol).font(.title3).foregroundStyle(Theme.brand).frame(minWidth: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.destinationTitle(model.destination) ?? "Choose where the money went")
                             .font(.body.weight(model.destination == nil ? .regular : .semibold))
-                            .foregroundStyle(model.destination == nil ? Color.secondary : Color.primary)
+                            .foregroundStyle(model.destination == nil ? Theme.textSecondary : Theme.textPrimary)
                         if let p = model.effectivePurpose {
-                            Text(p.title).font(.caption).foregroundStyle(.secondary)
+                            Text(p.title).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                 }
                 .padding(12)
                 .frame(minHeight: 52)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stitch) }
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.controlBorder) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(model.labels.destination ?? "To"), \(model.destinationTitle(model.destination) ?? "not chosen")")
@@ -465,7 +467,7 @@ struct QuickCaptureView: View {
 
     private var destinationPicker: some View {
         NavigationStack {
-            List {
+            BrandList {
                 ForEach(model.destinationGroups, id: \.group) { entry in
                     Section(entry.group.title) {
                         ForEach(entry.options) { o in
@@ -474,10 +476,10 @@ struct QuickCaptureView: View {
                                 showDestinations = false
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: o.symbol).foregroundStyle(Theme.brand).frame(width: 26).accessibilityHidden(true)
+                                    Image(systemName: o.symbol).foregroundStyle(Theme.brand).frame(minWidth: 26).accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(o.title).foregroundStyle(.primary)
-                                        if let sub = o.subtitle { Text(sub).font(.caption).foregroundStyle(.secondary) }
+                                        Text(o.title).foregroundStyle(Theme.textPrimary)
+                                        if let sub = o.subtitle { Text(sub).font(.caption).foregroundStyle(Theme.textSecondary) }
                                     }
                                     Spacer()
                                     if model.destination == o.destination { Image(systemName: "checkmark").foregroundStyle(Theme.brand) }
@@ -503,7 +505,7 @@ struct QuickCaptureView: View {
         if let label = model.labels.counterparty {
             let isPerson = label == "Person" || model.activity.isPersonalPayment
             VStack(alignment: .leading, spacing: 8) {
-                Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textSecondary)
                 TextField(model.labels.counterpartyPlaceholder,
                           text: isPerson ? Binding(get: { model.personName }, set: { model.setPersonName($0) })
                                          : Binding(get: { model.draft.merchant }, set: { model.setMerchant($0) }))
@@ -528,6 +530,7 @@ struct QuickCaptureView: View {
                             }
                         }
                     }
+                    .scrollClipDisabled()
                 }
             }
         }
@@ -537,19 +540,9 @@ struct QuickCaptureView: View {
     private var extrasSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !showDescription || !showNote {
-                HStack(spacing: 8) {
-                    if !showDescription {
-                        extraButton("Description", systemImage: "text.alignleft", id: "quickAdd.addDescription") {
-                            showDescription = true
-                            descriptionFocused = true
-                        }
-                    }
-                    if !showNote {
-                        extraButton("Note", systemImage: "note.text", id: "quickAdd.addNote") {
-                            showNote = true
-                            noteFocused = true
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { extraButtons }
+                    VStack(alignment: .leading, spacing: 8) { extraButtons }
                 }
             }
             if showDescription {
@@ -569,9 +562,25 @@ struct QuickCaptureView: View {
         }
     }
 
+    @ViewBuilder
+    private var extraButtons: some View {
+        if !showDescription {
+            extraButton("Description", systemImage: "text.alignleft", id: "quickAdd.addDescription") {
+                showDescription = true
+                descriptionFocused = true
+            }
+        }
+        if !showNote {
+            extraButton("Note", systemImage: "note.text", id: "quickAdd.addNote") {
+                showNote = true
+                noteFocused = true
+            }
+        }
+    }
+
     private func extraButton(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { action() }
+            withMotion(.expand) { action() }
         } label: {
             Label("+ \(title)", systemImage: systemImage)
                 .labelStyle(.titleAndIcon)
@@ -589,14 +598,14 @@ struct QuickCaptureView: View {
     private func extraField(_ title: String, prompt: String, systemImage: String, text: Binding<String>, focus: FocusState<Bool>.Binding,
                             multiline: Bool = false, remove: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 22).padding(.top, 12).accessibilityHidden(true)
+            Image(systemName: systemImage).foregroundStyle(Theme.textSecondary).frame(minWidth: 22).padding(.top, 12).accessibilityHidden(true)
             TextField(prompt, text: text, axis: multiline ? .vertical : .horizontal)
                 .lineLimit(multiline ? 1...4 : 1...1)
                 .focused(focus)
                 .padding(.vertical, 12)
                 .accessibilityLabel(title)
             Button(action: remove) {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 44, height: 44)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textDisabled).frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(title.lowercased())")
@@ -613,14 +622,14 @@ struct QuickCaptureView: View {
         if !choices.isEmpty && !(model.draft.type == .transfer && choices.count < 2) {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { showPurposes.toggle() }
+                    withMotion(.expand) { showPurposes.toggle() }
                 } label: {
                     HStack {
                         Text(purposeTitle).font(.subheadline.weight(.semibold))
                         if model.draft.type == .transfer, model.chosenPurpose == nil, model.destination != nil { SuggestedBadge() }
                         Spacer()
-                        Text(purposeSummary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        Image(systemName: showPurposes ? "chevron.up" : "chevron.down").font(.footnote).foregroundStyle(.secondary)
+                        Text(purposeSummary).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                        Image(systemName: showPurposes ? "chevron.up" : "chevron.down").font(.footnote).foregroundStyle(Theme.textSecondary)
                             .accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
@@ -640,7 +649,7 @@ struct QuickCaptureView: View {
                         }
                     }
                     Text("Zelle, Venmo or PayPal only say how money moved. You choose what it was for.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -695,11 +704,10 @@ struct QuickCaptureView: View {
             .pickerStyle(.segmented)
             Text("Payment breakdown").font(.subheadline.weight(.semibold))
             Toggle("I'll add the breakdown later", isOn: Binding(get: { model.addsBreakdownLater }, set: { model.setBreakdownLater($0) }))
-                .tint(Theme.brand)
                 .accessibilityIdentifier("quickAdd.breakdownLater")
             if model.addsBreakdownLater {
                 Text("The cash you paid is recorded now. What you owe changes only once you add the principal and interest from your statement.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             } else {
                 VStack(spacing: 8) {
                     breakdownField("Principal", $model.allocationText.principal, id: "allocation.principal")
@@ -718,12 +726,11 @@ struct QuickCaptureView: View {
     }
 
     private func breakdownField(_ title: String, _ value: Binding<String>, id: String) -> some View {
-        LabeledContent(title) {
-            TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+        TextRow(title) { stacked in
+            TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(stacked ? .leading : .trailing).monospacedDigit()
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(id)
         }
-        .frame(minHeight: 44)
     }
 
     @ViewBuilder
@@ -762,7 +769,7 @@ struct QuickCaptureView: View {
     private func handOffCard(_ title: String, systemImage: String, text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: systemImage).font(.headline)
-            Text(text).font(.subheadline).foregroundStyle(.secondary)
+            Text(text).font(.subheadline).foregroundStyle(Theme.textSecondary)
             Button(action: action) {
                 Text(button).font(.headline).frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Theme.onBrand)
             }
@@ -791,7 +798,7 @@ struct QuickCaptureView: View {
         let impact = model.impact
         if !impact.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("What this does").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                Text("What this does").font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary).textCase(.uppercase)
                 ForEach(impact) { line in
                     HStack(alignment: .firstTextBaseline) {
                         Text(line.label).font(.subheadline)
@@ -799,7 +806,7 @@ struct QuickCaptureView: View {
                         if let amount = line.amountMinorUnits {
                             Text(CurrencyMath.format(amount, currencyCode: model.draft.currencyCode)).font(.subheadline.monospacedDigit().weight(.semibold))
                         } else if let detail = line.detail {
-                            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                            Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.trailing)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -820,14 +827,14 @@ struct QuickCaptureView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(minHeight: 44)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
         }
         if model.showsRepaymentWarning {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Looks like a credit-card payment", systemImage: "exclamationmark.triangle.fill")
                     .font(.headline).foregroundStyle(Theme.warning)
                 Text("Card purchases are already counted when you make them. Recording the card payment as an expense would count that spending twice.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Button { model.convertToTransfer() } label: { Text("Record as Transfer Instead").foregroundStyle(Theme.onBrand) }
                     .buttonStyle(.borderedProminent).tint(Theme.warning)
             }
@@ -837,7 +844,7 @@ struct QuickCaptureView: View {
         if !duplicates.isEmpty {
             Label { Text(Self.duplicateText(duplicates)) } icon: { Image(systemName: "square.on.square") }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .accessibilityElement(children: .combine)
         }
     }
@@ -858,7 +865,7 @@ struct QuickCaptureView: View {
 
     private var favoritesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Frequent").font(.headline)
+            Text("Frequent").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(model.favorites) { f in
@@ -867,18 +874,19 @@ struct QuickCaptureView: View {
                                 Text(f.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 Text([model.categoryName(f.categoryId), model.methodName(f.paymentMethodId), f.looksMonthly ? "Monthly" : nil]
                                         .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
                             }
                             .padding(10)
                             .frame(minWidth: 120, minHeight: 52, alignment: .leading)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.stitch) }
+                            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.controlBorder) }
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Fills in the details. You still enter the amount.")
                     }
                 }
             }
+            .scrollClipDisabled()
             if let f = model.favorites.first(where: { fav in
                 model.entry.isEmpty && MerchantName.normalize(fav.merchant ?? fav.title) == MerchantName.normalize(model.draft.merchant.isEmpty ? model.draft.title : model.draft.merchant)
                     && !model.draft.merchant.isEmpty
@@ -893,8 +901,8 @@ struct QuickCaptureView: View {
     }
 
     private var detailsSection: some View {
-        DisclosureGroup(isExpanded: $showDetails) {
-            VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            ExpandableSection(isExpanded: $showDetails, identifier: "quickAdd.moreDetails") {
                 if model.draft.type == .income || model.draft.type == .expense {
                     Toggle(model.draft.type == .expense ? "Refund (reduces spending)" : "Reversal (reduces income)",
                            isOn: Binding(get: { model.draft.isRefund }, set: { model.setRefund($0) }))
@@ -914,28 +922,29 @@ struct QuickCaptureView: View {
                     Label("Speak Instead", systemImage: "mic").frame(minHeight: 44)
                 }
                 .accessibilityHint("Say or type what you paid. You review it before anything is saved.")
+            } label: {
+                Text("More details").font(.headline)
             }
-            .padding(.top, 8)
-        } label: {
-            Text("More details").font(.headline).frame(minHeight: 44)
         }
-        .tint(Theme.brand)
     }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Repeat a recent one").font(.headline)
+            Text("Repeat a recent one").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(model.recent, id: \.id) { r in
                 Button { model.applyRepeat(r) } label: {
-                    HStack {
-                        Image(systemName: "arrow.clockwise").foregroundStyle(Theme.brand).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.title).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
-                            Text(r.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                    AdaptiveRow {
+                        HStack {
+                            Image(systemName: "arrow.clockwise").foregroundStyle(Theme.brand).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.title).font(.subheadline).foregroundStyle(Theme.textPrimary).lineLimit(2)
+                                Text(r.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
+                            }
+                            .multilineTextAlignment(.leading)
                         }
-                        Spacer()
+                    } trailing: {
                         Text(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode))
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary).amountLine()
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -951,70 +960,45 @@ struct QuickCaptureView: View {
 
     private var keyboardShown: Bool { amountFocused || textFocused || descriptionFocused || noteFocused }
 
+    /// Save, with Later beside it when both fit and under it when they don't.
     private var bottomBar: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                // Closes the keyboard (the number pad has no return key). It sits in this bar rather than above the
-                // keyboard: on iOS 26 a keyboard toolbar button floats over the Save button.
-                if keyboardShown {
-                    Button { textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false } label: {
-                        Image(systemName: "keyboard.chevron.compact.down")
-                            .font(.headline)
-                            .frame(minWidth: 50, minHeight: 50)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Done")
-                    .accessibilityHint("Hides the keyboard.")
-                    .accessibilityIdentifier("quickAdd.keyboardDone")
+        BottomActionBar {
+            // A plain style with its own fill: the system's disabled prominent button is a pale grey that reads as
+            // no button at all, so before an amount it stays visibly the Save button and says what it needs.
+            let isActive = model.canSave || model.phase == .saving
+            Button { model.save() } label: {
+                SaveButtonLabel(title: isActive ? saveTitle : disabledSaveTitle, isActive: isActive, isWorking: model.phase == .saving)
+            }
+            .buttonStyle(PressFeedbackStyle(dimsWhenDisabled: false))
+            .disabled(!model.canSave)
+            // The visible words come first, so VoiceOver and Voice Control use what the button shows.
+            .accessibilityLabel(isActive ? saveTitle : "\(disabledSaveTitle), \(saveTitle)")
+            .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? model.obligationIssues.first?.errorDescription ?? "Enter an amount first."))
+            .accessibilityShowsLargeContentViewer { Text(isActive ? saveTitle : disabledSaveTitle) }
+            .accessibilityIdentifier("quickAdd.save")
+        } secondary: {
+            // Closes the keyboard (the number pad has no return key). It sits in this bar rather than above the
+            // keyboard: on iOS 26 a keyboard toolbar button floats over the Save button.
+            if keyboardShown {
+                Button { textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false } label: {
+                    SecondaryActionLabel(title: nil, systemImage: "keyboard.chevron.compact.down")
                 }
-                if model.offersSaveToInbox {
-                    Button { model.saveToInbox() } label: {
-                        Group {
-                            if dynamicTypeSize.isAccessibilitySize {
-                                Image(systemName: "tray.and.arrow.down")
-                            } else {
-                                Label("Later", systemImage: "tray.and.arrow.down")
-                            }
-                        }
-                        .font(.headline)
-                        .frame(minHeight: 50)
-                        .padding(.horizontal, 4)
-                    }
-                    .buttonStyle(.bordered)
+                .buttonStyle(PressFeedbackStyle())
+                .accessibilityLabel("Done")
+                .accessibilityHint("Hides the keyboard.")
+                .accessibilityShowsLargeContentViewer { Label("Done", systemImage: "keyboard.chevron.compact.down") }
+                .accessibilityIdentifier("quickAdd.keyboardDone")
+            }
+            if model.offersSaveToInbox {
+                Button { model.saveToInbox() } label: { SecondaryActionLabel(title: "Later", systemImage: "tray.and.arrow.down") }
+                    .buttonStyle(PressFeedbackStyle())
                     .disabled(!model.canSaveToInbox)
                     .accessibilityLabel("Finish later")
                     .accessibilityHint("Saves this to your Financial Inbox without recording it.")
-                }
-                // A plain style with its own fill: the system's disabled prominent button is a pale grey that reads as
-                // no button at all, so before an amount it stays visibly the Save button and says what it needs.
-                Button { model.save() } label: {
-                    HStack {
-                        if model.phase == .saving { ProgressView().tint(Theme.onBrand) }
-                        Text(model.canSave || model.phase == .saving ? saveTitle : disabledSaveTitle).font(.headline)
-                            .lineLimit(2).minimumScaleFactor(0.5).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    // Disabled: teal text on a pale teal tint (above 4.5:1 in both modes). The earlier white text on a
-                    // half-transparent teal was about 2:1, so "Enter an Amount" was hard to read.
-                    .foregroundStyle(model.canSave || model.phase == .saving ? Theme.onBrand : Theme.brandText)
-                    .background(model.canSave || model.phase == .saving ? Theme.brand : Theme.brand.opacity(0.14),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(!model.canSave)
-                // The visible words come first, so VoiceOver and Voice Control use what the button shows.
-                .accessibilityLabel(model.canSave || model.phase == .saving ? saveTitle : "\(disabledSaveTitle), \(saveTitle)")
-                .accessibilityHint(model.canSave ? "" : (model.issues.first?.message ?? model.obligationIssues.first?.errorDescription ?? "Enter an amount first."))
-                .accessibilityIdentifier("quickAdd.save")
+                    .accessibilityShowsLargeContentViewer { Label("Later", systemImage: "tray.and.arrow.down") }
+                    .accessibilityIdentifier("quickAdd.later")
             }
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .background(.bar)
-        // The bar sits above the keyboard: past this size it would leave no room for the form.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private var saveTitle: String {
@@ -1052,7 +1036,7 @@ struct QuickCaptureView: View {
             VStack(spacing: 4) {
                 Text("Saved").font(.title2.weight(.semibold))
                 Text("\(r.title), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode))")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 if let o = model.lastObligation {
                     Text(o.summary(now: .now, calendar: .current)).font(.subheadline).multilineTextAlignment(.center)
                 }
@@ -1070,18 +1054,12 @@ struct QuickCaptureView: View {
                     Label("Review", systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             Button("Done") { dismiss() }
                 .font(.headline)
                 .frame(minHeight: 44)
         }
-        .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.15).ignoresSafeArea())
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
-        .accessibilityAddTraits(.isModal)
+        .resultPanel()
     }
 
     /// A bill or subscription was set up without a payment, so it says so instead of "Saved".
@@ -1093,7 +1071,7 @@ struct QuickCaptureView: View {
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(kind == .bill ? "Bill Scheduled" : "Subscription Saved").font(.title2.weight(.semibold))
-                Text(title).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(title).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 if let o = model.lastObligation {
                     Text(o.summary(now: .now, calendar: .current)).font(.subheadline).multilineTextAlignment(.center)
                 }
@@ -1111,15 +1089,9 @@ struct QuickCaptureView: View {
                     Label("Add Another", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
         }
-        .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.15).ignoresSafeArea())
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
-        .accessibilityAddTraits(.isModal)
+        .resultPanel()
     }
 
     nonisolated static func inboxSummary(_ d: InboxDraftRecord) -> String {
@@ -1137,9 +1109,9 @@ struct QuickCaptureView: View {
             VStack(spacing: 4) {
                 Text("Saved to Inbox").font(.title2.weight(.semibold))
                 Text(Self.inboxSummary(d))
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 Text("It isn't recorded or counted until you finish it.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
             .accessibilityElement(children: .combine)
             Button { model.addAnother() } label: {
@@ -1150,13 +1122,7 @@ struct QuickCaptureView: View {
                 .font(.headline)
                 .frame(minHeight: 44)
         }
-        .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.15).ignoresSafeArea())
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
-        .accessibilityAddTraits(.isModal)
+        .resultPanel()
     }
 
     @ToolbarContentBuilder
@@ -1209,7 +1175,7 @@ struct QuickCaptureView: View {
 
     private func showEditor(_ route: TransactionEditorRoute?) {
         textFocused = false; amountFocused = false; descriptionFocused = false; noteFocused = false
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { fullEditor = route }
+        withMotion(.content) { fullEditor = route }
     }
 
     private func review(_ r: TransactionRecord) { showEditor(.edit(r)) }
@@ -1225,9 +1191,9 @@ struct QuickCaptureView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .foregroundStyle(selected ? Theme.onBrand : Color.primary)
+                .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
                 .background(selected ? Theme.brand : Theme.surface, in: Capsule())
-                .overlay { Capsule().strokeBorder(selected ? Color.clear : Theme.stitch) }
+                .overlay { Capsule().strokeBorder(selected ? Color.clear : Theme.controlBorder) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

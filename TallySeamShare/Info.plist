@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<!-- TallySeam is offered only when everything shared is an image, a PDF, a CSV (or TSV) or a text file, and there are
+			     1 to 10 of them (ShareLimits.maximumFilesPerShare). Web pages, contacts, videos and mixed selections don't offer it. -->
+			<key>NSExtensionActivationRule</key>
+			<string>SUBQUERY(extensionItems, $item, $item.attachments.@count &gt;= 1 AND $item.attachments.@count &lt;= 10 AND SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.comma-separated-values-text" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.tab-separated-values-text" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text").@count == $item.attachments.@count).@count == extensionItems.@count AND extensionItems.@count == 1</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

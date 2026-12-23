@@ -83,9 +83,9 @@ struct DailyAllowanceCard: View {
         NavigationLink { DailyAllowanceView(initialCurrency: report.currencyCode) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Daily Allowance", systemImage: "calendar.day.timeline.left").font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Label("Daily Allowance", systemImage: "calendar.day.timeline.left").font(.headline).labelStyle(.cardTitle)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                 }
                 let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
@@ -93,13 +93,16 @@ struct DailyAllowanceCard: View {
                     Text(AllowanceText.amount(report))
                         .font(.title2.weight(.bold).monospacedDigit())
                         .foregroundStyle(AllowanceText.color(report))
-                        .contentTransition(.numericText())
-                    Text(AllowanceText.headline(report)).font(.subheadline).foregroundStyle(.secondary)
+                        .amountLine()
+                        .amountTransition()
+                        .motion(.value, value: AllowanceText.amount(report))
+                    Text(AllowanceText.headline(report)).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if report.status != .budgetUsedUp, report.dailyAllowanceMinorUnits > 0 {
                     AllowanceTodayBar(report: report)
                 }
-                Text(AllowanceText.detail(report)).font(.footnote).foregroundStyle(.secondary)
+                Text(AllowanceText.detail(report)).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             .card()
         }
@@ -126,7 +129,7 @@ struct AllowanceTodayBar: View {
             }
         }
         .frame(height: 8)
-        .animation(.smooth, value: fraction)
+        .motion(.chart, value: fraction)
         .accessibilityHidden(true)
     }
 }
@@ -172,7 +175,7 @@ struct DailyAllowanceView: View {
         let records = personalRecords
         let all = reports(records)
         let report = all.first { $0.currencyCode == currency } ?? all[0]
-        List {
+        BrandList {
             if all.count > 1 {
                 Section {
                     Picker("Currency", selection: $currency) {
@@ -227,15 +230,17 @@ struct DailyAllowanceView: View {
     private func hero(_ r: DailyAllowanceReport) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(AllowanceText.headline(r)).font(.subheadline).foregroundStyle(.secondary)
+                Text(AllowanceText.headline(r)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Text(AllowanceText.amount(r))
                     .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
                     .foregroundStyle(AllowanceText.color(r))
-                    .contentTransition(.numericText())
+                    .amountLine()
+                    .amountTransition()
+                    .motion(.value, value: AllowanceText.amount(r))
                 if r.status != .budgetUsedUp {
                     AllowanceTodayBar(report: r)
                 }
-                Text(AllowanceText.detail(r)).font(.footnote).foregroundStyle(.secondary)
+                Text(AllowanceText.detail(r)).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
@@ -271,26 +276,26 @@ struct DailyAllowanceView: View {
     private func billsSection(_ r: DailyAllowanceReport) -> some View {
         Section {
             if r.upcomingBills.isEmpty {
-                Text("No bills are due for the rest of this month.").foregroundStyle(.secondary)
+                Text("No bills are due for the rest of this month.").foregroundStyle(Theme.textSecondary)
             }
             ForEach(r.upcomingBills) { line in
                 LabeledContent {
                     Text(line.amountMinorUnits.map { $0.money(r.currencyCode) } ?? "No amount")
                         .monospacedDigit()
-                        .foregroundStyle(line.amountMinorUnits == nil ? .secondary : .primary)
+                        .foregroundStyle(line.amountMinorUnits == nil ? Theme.textSecondary : Theme.textPrimary)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.title)
                         Text(line.isOverdue ? "Overdue since \(AllowanceText.day(line.dueDate, calendar: calendar))"
                              : "Due \(AllowanceText.day(line.dueDate, calendar: calendar))")
                             .font(.caption)
-                            .foregroundStyle(line.isOverdue ? Theme.warning : .secondary)
+                            .foregroundStyle(line.isOverdue ? Theme.warning : Theme.textSecondary)
                     }
                 }
             }
             ForEach(r.staleOverdueBills) { line in
                 LabeledContent {
-                    Text("Not included").foregroundStyle(.secondary)
+                    Text("Not included").foregroundStyle(Theme.textSecondary)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.title)
@@ -321,7 +326,7 @@ struct DailyAllowanceView: View {
                 Button { editingReserve = .edit(reserve) } label: {
                     LabeledContent(reserve.title, value: reserve.amountMinorUnits.money(reserve.currencyCode))
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.textPrimary)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     AskFirstDeleteButton(title: "Remove") { pendingRemove = reserve }
                 }
@@ -357,7 +362,7 @@ struct DailyAllowanceView: View {
             if let p = r.projection {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Projection, not a record", systemImage: "chart.line.uptrend.xyaxis").font(.subheadline.weight(.semibold))
-                    Text(projectionText(p, r)).font(.footnote).foregroundStyle(.secondary)
+                    Text(projectionText(p, r)).font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -365,7 +370,7 @@ struct DailyAllowanceView: View {
                 Label(r.otherCurrencyExpenseCount == 1 ? "1 expense this month in another currency isn't included. Nothing is converted."
                       : "\(r.otherCurrencyExpenseCount) expenses this month in other currencies aren't included. Nothing is converted.",
                       systemImage: "info.circle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -438,10 +443,10 @@ struct AllowanceMonthChart: View {
                     .lineStyle(p.series == "Spent" ? StrokeStyle(lineWidth: 3) : StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .interpolationMethod(.monotone)
             }
-            .chartForegroundStyleScale(["Spent": Theme.brand, "Even pace": Color.secondary, "Projection": Theme.warning])
+            .chartForegroundStyleScale(["Spent": Theme.brand, "Even pace": Theme.textSecondary, "Projection": Theme.warning])
             .chartXScale(domain: 1...max(2, report.daysInMonth))
             .chartYAxis { AxisMarks(position: .leading) }
-            .frame(height: 180)
+            .chartFrame(height: 180)
             .accessibilityLabel("Spending this month")
             .accessibilityValue("\(report.spentThisMonthMinorUnits.money(report.currencyCode)) spent so far, budget \(report.budgetMinorUnits.addingClamped(report.rolloverMinorUnits).money(report.currencyCode))")
         } header: {
@@ -484,7 +489,7 @@ struct ReserveEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField("Name, such as Birthday dinner", text: $title)
                         .textInputAutocapitalization(.sentences)

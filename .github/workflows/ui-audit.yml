@@ -2,9 +2,28 @@ name: UI audit
 
 # Full-app UI audit on the iPhone simulator: a crawl of every reachable screen with synthetic demo data
 # (light, dark, largest text size) and a new person's journey on a fresh install with edge-case input.
-# Screenshots and findings are uploaded as artifacts. Debug build, ad-hoc signing, no secrets.
+# Screenshots and findings are uploaded as artifacts. Debug build, no secrets.
+#
+# Signing is ad hoc ("Sign to Run Locally", the identity "-"), not off: with CODE_SIGNING_ALLOWED=NO Xcode puts no
+# entitlements into a simulator build, and the App Group the widgets, the Share extension and the watch use is not there.
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: "audit: every screen. visual: the visual review on three iPhone sizes, with a recording. features: the tests and pictures of every feature on iPhone and Apple Watch, and the gallery."
+        type: choice
+        options: [audit, visual, features]
+        default: audit
+      device:
+        description: "visual and features: which iPhone size."
+        type: choice
+        options: [all, small, standard, large]
+        default: all
+      part:
+        description: "visual only: the checks, the pictures (with the audit and the recording on the standard size), or both."
+        type: choice
+        options: [all, checks, pictures]
+        default: all
 
 concurrency:
   group: ui-audit-${{ github.run_id }}
@@ -22,6 +41,7 @@ env:
 jobs:
   audit:
     name: UI audit (${{ matrix.label }})
+    if: inputs.suite == 'audit'
     runs-on: macos-26
     timeout-minutes: 170
     strategy:
@@ -154,3 +174,391 @@ jobs:
         run: |
           cat build/logs/exits.txt
           ! grep -v "^exit 0 " build/logs/exits.txt
+
+  # Pictures, checks and a recording for a visual change (VisualRefinementUITests and SmartCheckInsUITests, then VisualReviewUITests), on a small, a standard and a large iPhone. Synthetic data only.
+  visual:
+    name: Visual review (${{ matrix.label }})
+    if: inputs.suite == 'visual'
+    runs-on: macos-26
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        label: ${{ fromJSON(inputs.device == 'all' && '["small","standard","large"]' || format('["{0}"]', inputs.device)) }}
+    env:
+      LABEL: ${{ matrix.label }}
+      # Small is the smallest screen iOS 17 and later run on.
+      DEVICE: com.apple.CoreSimulator.SimDeviceType.${{ fromJSON('{"small":"iPhone-SE-3rd-generation","standard":"iPhone-17-Pro","large":"iPhone-17-Pro-Max"}')[matrix.label] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Create and boot the simulator
+        id: sim
+        run: |
+          mkdir -p build/logs build/out
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          RUNTIME=$(xcrun simctl list runtimes --json | SDK="$SDK" python3 -c '
+          import json, os, sys
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")]
+          fit = [r for r in ios if [int(p) for p in r["version"].split(".")][:len(sdk)] <= sdk]
+          print(max(fit, key=lambda r: [int(p) for p in r["version"].split(".")])["identifier"])')
+          UDID=$(xcrun simctl create "Visual $LABEL" "$DEVICE" "$RUNTIME")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "$LABEL: $DEVICE on $RUNTIME" | tee build/out/device.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/build.log | grep -E "error:|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build/logs/build.log
+
+      - name: Run the visual review
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          PART: ${{ inputs.part }}
+        run: |
+          failed=0
+          run() {
+            xcodebuild test-without-building \
+              -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath build/DerivedData \
+              -resultBundlePath "build/Visual-$1.xcresult" \
+              -parallel-testing-enabled NO \
+              -only-testing:"TallySeamUITests/$2" \
+              CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+              > "build/logs/visual-$1.log" 2>&1 && rc=0 || rc=$?
+            echo "exit $rc for $2" | tee -a build/out/exits.txt
+            grep -E "AUDIT\|(ISSUE|SKIP)|error:|Test Case .*(passed|failed)" "build/logs/visual-$1.log" | head -200 || true
+            return "$rc"
+          }
+          if [ "$PART" != pictures ]; then
+            run rules VisualRefinementUITests || failed=1
+            # Smart Check-Ins: its checks take the pictures too.
+            run checkins SmartCheckInsUITests || failed=1
+          fi
+          if [ "$PART" = checks ]; then exit "$failed"; fi
+          for t in testLight testDark testLightLargestText testDarkLargestText; do
+            run "$t" "VisualReviewUITests/$t" || failed=1
+          done
+          if [ "$LABEL" = standard ]; then
+            run audit VisualReviewUITests/testAccessibilityAudit || failed=1
+            record() {
+              xcrun simctl io "$UDID" recordVideo --codec h264 --force "build/out/$1.mp4" &
+              recorder=$!
+              run "$1" "$2" || failed=1
+              kill -INT "$recorder"; wait "$recorder" || true
+            }
+            record motion VisualReviewUITests/testMotion
+            record checkins-motion SmartCheckInsUITests/testMotion
+            # The same once more with Reduce Motion on.
+            xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+            record checkins-reduced-motion SmartCheckInsUITests/testMotion
+          fi
+          exit "$failed"
+
+      - name: Export pictures and logs
+        if: always()
+        run: |
+          for r in build/Visual-*.xcresult; do
+            [ -d "$r" ] || continue
+            n=$(basename "$r" .xcresult)
+            xcrun xcresulttool export attachments --path "$r" --output-path "build/out/$n" || true
+          done
+          grep -h "AUDIT|" build/logs/visual-*.log > build/out/audit-lines.txt || true
+          cp build/logs/*.log build/out/ 2>/dev/null || true
+
+      - name: Upload the visual review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-review-${{ matrix.label }}
+          path: build/out
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Every feature test on a small, a standard and a large iPhone, in parallel parts. Synthetic data only.
+  features:
+    name: Features (${{ matrix.label }}, ${{ matrix.part }})
+    if: inputs.suite == 'features'
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        label: ${{ fromJSON(inputs.device == 'all' && '["small","standard","large"]' || format('["{0}"]', inputs.device)) }}
+        part: [dashboard, system, capture, looks]
+    env:
+      LABEL: ${{ matrix.label }}
+      # The names people know, also used by the gallery. The iPhone SE has the smallest screen iOS 17 and later run on.
+      DEVICE: ${{ fromJSON('{"small":"iPhone SE (3rd generation)","standard":"iPhone 17 Pro","large":"iPhone 17 Pro Max"}')[matrix.label] }}
+      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests"}')[matrix.part] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A class that is not there would run no test and still pass.
+      - name: Check that every test class exists
+        run: |
+          for c in $CLASSES; do
+            grep -qE "class $c\b" TallySeamUITests/*.swift || { echo "::error::TallySeamUITests has no class $c"; exit 1; }
+          done
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Create and boot the simulator
+        id: sim
+        run: |
+          mkdir -p build/logs build/out
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          RUNTIME=$(xcrun simctl list runtimes --json | SDK="$SDK" python3 -c '
+          import json, os, sys
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")]
+          number = lambda r: [int(p) for p in r["version"].split(".")]
+          fit = sorted((r for r in ios if number(r)[:len(sdk)] <= sdk), key=number)
+          print("Installed iOS runtimes:", ", ".join(r["version"] for r in fit), file=sys.stderr)
+          print(fit[-1]["identifier"])')
+          UDID=$(xcrun simctl create "$DEVICE" "$DEVICE" "$RUNTIME")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "$DEVICE" > build/out/device.txt
+          echo "$LABEL: $DEVICE on $RUNTIME"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/build.log | grep -E "error:|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build/logs/build.log
+
+      # In a simulator build Xcode links the entitlements into the program itself.
+      - name: Check that the App Groups are in the build
+        run: |
+          APP=build/DerivedData/Build/Products/Debug-iphonesimulator/TallySeam.app
+          for PROGRAM in TallySeam PlugIns/TallySeamWidgets.appex/TallySeamWidgets PlugIns/TallySeamShare.appex/TallySeamShare; do
+            grep -qa "com.apple.security.application-groups" "$APP/$PROGRAM" \
+              || { echo "::error::$PROGRAM was built without its App Group"; exit 1; }
+          done
+
+      - name: Run the feature tests
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          failed=0
+          run() {
+            xcodebuild test-without-building \
+              -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath build/DerivedData \
+              -resultBundlePath "build/Features-$1.xcresult" \
+              -parallel-testing-enabled NO \
+              -only-testing:"TallySeamUITests/$2" \
+              CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+              > "build/logs/features-$1.log" 2>&1 && rc=0 || rc=$?
+            echo "exit $rc for $2" | tee -a build/out/exits.txt
+            grep -E "AUDIT\|(ISSUE|SKIP)|error:|Test Case .*(passed|failed)" "build/logs/features-$1.log" | head -200 || true
+            return "$rc"
+          }
+          # A short recording: only the tests made for it, once more, on the standard iPhone.
+          record() {
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "build/out/$1.mp4" &
+            recorder=$!
+            run "$1" "$2" || failed=1
+            kill -INT "$recorder"; wait "$recorder" || true
+          }
+          for c in $CLASSES; do
+            run "$c" "$c" || failed=1
+            if [ "$LABEL" = standard ] && grep -lE "class $c\b" TallySeamUITests/*.swift | xargs grep -q "func testMotion("; then
+              record "$c-motion" "$c/testMotion"
+            fi
+          done
+          exit "$failed"
+
+      - name: Export pictures and logs
+        if: always()
+        run: |
+          for r in build/Features-*.xcresult; do
+            [ -d "$r" ] || continue
+            n=$(basename "$r" .xcresult)
+            xcrun xcresulttool export attachments --path "$r" --output-path "build/out/$n" || true
+          done
+          cp build/logs/*.log build/out/ 2>/dev/null || true
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: features-${{ matrix.label }}-${{ matrix.part }}
+          path: build/out
+          if-no-files-found: warn
+          retention-days: 14
+
+  # TallySeam on a small and a large Apple Watch: tools/ci_watch_screens.sh opens each screen of the watch app with
+  # sample data and takes the pictures.
+  watch-screens:
+    name: Features (Apple Watch)
+    if: inputs.suite == 'features'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build the watch app and its complications
+        run: |
+          set -o pipefail
+          mkdir -p build/logs
+          xcodebuild build \
+            -project "$PROJECT" -scheme TallySeamWatch -configuration Debug \
+            -destination "generic/platform=watchOS Simulator" -derivedDataPath build/WatchData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/watch.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/logs/watch.log
+
+      - name: Take the Apple Watch pictures
+        env:
+          OUT: build/watch-screens
+        run: |
+          mkdir -p "$OUT"
+          if [ ! -f tools/ci_watch_screens.sh ]; then
+            echo "::warning::tools/ci_watch_screens.sh is not there yet, so there are no Apple Watch pictures"; exit 0
+          fi
+          sh tools/ci_watch_screens.sh build/WatchData/Build/Products/Debug-watchsimulator/TallySeamWatch.app "$OUT"
+          [ -n "$(find "$OUT" -name '*.png')" ] || { echo "::error::No Apple Watch picture was taken"; exit 1; }
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: features-watch
+          path: build/watch-screens
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The unit tests on the oldest iOS the runner has. TallySeam supports iOS 17, but the runner images keep only recent
+  # versions, so this says which one it really was.
+  oldest-ios:
+    name: Unit tests on the oldest iOS available
+    if: inputs.suite == 'features'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick an iPhone with the oldest iOS
+        id: sim
+        run: |
+          mkdir -p build/logs
+          xcrun simctl list devices available --json > build/simulators.json
+          python3 - <<'PY'
+          import json, os, sys
+          data = json.load(open("build/simulators.json"))["devices"]
+          version = lambda key: [int(p) for p in key.rsplit("iOS-", 1)[-1].split("-")]
+          for runtime in sorted((k for k in data if "SimRuntime.iOS-" in k and version(k) >= [17]), key=version):
+              for device in data[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      name = ".".join(map(str, version(runtime)))
+                      print(f"::notice title=Oldest iOS on this runner::iOS {name} ({device['name']}); TallySeam supports iOS 17 and later")
+                      with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                          out.write(f"udid={device['udid']}\n")
+                      sys.exit(0)
+          sys.exit("no iPhone simulator found")
+          PY
+
+      - name: Run the unit tests
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme TallySeam -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/test.log | grep -E "error:|Executed|TEST" || { python3 tools/ci_annotate.py build/logs/test.log; exit 1; }
+
+  gallery:
+    name: Feature gallery
+    needs: [features, watch-screens]
+    # Also after a failed test: its pictures say so.
+    if: always() && inputs.suite == 'features'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: features-*
+          path: build/features
+
+      - name: Build the gallery
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          VERSION=$(sed -nE 's/^ *MARKETING_VERSION: "?([0-9.]+)"?.*$/\1/p' project.yml)
+          python3 tools/build_feature_gallery.py --input build/features --source "Version $VERSION, commit ${SOURCE_SHA:0:7}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The artifact is the ZIP: the folder with index.html and every picture.
+      - name: Upload the gallery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feature-completion
+          path: artifacts/feature-completion
+          retention-days: 30

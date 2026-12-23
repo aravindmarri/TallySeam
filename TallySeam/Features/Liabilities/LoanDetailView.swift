@@ -57,7 +57,7 @@ struct LoanDetailView: View {
         let plan = LoanProjection.plan(loan: loan, balance: balance, rateChanges: ledger.rateChanges, now: now, calendar: calendar)
         let payments = ledger.payments.filter { $0.loanId == loan.id }.sorted { $0.date > $1.date }
         let events = ledger.events.filter { $0.loanId == loan.id }.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
-        return List {
+        return BrandList {
             Section { LoanHeaderCard(loan: loan, balance: balance, rateText: LoanText.rate(loan, changes: ledger.rateChanges, now: now)) }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -182,7 +182,7 @@ struct LoanDetailView: View {
         switch plan {
         case .manual(let reason):
             Section {
-                Label(reason, systemImage: "hand.raised").font(.footnote).foregroundStyle(.secondary)
+                Label(reason, systemImage: "hand.raised").font(.footnote).foregroundStyle(Theme.textSecondary)
             } header: {
                 Text("Tracked by Hand")
             }
@@ -203,7 +203,7 @@ struct LoanDetailView: View {
                         Label("Extra Payment Simulator", systemImage: "slider.horizontal.3")
                     }
                 case .failure(let problem):
-                    Label(problem.message, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                    Label(problem.message, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             } header: {
                 Text("Estimate")
@@ -240,7 +240,7 @@ struct LoanDetailView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(e.kind.title)
-                        Text(e.note.isEmpty ? LoanText.day(e.date) : "\(LoanText.day(e.date)) · \(e.note)").font(.caption).foregroundStyle(.secondary)
+                        Text(e.note.isEmpty ? LoanText.day(e.date) : "\(LoanText.day(e.date)) · \(e.note)").font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -326,28 +326,29 @@ struct LoanHeaderCard: View {
         let progress = balance.flatMap { LoanMath.progress(original: loan.originalPrincipalMinorUnits, current: $0.principalMinorUnits) }
         VStack(alignment: .leading, spacing: 10) {
             Label(loan.lender.isEmpty ? loan.kind.title : "\(loan.kind.title) · \(loan.lender)", systemImage: loan.kind.symbol)
-                .font(.subheadline).foregroundStyle(Theme.onBrand.opacity(0.9))
+                .font(.subheadline).foregroundStyle(Color.white.opacity(0.9))
             if !loan.status.isOpen {
                 Label(loan.status == .paidOff ? "Paid off. Well done." : "Closed", systemImage: "checkmark.seal.fill")
-                    .font(.title2.weight(.bold)).foregroundStyle(Theme.onBrand)
+                    .font(.title2.weight(.bold)).foregroundStyle(Color.white)
             }
             Text(balance.map { $0.principalMinorUnits.loanMoney(loan.currencyCode) } ?? "No balance yet")
-                .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Theme.onBrand)
+                .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Color.white)
                 .minimumScaleFactor(0.5).lineLimit(1)
             if let b = balance {
                 Text(b.principalPaidSinceReport > 0 || b.otherChangesSinceReport != 0
                      ? "Balance reported \(LoanText.day(b.reportedOn)), with confirmed changes since"
                      : "Balance as of \(LoanText.day(b.reportedOn))")
-                    .font(.caption).foregroundStyle(Theme.onBrand.opacity(0.85))
+                    .font(.caption).foregroundStyle(Color.white.opacity(0.85))
             }
             if let progress {
                 ProgressView(value: NSDecimalNumber(decimal: progress).doubleValue)
-                    .tint(Theme.onBrand)
+                    .tint(Color.white)
                     .accessibilityLabel("Repaid")
                     .accessibilityValue(LoanText.percent(progress))
-                Text("\(LoanText.percent(progress)) of the original amount repaid").font(.caption).foregroundStyle(Theme.onBrand.opacity(0.85))
+                    .motion(.chart, value: progress)
+                Text("\(LoanText.percent(progress)) of the original amount repaid").font(.caption).foregroundStyle(Color.white.opacity(0.85))
             }
-            Text(rateText).font(.caption).foregroundStyle(Theme.onBrand.opacity(0.85))
+            Text(rateText).font(.caption).foregroundStyle(Color.white.opacity(0.85))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .hero()
@@ -373,7 +374,7 @@ struct LoanPaymentRow: View {
             }
             if let a = payment.allocation {
                 Text("Principal \(a.principalMinorUnits.loanMoney(currencyCode)) · Interest \(a.interestMinorUnits.loanMoney(currencyCode))\(a.spendingMinorUnits > a.interestMinorUnits ? " · Other \(a.spendingMinorUnits.subtractingClamped(a.interestMinorUnits).loanMoney(currencyCode))" : "")")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             } else {
                 Label("Needs a breakdown. Swipe to add it.", systemImage: "chart.pie").font(.caption).foregroundStyle(Theme.brand)
             }
@@ -396,7 +397,7 @@ struct PrincipalInterestBar: View {
                 HStack(spacing: 2) {
                     Rectangle().fill(Theme.brand).frame(width: geo.size.width * Double(principal) / total)
                     Rectangle().fill(Theme.ringBalance).frame(width: geo.size.width * Double(interest) / total)
-                    Rectangle().fill(Color.secondary.opacity(0.5))
+                    Rectangle().fill(Theme.textSecondary.opacity(0.5))
                 }
                 .clipShape(Capsule())
             }
@@ -404,7 +405,7 @@ struct PrincipalInterestBar: View {
             HStack(spacing: 12) {
                 legend("Principal", Theme.brand, symbol: "circle.fill")
                 legend("Interest", Theme.ringBalance, symbol: differentiate ? "square.fill" : "circle.fill")
-                if other > 0 { legend("Other", .secondary, symbol: differentiate ? "triangle.fill" : "circle.fill") }
+                if other > 0 { legend("Other", Theme.textSecondary, symbol: differentiate ? "triangle.fill" : "circle.fill") }
             }
             .font(.caption)
         }
@@ -414,7 +415,7 @@ struct PrincipalInterestBar: View {
     }
 
     private func legend(_ title: String, _ color: Color, symbol: String) -> some View {
-        Label { Text(title).foregroundStyle(.secondary) } icon: { Image(systemName: symbol).font(.system(size: 8)).foregroundStyle(color) }
+        Label { Text(title).foregroundStyle(Theme.textSecondary) } icon: { Image(systemName: symbol).font(.system(size: 8)).foregroundStyle(color) }
     }
 }
 
@@ -458,7 +459,7 @@ struct LoanBalanceChartSection: View {
                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     }
                 }
-                .frame(height: 180)
+                .chartFrame(height: 180)
                 .accessibilityLabel("Loan balance over time")
                 .accessibilityValue(summary)
                 if !projected.isEmpty { Toggle("Show estimate", isOn: $showProjection) }

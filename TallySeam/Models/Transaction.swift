@@ -43,6 +43,8 @@ enum TransactionSource: String, Codable, Sendable {
     /// Recorded from a payment draft that a Shortcuts payment automation captured and the user then
     /// confirmed (Momentum Phase 10, Tally Tap). No schema change.
     case shortcutsPayment
+    /// Recorded from what the user gave the "Add an Entry" action in Siri or Shortcuts and then reviewed. No schema change.
+    case siri
 
     /// Unknown values (from a newer app version's backup) read as `.manual` instead of failing the import.
     var displayName: String {
@@ -53,6 +55,7 @@ enum TransactionSource: String, Codable, Sendable {
         case .statementImport: "Statement import"
         case .screenshot: "Screenshot"
         case .voice: "Voice"
+        case .siri: "Siri or Shortcuts"
         case .shortcutsPayment: "Shortcuts payment capture"
         }
     }

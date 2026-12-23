@@ -61,7 +61,8 @@ enum TallyConfidenceLoader {
 final class TallyConfidenceModel {
     struct Key: Hashable {
         var generation: Int
-        var periodStart: Date
+        /// The whole period: a year and its January begin on the same day.
+        var period: DateRange
         var currencyCode: String
         var day: Date
         var transactionCount: Int

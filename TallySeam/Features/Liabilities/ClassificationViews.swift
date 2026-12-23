@@ -42,7 +42,7 @@ struct TransactionPurposeSection: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(e.purpose == .unclassified ? "No purpose set" : e.purpose.title).font(.body.weight(.medium))
-                        Text(e.headline).font(.footnote).foregroundStyle(.secondary)
+                        Text(e.headline).font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 } icon: {
                     Image(systemName: e.purpose.symbol).foregroundStyle(Theme.brand)
@@ -57,7 +57,7 @@ struct TransactionPurposeSection: View {
                 if direction == .moneyIn { LabeledContent("Counts as income", value: e.incomeMinorUnits.loanMoney(code)) }
                 if e.debtReductionMinorUnits > 0 { LabeledContent("Reduces what you owe", value: e.debtReductionMinorUnits.loanMoney(code)) }
                 if let needs = e.needsConfirmation {
-                    Label(needs, systemImage: "hand.point.right").font(.footnote).foregroundStyle(.secondary)
+                    Label(needs, systemImage: "hand.point.right").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 if let payment {
                     Button(payment.allocation == nil ? "Enter Breakdown" : "Change Breakdown") { paymentRoute = .allocate(paymentId: payment.id) }
@@ -161,16 +161,16 @@ struct PurposePickerView: View {
         let others = TransactionPurpose.choices(for: direction)
             .filter { !offered.contains($0) && !Self.loanPaymentPurposes.subtracting([.loanPayment]).contains($0) }
         NavigationStack {
-            List {
+            BrandList {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(record.merchant ?? record.title).font(.headline)
                         Text("\(record.amountMinorUnits.loanMoney(record.currencyCode)) · \(LoanText.day(record.transactionDate))")
-                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.subheadline).foregroundStyle(Theme.textSecondary).monospacedDigit()
                     }
                     if let channel = question?.channel ?? PaymentChannel.detect(in: record) {
                         Label("Sent through \(channel.title). That shows how the money moved, not what it was for.", systemImage: "arrow.left.arrow.right")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 Section(question?.prompt ?? "What was this for?") {
@@ -213,8 +213,8 @@ struct PurposePickerView: View {
         } label: {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.title).foregroundStyle(.primary)
-                    if let evidence = s.evidence { Text(evidence).font(.caption).foregroundStyle(.secondary) }
+                    Text(s.title).foregroundStyle(Theme.textPrimary)
+                    if let evidence = s.evidence { Text(evidence).font(.caption).foregroundStyle(Theme.textSecondary) }
                 }
             } icon: {
                 Image(systemName: s.purpose.symbol).foregroundStyle(Theme.brand)
@@ -272,10 +272,10 @@ private struct PurposeDetailView: View {
     }
 
     var body: some View {
-        Form {
+        BrandForm {
             Section {
                 Label(purpose.title, systemImage: purpose.symbol).font(.headline)
-                Text(purpose.explanation).font(.footnote).foregroundStyle(.secondary)
+                Text(purpose.explanation).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             if debtDirection != nil { debtSection } else if purpose == .loanDisbursement { loanSection } else {
                 if purpose.canLinkExpense { expenseSection }
@@ -333,7 +333,7 @@ private struct PurposeDetailView: View {
                 Text(purpose == .loanRepaymentReceived
                      ? "There is no open record of money you lent in \(code). Add it under Loans & Debts › Lent & Borrowed first, then come back."
                      : "There is no open record of money you borrowed in \(code). Add it under Loans & Debts › Lent & Borrowed first, then come back.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             } else {
                 Picker(purpose == .loanRepaymentReceived ? "Repayment from" : "Repayment to", selection: $debtId) {
                     Text("Choose").tag(UUID?.none)
@@ -351,7 +351,7 @@ private struct PurposeDetailView: View {
         let loans = ledger.loans.filter { $0.currencyCode == code }.sorted { $0.name < $1.name }
         return Section {
             if loans.isEmpty {
-                Text("Add the loan under Loans & Debts first, then come back.").font(.footnote).foregroundStyle(.secondary)
+                Text("Add the loan under Loans & Debts first, then come back.").font(.footnote).foregroundStyle(Theme.textSecondary)
             } else {
                 Picker("Loan", selection: $loanId) {
                     Text("Choose").tag(UUID?.none)
@@ -438,13 +438,13 @@ struct ReimbursementsView: View {
         let report = LedgerReporting.reimbursements(relevantRecords(ledger), ledger: ledger)
         let waiting = report.lines.filter { $0.outstandingMinorUnits > 0 }
         let done = report.lines.filter { $0.outstandingMinorUnits == 0 }
-        List {
+        BrandList {
             if report.lines.isEmpty && report.unlinked.isEmpty {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Reimbursements", systemImage: "arrow.uturn.backward.circle").font(.headline)
                         Text("When someone will pay you back for an expense, open the expense and set its purpose to “Expense to be reimbursed”. When the money arrives, set that transaction's purpose to “Reimbursement” and link the expense.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                     .padding(.vertical, 4)
                 }
@@ -468,7 +468,7 @@ struct ReimbursementsView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.merchant ?? r.title)
-                                    Text(LoanText.day(r.transactionDate)).font(.caption).foregroundStyle(.secondary)
+                                    Text(LoanText.day(r.transactionDate)).font(.caption).foregroundStyle(Theme.textSecondary)
                                 }
                             }
                         }
@@ -498,9 +498,9 @@ struct ReimbursementsView: View {
                     Text(line.grossMinorUnits.loanMoney(code)).monospacedDigit()
                 }
                 Text("Paid back \(line.reimbursedMinorUnits.loanMoney(code)) · Your cost \(line.netMinorUnits.loanMoney(code))")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
                 if line.outstandingMinorUnits > 0 {
-                    Text("Still expected \(line.outstandingMinorUnits.loanMoney(code))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text("Still expected \(line.outstandingMinorUnits.loanMoney(code))").font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
                 }
             }
             .accessibilityElement(children: .combine)
@@ -553,7 +553,7 @@ struct PurposeReviewSection: View {
                                     Text(item.record.amountMinorUnits.loanMoney(item.record.currencyCode)).monospacedDigit()
                                 }
                                 Text("Possibly: \(item.suggestion.title)").font(.subheadline)
-                                if let evidence = item.suggestion.evidence { Text(evidence).font(.caption).foregroundStyle(.secondary) }
+                                if let evidence = item.suggestion.evidence { Text(evidence).font(.caption).foregroundStyle(Theme.textSecondary) }
                             }
                             .accessibilityElement(children: .combine)
                         }

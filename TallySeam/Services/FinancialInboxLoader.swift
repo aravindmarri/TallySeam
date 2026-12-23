@@ -68,7 +68,7 @@ enum FinancialInboxLoader {
     /// transactions for duplicates; and the session's files. Never the whole history at once.
     static func input(context: ModelContext, documents: [ImportedDocument], readingMessage: String?, dismissed: Set<String>,
                       statementRepository: StatementRepository, now: Date, calendar: Calendar,
-                      screenshots: [ScreenshotImportItem] = [],
+                      screenshots: [ScreenshotImportItem] = [], shared: [SharedItemsCenter.Item] = [],
                       config: ReconciliationConfig = ReconciliationConfig()) throws -> FinancialInboxInput {
         var input = FinancialInboxInput(now: now, calendar: calendar)
         input.receipts = try receipts(context: context, calendar: calendar, config: config)
@@ -81,7 +81,14 @@ enum FinancialInboxLoader {
         input.duplicates = try duplicatePairs(context: context, now: now, calendar: calendar)
         input.dismissed = dismissed
         input.screenshots = screenshots.map(screenshotInput)
+        input.sharedFiles = shared.map(sharedFileInput)
         return input
+    }
+
+    /// A shared file that waits. One that is open already is in the session's files or screenshots, so it isn't passed in.
+    static func sharedFileInput(_ item: SharedItemsCenter.Item) -> InboxSharedFileInput {
+        InboxSharedFileInput(id: item.id, name: item.file.name, format: item.file.format.title, byteCount: item.file.byteCount, kind: item.file.kind,
+                             sharedAt: item.file.sharedAt, expiresAt: item.file.expiresAt, problem: item.problem)
     }
 
     // MARK: Screenshots (Phase 8)
@@ -238,6 +245,8 @@ final class FinancialInboxModel {
         var isReading: Bool
         /// The session's screenshot list (Phase 8).
         var screenshotsVersion = 0
+        /// Files shared from another app.
+        var sharedVersion = 0
     }
 
     private(set) var snapshot: FinancialInboxSnapshot?

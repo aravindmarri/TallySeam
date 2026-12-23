@@ -35,7 +35,7 @@ struct CaptureEvidenceView<Value: Equatable & Sendable>: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(field.state.needsUser ? Theme.warning : Theme.brand)
                 ForEach(field.reasons, id: \.self) { reason in
-                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                    Text(reason).font(.caption).foregroundStyle(Theme.textSecondary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -55,7 +55,7 @@ struct CaptureStatusSection: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(classification.title).font(.headline)
-                    Text("Status: \(review.status.title)").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Status: \(review.status.title)").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
             } icon: {
                 Image(systemName: review.status.neverRecorded || review.status.isWaiting ? review.status.systemImage
@@ -99,7 +99,7 @@ struct CaptureAmountSection: View {
                     .keyboardType(.decimalPad)
                     .font(.title.weight(.semibold).monospacedDigit())
                     .accessibilityLabel("Amount")
-                Text(code).foregroundStyle(.secondary)
+                Text(code).foregroundStyle(Theme.textSecondary)
             }
             CaptureEvidenceView(field: review.amountField, settled: review.settled.contains(.amount) || review.amountTypedByUser)
             if review.amountField.options.count > 1 && showsChoices {
@@ -122,7 +122,7 @@ struct CaptureAmountSection: View {
             }
             ForEach(Array(review.extraction.components.enumerated()), id: \.offset) { _, component in
                 LabeledContent(component.role.label, value: CurrencyMath.format(component.minorUnits, currencyCode: code))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text("Amount")
@@ -255,10 +255,10 @@ struct CaptureNameSection: View {
                 } label: {
                     Label("Use “\(insight.merchantName)”", systemImage: "text.badge.checkmark")
                 }
-                Text(insight.explanation).font(.caption).foregroundStyle(.secondary)
+                Text(insight.explanation).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             if rejectedSuggestion {
-                Text("No suggestion uses only words you said, so the name is unchanged.").font(.caption).foregroundStyle(.secondary)
+                Text("No suggestion uses only words you said, so the name is unchanged.").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             if !name.isEmpty && nameInsight == nil && !rejectedSuggestion {
                 Button { suggestName() } label: {
@@ -356,7 +356,7 @@ struct CapturePaymentSection: View {
                 }
             }
             if let note = review.paymentMethodNote {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text(isTransfer ? "Accounts" : "Payment Method")

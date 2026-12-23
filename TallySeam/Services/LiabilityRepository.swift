@@ -245,7 +245,9 @@ final class LiabilityRepository {
             let typedNotes = draft.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             var t = TransactionRecord(transactionDate: draft.date, createdAt: now, updatedAt: now, amountMinorUnits: draft.amountMinorUnits,
                                       currencyCode: record.currencyCode, merchant: record.lender.isEmpty ? nil : record.lender,
-                                      title: typedTitle.isEmpty ? "\(record.name) payment" : typedTitle,
+                                      title: typedTitle.isEmpty
+                                        ? MovementTitle.fallback(type: .expense, isRefund: false, categoryName: nil, purpose: .loanPayment, loanName: record.name)
+                                        : typedTitle,
                                       notes: typedNotes.isEmpty ? nil : typedNotes, transactionType: .expense,
                                       paymentMethodId: draft.paymentMethodId ?? record.paymentMethodId)
             if !draft.allowsSameDayDuplicate, try hasSameDayPayment(loanId: record.id, amountMinorUnits: draft.amountMinorUnits, on: draft.date) {
@@ -834,54 +836,12 @@ final class LiabilityRepository {
     // MARK: Integrity
 
     /// Every broken link in the stored rows, as plain sentences. Empty when everything agrees. Asserted by the tests after each flow.
-    /// It only reads.
-    func integrityIssues() throws -> [String] {
-        var issues: [String] = []
-        let transactions = Dictionary(try context.fetch(FetchDescriptor<MoneyTransaction>()).map { ($0.id, $0.record) }, uniquingKeysWith: { a, _ in a })
-        let loans = Dictionary(try context.fetch(FetchDescriptor<LoanAccount>()).map { ($0.id, $0.record) }, uniquingKeysWith: { a, _ in a })
-        let debts = Set(try context.fetch(FetchDescriptor<PersonalDebt>()).map(\.id))
-        let payments = try context.fetch(FetchDescriptor<LoanPayment>())
-        let classifications = try context.fetch(FetchDescriptor<TransactionClassification>())
-        if Set(payments.map(\.transactionId)).count != payments.count { issues.append("A transaction is linked to more than one loan payment.") }
-        if Set(classifications.map(\.transactionId)).count != classifications.count { issues.append("A transaction has more than one purpose.") }
-        let purposeByTransaction = Dictionary(classifications.map { ($0.transactionId, $0) }, uniquingKeysWith: { a, _ in a })
-        for p in payments {
-            guard let loan = loans[p.loanId] else { issues.append("A loan payment points at a loan that doesn't exist."); continue }
-            guard let t = transactions[p.transactionId] else { issues.append("A loan payment points at a transaction that doesn't exist."); continue }
-            if t.currencyCode != loan.currencyCode { issues.append("A loan payment is in a different currency from its loan.") }
-            if let a = p.allocation, !a.isValid(forPayment: t.amountMinorUnits) { issues.append("A loan payment's parts don't add up to its amount.") }
-            if purposeByTransaction[p.transactionId]?.purposeRaw != TransactionPurpose.loanPayment.rawValue
-                || purposeByTransaction[p.transactionId]?.loanId != p.loanId {
-                issues.append("A loan payment's transaction isn't marked as a payment for that loan.")
-            }
-        }
-        for c in classifications {
-            if transactions[c.transactionId] == nil { issues.append("A purpose points at a transaction that doesn't exist.") }
-            if let loanId = c.loanId, loans[loanId] == nil { issues.append("A purpose points at a loan that doesn't exist.") }
-            if let debtId = c.personalDebtId, !debts.contains(debtId) { issues.append("A purpose points at a personal debt that doesn't exist.") }
-            if c.purposeRaw == TransactionPurpose.loanPayment.rawValue, !payments.contains(where: { $0.transactionId == c.transactionId }) {
-                issues.append("A transaction is marked as a loan payment but has no payment row.")
-            }
-        }
-        for e in try context.fetch(FetchDescriptor<LoanBalanceEvent>()) where loans[e.loanId] == nil {
-            issues.append("A balance row points at a loan that doesn't exist.")
-        }
-        for c in try context.fetch(FetchDescriptor<LoanRateChange>()) where loans[c.loanId] == nil {
-            issues.append("A rate change points at a loan that doesn't exist.")
-        }
-        for loan in loans.values {
-            let id = loan.id, kind = LoanBalanceEventKind.reportedBalance.rawValue
-            if try context.fetchCount(FetchDescriptor<LoanBalanceEvent>(predicate: #Predicate { $0.loanId == id && $0.kindRaw == kind })) == 0 {
-                issues.append("A loan has no reported balance.")
-            }
-        }
-        let cards = loans.values.compactMap(\.cardPaymentMethodId)
-        if Set(cards).count != cards.count { issues.append("A card's debt is tracked by more than one loan.") }
-        let entries = try context.fetch(FetchDescriptor<PersonalDebtEntry>())
-        for e in entries where !debts.contains(e.debtId) { issues.append("A repayment points at a personal debt that doesn't exist.") }
-        let linkedEntries = entries.compactMap(\.transactionId)
-        if Set(linkedEntries).count != linkedEntries.count { issues.append("A transaction is linked to more than one personal debt entry.") }
-        return issues
+    /// It only reads. Records that merely look alike are left out: both can be right.
+    func integrityIssues() throws -> [String] { try recordReport(now: .now).problems.map(\.kind.explanation) }
+
+    /// What Check Records finds in this repository's own context, changes not saved yet included. It only reads.
+    func recordReport(now: Date) throws -> LoanRecordReport {
+        LoanRecordCheck.check(try LoanRecordFacts(reading: context), calendar: calendar, now: now)
     }
 
     // MARK: Quick Add (one real-world money movement = one save)
@@ -949,7 +909,7 @@ final class LiabilityRepository {
             return MovementReceipt(transaction: recorded.transaction, loanPayment: recorded)
         case .entry(let draft, let purpose, let fallbackTitle):
             return try transaction {
-                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, purpose: purpose?.purpose, now: now)
                 if var p = purpose {
                     p.transactionId = record.id
                     try classify(p, now: now)
@@ -958,7 +918,8 @@ final class LiabilityRepository {
             }
         case .newDebt(let draft, let debt, let fallbackTitle):
             return try transaction {
-                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle,
+                                           purpose: debt.direction == .lent ? .moneyLent : .moneyBorrowed, person: debt.counterparty, now: now)
                 var d = debt
                 d.transactionId = record.id
                 d.originalMinorUnits = record.amountMinorUnits
@@ -969,7 +930,9 @@ final class LiabilityRepository {
             }
         case .debtEntry(let draft, let debtId, let kind, let fallbackTitle):
             return try transaction {
-                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle, now: now)
+                let debt = try debtRow(debtId)?.record
+                let record = try insertNew(draft, categoryKinds: categoryKinds, fallbackTitle: fallbackTitle,
+                                           purpose: debt.flatMap { Self.purpose(for: kind, direction: $0.direction) }, person: debt?.counterparty, now: now)
                 try addDebtEntry(PersonalDebtEntryRecord(debtId: debtId, kind: kind, amountMinorUnits: record.amountMinorUnits,
                                                          date: record.transactionDate, transactionId: record.id, createdAt: now), now: now)
                 return MovementReceipt(transaction: record)
@@ -1003,11 +966,13 @@ final class LiabilityRepository {
         }
     }
 
+    /// `purpose` and `person` name an entry left without a description when the caller gave no title of its own.
     private func insertNew(_ draft: TransactionDraft, categoryKinds: [UUID: CategoryKind], fallbackTitle: String?,
-                           now: Date) throws -> TransactionRecord {
+                           purpose: TransactionPurpose? = nil, person: String? = nil, now: Date) throws -> TransactionRecord {
         guard draft.editingId == nil else { throw LiabilityError.transactionAlreadyLinked }
         let record = try draft.makeRecord(categoryKinds: categoryKinds, now: now, calendar: calendar,
-                                          fallbackTitle: fallbackTitle ?? TransactionRepository.fallbackTitle(for: draft, context: context))
+                                          fallbackTitle: fallbackTitle ?? TransactionRepository.fallbackTitle(for: draft, purpose: purpose, personName: person,
+                                                                                                       context: context))
         context.insert(MoneyTransaction(record: record))
         return record
     }

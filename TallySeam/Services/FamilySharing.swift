@@ -105,17 +105,30 @@ struct FamilyShareInput: Sendable {
 }
 
 enum FamilySharingError: Error, Equatable, LocalizedError {
-    case nothingChosen, weakPassphrase, notASnapshot, wrongPassphraseOrDamaged, newerVersion, tooLarge, invalidContents
+    // Making the file.
+    case nothingChosen, weakPassphrase, snapshotTooLarge, creationFailed
+    // Reading the file someone chose.
+    case notASnapshot, backupChosen, tooLarge, fileUnavailable, readFailed
+    // Opening it.
+    case wrongPassphraseOrDamaged, newerVersion, invalidContents, notKept
+
+    private static var limit: String { "\(FamilySharingService.maximumFileBytes / 1024) KB" }
 
     var errorDescription: String? {
         switch self {
         case .nothingChosen: "Choose at least one thing to share."
         case .weakPassphrase: "Use a passphrase of at least \(BackupCrypto.minimumPasswordLength) characters, or the one TallySeam made."
-        case .notASnapshot: "This isn't a TallySeam family snapshot."
-        case .wrongPassphraseOrDamaged: "The passphrase doesn't match, or the file is damaged."
+        case .snapshotTooLarge: "This snapshot would be larger than \(Self.limit), the most TallySeam can open, so the file wasn't made. Turn off a part you don't need, then try again."
+        case .creationFailed: "The file couldn't be created. Check that this iPhone has free space, then try again."
+        case .notASnapshot: "This file isn't a TallySeam family snapshot. Choose the one named “TallySeam Family” and the month."
+        case .backupChosen: "This file is a TallySeam backup, not a family snapshot. Choose the one named “TallySeam Family” and the month. To restore a backup, go to Settings > Backup & Data."
+        case .tooLarge: "This snapshot is larger than \(Self.limit), the most TallySeam ever writes, so the file was changed after it was made. Ask for a new one."
+        case .fileUnavailable: "This file isn't on this iPhone right now. If it's in iCloud Drive or another cloud folder, download it in the Files app, then try again."
+        case .readFailed: "The file couldn't be read. In the Files app, save a copy to On My iPhone, then choose that copy."
+        case .wrongPassphraseOrDamaged: "The passphrase doesn't match, or the file is damaged. Check every letter and dash. If it still doesn't open, ask for a new file."
         case .newerVersion: "This snapshot was made by a newer version of TallySeam. Update TallySeam to open it."
-        case .tooLarge: "This file is too large to be a family snapshot."
         case .invalidContents: "This snapshot holds something TallySeam would never write, so it wasn't opened."
+        case .notKept: "It opened, but couldn't be kept on this iPhone. Check that it has free space, then try again."
         }
     }
 }
@@ -232,10 +245,6 @@ enum FamilySharingService {
 
     // MARK: Sealing and opening
 
-    /// Where a sealed file waits to be shared. Emptied when TallySeam starts, in case it was closed while sharing.
-    static var exportFolder: URL { FileManager.default.temporaryDirectory.appending(path: "FamilySnapshot", directoryHint: .isDirectory) }
-    static func removeTemporaryFiles() { try? FileManager.default.removeItem(at: exportFolder) }
-
     static func seal(_ snapshot: FamilySnapshot, passphrase: String, iterations: Int = BackupCrypto.defaultIterations) throws -> Data {
         guard BackupCrypto.isAcceptable(password: passphrase) else { throw FamilySharingError.weakPassphrase }
         try validate(snapshot)
@@ -246,37 +255,169 @@ enum FamilySharingService {
             return try BackupCrypto.encrypt(try encoder.encode(snapshot), password: passphrase, iterations: iterations, format: format,
                                             maximumBytes: maximumFileBytes)
         } catch BackupError.exportTooLarge {
-            throw FamilySharingError.tooLarge
+            throw FamilySharingError.snapshotTooLarge
+        } catch {
+            throw FamilySharingError.creationFailed
         }
     }
 
-    static func open(_ file: Data, passphrase: String) throws -> FamilySnapshot {
-        guard file.count <= maximumFileBytes else { throw FamilySharingError.tooLarge }
-        let plaintext: Data
-        do {
-            plaintext = try BackupCrypto.decrypt(file, password: passphrase, formats: [format])
-        } catch BackupError.wrongPasswordOrDamaged {
-            throw FamilySharingError.wrongPassphraseOrDamaged
-        } catch BackupError.unsupportedVersion {
-            throw FamilySharingError.newerVersion
-        } catch {
-            throw FamilySharingError.notASnapshot
+    /// Says what is wrong with a file before a passphrase is asked for. What the file is comes first and its size second:
+    /// a photo or a backup is the wrong file, not a snapshot that is too large.
+    static func check(_ file: Data) throws {
+        guard let label = BackupCrypto.label(of: file) else { throw FamilySharingError.notASnapshot }
+        guard label.format == format else {
+            throw BackupCrypto.readableFormats.contains(label.format) ? FamilySharingError.backupChosen : .notASnapshot
         }
+        guard label.version <= BackupCrypto.version else { throw FamilySharingError.newerVersion }
+        guard file.count <= maximumFileBytes else { throw FamilySharingError.tooLarge }
+    }
+
+    static func open(_ file: Data, passphrase: String) throws -> FamilySnapshot {
+        try check(file)
+        var unsealed: Data?
+        for form in passphraseForms(passphrase) where unsealed == nil {
+            do {
+                unsealed = try BackupCrypto.decrypt(file, password: form, formats: [format])
+            } catch BackupError.unsupportedVersion {
+                throw FamilySharingError.newerVersion
+            } catch {
+                // `check` has read the label, so whatever else fails is the passphrase or a damaged file.
+                continue
+            }
+        }
+        guard let plaintext = unsealed else { throw FamilySharingError.wrongPassphraseOrDamaged }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
+        // A newer snapshot may hold parts this version can't decode, so its version is read by itself first.
+        struct Version: Decodable { var version: Int }
+        if let v = try? decoder.decode(Version.self, from: plaintext), v.version > FamilySnapshot.currentVersion {
+            throw FamilySharingError.newerVersion
+        }
         guard let snapshot = try? decoder.decode(FamilySnapshot.self, from: plaintext) else { throw FamilySharingError.invalidContents }
         try validate(snapshot)
         return snapshot
     }
 
+    /// What was typed or pasted, exactly, and then the same passphrase without what a message adds to it: spaces and line
+    /// breaks around it, and for one that TallySeam made also small letters and missing or curly dashes. The file still
+    /// opens only with its own passphrase; every letter and digit of it has to be right.
+    static func passphraseForms(_ typed: String) -> [String] {
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2212}"))
+        let made = Array(trimmed.uppercased().unicodeScalars.filter { !separators.contains($0) }.map(Character.init))
+        let isMade = made.count == passphraseLength && made.allSatisfy(passphraseAlphabet.contains)
+        let tidy = isMade ? grouped(made) : trimmed
+        return tidy == typed || tidy.isEmpty ? [typed] : [typed, tidy]
+    }
+
+    /// Opens a file and keeps what is in it. Closing the screen first cancels the task, and then nothing is kept.
+    static func openAndKeep(_ file: Data, passphrase: String, in store: FamilySnapshotStore = FamilySnapshotStore()) async throws -> FamilySnapshot {
+        // The key derivation is deliberately slow, so it runs off the main thread.
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<FamilySnapshot, FamilySharingError> in
+            do { return .success(try open(file, passphrase: passphrase)) } catch { return .failure(readingError(error)) }
+        }.value
+        try Task.checkCancellation()
+        let snapshot = try result.get()
+        do { try store.save(snapshot) } catch { throw FamilySharingError.notKept }
+        return snapshot
+    }
+
+    // MARK: The file
+
+    /// Where sealed files wait to be shared, each in a folder of its own. Emptied when TallySeam starts, in case it was
+    /// closed while sharing.
+    static var exportFolder: URL { FileManager.default.temporaryDirectory.appending(path: "FamilySnapshot", directoryHint: .isDirectory) }
+    static func removeTemporaryFiles() { try? FileManager.default.removeItem(at: exportFolder) }
+
+    /// Writes a sealed file to share, and reads it back, so a file that was cut short is never handed over.
+    static func writeFile(_ sealed: Data, named name: String, in parent: URL = exportFolder) throws -> URL {
+        let folder = parent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: name)
+            try sealed.write(to: url, options: [.atomic, .completeFileProtection])
+            guard try contents(of: url) == sealed else { throw FamilySharingError.creationFailed }
+            return url
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw FamilySharingError.creationFailed
+        }
+    }
+
+    /// Removes a file made by `writeFile` with its folder.
+    static func discardFile(_ url: URL) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+    /// Reads the file the user chose and checks that it is a snapshot. A file coordinator reads it, so one in iCloud Drive
+    /// or another cloud folder is downloaded first. The size is what was read, never what the file system says: that can
+    /// be wrong for a file that isn't on the iPhone yet.
+    static func readFile(at url: URL) throws -> Data {
+        var read: Result<Data, any Error> = .failure(FamilySharingError.readFailed)
+        var coordination: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordination) { actual in
+            read = Result { try contents(of: actual) }
+        }
+        let file: Data
+        do {
+            if let coordination { throw coordination }
+            file = try read.get()
+        } catch {
+            throw readingError(error)
+        }
+        try check(file)
+        return file
+    }
+
+    /// At most one byte more than a snapshot can have, so a large file chosen by mistake is never loaded in full.
+    private static func contents(of url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while data.count <= maximumFileBytes, let more = try handle.read(upToCount: maximumFileBytes + 1 - data.count), !more.isEmpty {
+            data.append(more)
+        }
+        return data
+    }
+
+    /// Why the file couldn't be read: not here (deleted, or in the cloud and out of reach), or something else.
+    static func readingError(_ error: any Error) -> FamilySharingError {
+        if let known = error as? FamilySharingError { return known }
+        let e = error as NSError
+        let missing: [CocoaError.Code] = [.fileNoSuchFile, .fileReadNoSuchFile, .ubiquitousFileUnavailable, .ubiquitousFileUbiquityServerNotAvailable]
+        let isAway = switch e.domain {
+        case NSCocoaErrorDomain: missing.contains { $0.rawValue == e.code }
+        case NSPOSIXErrorDomain: e.code == Int(ENOENT) || e.code == Int(ETIMEDOUT)
+        case "NSFileProviderErrorDomain", NSURLErrorDomain: true
+        default: false
+        }
+        if isAway { return .fileUnavailable }
+        guard let cause = e.userInfo[NSUnderlyingErrorKey] as? NSError else { return .readFailed }
+        return readingError(cause)
+    }
+
+    /// "Copied!" after Copy Passphrase: shown for a moment, and gone at once when the passphrase is no longer the one copied.
+    struct CopyFeedback: Equatable, Sendable {
+        static let duration: Duration = .seconds(2)
+        /// How many times it was copied. Each copy restarts the moment.
+        private(set) var copies = 0
+        private(set) var isShown = false
+
+        mutating func copied() { copies += 1; isShown = true }
+        mutating func clear() { isShown = false }
+    }
+
     /// A random passphrase to read out or write down: 5 groups of 4 letters and digits that can't be confused
     /// (no 0/O, 1/I/L), about 100 bits, from the system's secure random generator.
     static func generatePassphrase() -> String {
-        let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
         // The system generator is cryptographically secure on Apple platforms, and `random(in:using:)` is unbiased.
         var rng = SystemRandomNumberGenerator()
-        let chars = (0..<20).map { _ in alphabet[Int.random(in: 0..<alphabet.count, using: &rng)] }
-        return stride(from: 0, to: 20, by: 4).map { String(chars[$0..<$0 + 4]) }.joined(separator: "-")
+        return grouped((0..<passphraseLength).map { _ in passphraseAlphabet[Int.random(in: 0..<passphraseAlphabet.count, using: &rng)] })
+    }
+
+    private static let passphraseAlphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+    private static let passphraseLength = 20
+
+    private static func grouped(_ letters: [Character]) -> String {
+        stride(from: 0, to: letters.count, by: 4).map { String(letters[$0..<min($0 + 4, letters.count)]) }.joined(separator: "-")
     }
 
     static func fileName(for s: FamilySnapshot, calendar: Calendar) -> String {

@@ -119,7 +119,7 @@ struct TallyTapReviewForm: View {
     // MARK: Form
 
     private var form: some View {
-        Form {
+        BrandForm {
             stateSection
             statusSection
             CaptureAmountSection(review: $tap.review)
@@ -165,7 +165,7 @@ struct TallyTapReviewForm: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title).font(.headline)
-                    Text(state.explanation).font(.subheadline).foregroundStyle(.secondary)
+                    Text(state.explanation).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
             } icon: {
                 Image(systemName: state.systemImage).foregroundStyle(state == .possibleMatch || state == .missingInformation ? Theme.warning : Theme.brand)
@@ -182,8 +182,8 @@ struct TallyTapReviewForm: View {
     private var statusSection: some View {
         Section {
             Label("Status: \(tap.review.status.title)", systemImage: tap.review.status.systemImage)
-                .foregroundStyle(tap.review.status.neverRecorded ? Theme.warning : Color.primary)
-            Text(TallyTapReview.statusReason).font(.footnote).foregroundStyle(.secondary)
+                .foregroundStyle(tap.review.status.neverRecorded ? Theme.warning : Theme.textPrimary)
+            Text(TallyTapReview.statusReason).font(.footnote).foregroundStyle(Theme.textSecondary)
             if tap.review.status != .unknown, let explanation = tap.review.status.explanation {
                 Text(explanation).font(.footnote)
             }
@@ -208,7 +208,7 @@ struct TallyTapReviewForm: View {
         let name = methods.first { $0.id == methodId }?.name ?? "this payment method"
         return Section {
             if already || rememberedCard {
-                Label("\u{201C}\(label)\u{201D} is set to \(name).", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                Label("\u{201C}\(label)\u{201D} is set to \(name).", systemImage: "checkmark.circle").foregroundStyle(Theme.textSecondary)
             } else {
                 Button { remember(label: label, methodId: methodId) } label: {
                     Label("Use \(name) for \u{201C}\(label)\u{201D} Next Time", systemImage: "link")
@@ -221,7 +221,7 @@ struct TallyTapReviewForm: View {
 
     private var noticesSection: some View {
         Section("Good to Know") {
-            ForEach(tap.review.extraction.notices, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(tap.review.extraction.notices, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.textSecondary) }
         }
     }
 
@@ -235,7 +235,7 @@ struct TallyTapReviewForm: View {
             ForEach(tap.review.duplicates.transactionMatches) { match in matchRow(match) }
             if tap.review.duplicates.needsDecision {
                 if tap.review.duplicatesReviewed {
-                    Label("You said this is a different payment.", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                    Label("You said this is a different payment.", systemImage: "checkmark.circle").foregroundStyle(Theme.textSecondary)
                 } else {
                     Button("It's a Different Payment") { tap.review.markDifferentPayment() }
                 }
@@ -258,14 +258,14 @@ struct TallyTapReviewForm: View {
                 }
             }
             if let record {
-                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Text(match.strength.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.brand)
             ForEach(match.reasons, id: \.self) { reason in
-                Text("• \(reason)").font(.caption).foregroundStyle(.secondary)
+                Text("• \(reason)").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Button("Same Payment: Discard This Draft") { discardAsRecorded() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
         }
         .padding(.vertical, 4)
     }
@@ -290,7 +290,7 @@ struct TallyTapReviewForm: View {
             Button { keep() } label: { Label("Keep in Inbox", systemImage: "tray.and.arrow.down") }
                 .disabled(tap.keepBlocker != nil || isSaving)
             if let reason = tap.keepBlocker {
-                Text(reason).font(.caption).foregroundStyle(.secondary)
+                Text(reason).font(.caption).foregroundStyle(Theme.textSecondary)
             }
 
             Button { confirming = .editor } label: { Label("Open Full Editor", systemImage: "square.and.pencil") }
@@ -423,7 +423,7 @@ struct TallyTapReviewForm: View {
             Text(outcomeTitle).font(.title2.weight(.semibold))
             Text(outcomeMessage)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             if let onNext {
                 Button { onNext() } label: { Label("Review Next", systemImage: "arrow.forward.circle.fill").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
@@ -434,6 +434,8 @@ struct TallyTapReviewForm: View {
         .padding(24)
         .frame(maxWidth: 480)
         .accessibilityElement(children: .contain)
+        // The form is gone: VoiceOver moves to what became of it.
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
     }
 
     private var outcomeSymbol: String {

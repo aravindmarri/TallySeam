@@ -26,9 +26,9 @@ struct DailyCalendarView: View {
                     Label("Catch Up on Several Days", systemImage: "arrow.uturn.backward.circle")
                         .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(Theme.brand)
+                .buttonStyle(.quiet).tint(Theme.brand)
                 Text("Or open any past day to review it on its own.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
             .padding()
         }
@@ -47,21 +47,8 @@ struct DailyCalendarView: View {
     }
 
     private var monthHeader: some View {
-        HStack {
-            Button { month = month.addingMonths(-1) } label: {
-                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Previous month")
-            Spacer()
-            Text(monthTitle).font(.headline)
-            Spacer()
-            Button { month = month.addingMonths(1) } label: {
-                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Next month")
-            .disabled(month >= today.firstOfMonth)
-        }
-        .hero()
+        PeriodStepper(title: monthTitle, hasNext: month < today.firstOfMonth) { month = month.addingMonths($0) }
+            .hero()
     }
 
     private var monthTitle: String {
@@ -74,7 +61,7 @@ struct DailyCalendarView: View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity)
                 }
             }
             .accessibilityHidden(true)
@@ -92,7 +79,7 @@ struct DailyCalendarView: View {
         let state = summaries[day]?.state ?? (day > today ? .future : .notReviewed)
         return Button { app.presentDailyReview(day) } label: {
             VStack(spacing: 2) {
-                Text("\(day.day)").font(.caption.monospacedDigit()).foregroundStyle(day > today ? .tertiary : .primary)
+                Text("\(day.day)").font(.caption.monospacedDigit()).foregroundStyle(day > today ? Theme.textDisabled : Theme.textPrimary)
                 DailyDayMark(state: state, isToday: day == today, size: 22)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -112,20 +99,20 @@ struct DailyCalendarView: View {
     private var summary: some View {
         let coverage = DailyReviewCoverage(states: Array(summaries.values.map(\.state)))
         return VStack(alignment: .leading, spacing: 6) {
-            Text("This month").font(.headline)
+            Text("This month").font(.headline).accessibilityAddTraits(.isHeader)
             if coverage.eligibleDays == 0 {
-                Text("No days to review yet.").font(.subheadline).foregroundStyle(.secondary)
+                Text("No days to review yet.").font(.subheadline).foregroundStyle(Theme.textSecondary)
             } else {
                 Text("You reviewed \(coverage.reviewedDays) of \(coverage.eligibleDays) days.").font(.subheadline)
                 if coverage.noActivityDays > 0 {
-                    Text("\(coverage.noActivityDays) with no financial activity declared.").font(.caption).foregroundStyle(.secondary)
+                    Text("\(coverage.noActivityDays) with no financial activity declared.").font(.caption).foregroundStyle(Theme.textSecondary)
                 }
                 if coverage.needsAnotherReviewDays > 0 {
-                    Text("\(coverage.needsAnotherReviewDays) changed after review and could use another look.").font(.caption).foregroundStyle(.secondary)
+                    Text("\(coverage.needsAnotherReviewDays) changed after review and could use another look.").font(.caption).foregroundStyle(Theme.textSecondary)
                 }
             }
             Text("A review is your own confirmation that the day's records are complete. It isn't checked against a bank statement.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }

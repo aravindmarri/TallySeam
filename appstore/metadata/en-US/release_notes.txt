@@ -1,1 +1,10 @@
+- A calmer look, and Home by month or year.
+- Hide income or net worth on screen.
+- Home Screen and Lock Screen widgets, and Control Center buttons on iOS 18 or later.
+- An Apple Watch app: today's status at a glance, and a keypad to note an expense or income.
+- Share receipts, screenshots and statements to TallySeam from other apps.
+- Add an entry with Siri or the Shortcuts app, and check it before it is recorded.
+- Smart Check-Ins, a monthly review, and reminders at a time that suits you.
+- Check your loan and debt records, update the price of an investment, and choose the day your week starts.
+
 If you used an earlier test build: TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later. Update TallySeam on every device before you restore a backup.

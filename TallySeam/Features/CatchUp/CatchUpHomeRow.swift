@@ -5,6 +5,7 @@ import SwiftUI
 /// "Hide for a week" for seven days; neither touches any record.
 struct CatchUpHomeRow: View {
     @Environment(AppContainer.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let suggestion: CatchUpHomeSuggestion
 
     private var today: DayKey { DayKey(.now, calendar: app.finance.calendar) }
@@ -12,11 +13,13 @@ struct CatchUpHomeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: suggestion.kind == .resume ? "play.circle" : "arrow.uturn.backward.circle")
-                    .font(.title2).foregroundStyle(Theme.brand).accessibilityHidden(true)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: suggestion.kind == .resume ? "play.circle" : "arrow.uturn.backward.circle")
+                        .font(.title2).foregroundStyle(Theme.brand).accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.title).font(.subheadline.weight(.semibold))
-                    Text(suggestion.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(suggestion.detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 Menu {
@@ -35,7 +38,7 @@ struct CatchUpHomeRow: View {
             Button { app.presentCatchUp(CatchUpRoute(start: suggestion.kind == .resume ? .resume : .welcome)) } label: {
                 Text(suggestion.actionTitle).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .tint(Theme.brand)
             .accessibilityHint(suggestion.kind == .resume ? "Opens your catch-up session where you left off." : "Opens Catch Up.")
         }

@@ -1,10 +1,13 @@
 name: TestFlight upload (manual approval)
 
 # Builds a signed release of TallySeam and uploads it to App Store Connect, where it becomes
-# available for TestFlight. Setup and the release steps are in docs/RELEASE_SIGNING.md.
+# available for TestFlight. Setup and the release steps are in docs/RELEASE_SIGNING.md; the App IDs, App Groups
+# and provisioning profiles of the five signed parts are in docs/APPLE_SETUP_REQUIRED.md.
 #
 # - It runs only for a v* release tag, or by hand on such a tag. Never for pull requests.
-# - The verify job uses no secrets. It checks the tagged commit is on main and runs every test.
+# - The verify and tests jobs use no secrets. They check that the tagged commit is on main, and run every test.
+# - Version 2.3 alone is uploaded without the tests job, as the maintainer decided on 23 December 2026: that build is for
+#   testing in TestFlight. Its tests run in iOS Build. Every other version still needs all tests to pass.
 # - The sign-and-upload job uses the protected 'app-store' environment: it waits for the
 #   maintainer's approval before any signing secret can be read.
 # - Secrets reach scripts only through the env: of the step that needs them.
@@ -27,7 +30,8 @@ concurrency:
 env:
   SCHEME: TallySeam
   PROJECT: TallySeam.xcodeproj
-  # Must match PRODUCT_BUNDLE_IDENTIFIER in project.yml and the App ID of the provisioning profile.
+  # Must match PRODUCT_BUNDLE_IDENTIFIER of the app in project.yml. The bundle IDs of the embedded parts start with it
+  # (tools/ci_products.py).
   EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
   # The Xcode every job builds with (tools/ci_select_xcode.sh); the same as ios-build.yml.
   XCODE_VERSION: "26.6"
@@ -38,8 +42,8 @@ env:
 jobs:
   verify:
     name: Verify the tagged commit (no secrets)
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -69,9 +73,6 @@ jobs:
             || { echo "::error::Tag v$TAG_VERSION does not match MARKETING_VERSION $APP_VERSION in project.yml"; exit 1; }
           echo "::notice title=Release::version $APP_VERSION, commit $COMMIT"
 
-      - name: Select the pinned Xcode
-        run: sh tools/ci_select_xcode.sh
-
       - name: Static source checks
         run: python3 tools/check_sources.py
 
@@ -82,6 +83,22 @@ jobs:
 
       - name: App Store readiness checks
         run: python3 tools/check_app_store.py
+
+  tests:
+    name: Run every test (no secrets)
+    needs: verify
+    if: github.ref != 'refs/tags/v2.3'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
 
       - name: Install XcodeGen (pinned, checksum verified)
         run: sh tools/ci_install_xcodegen.sh
@@ -139,9 +156,13 @@ jobs:
 
   sign-and-upload:
     name: Sign and upload to App Store Connect
-    needs: verify
+    needs: [verify, tests]
+    # Without this condition a skipped tests job would skip the upload too. Only v2.3 may skip it.
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && github.ref == 'refs/tags/v2.3'))
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Waits for the maintainer's approval. The environment allows only v* tags.
     environment: app-store
     permissions:
@@ -156,6 +177,10 @@ jobs:
           APPLE_DIST_P12_BASE64: ${{ secrets.APPLE_DIST_P12_BASE64 }}
           APPLE_DIST_P12_PASSWORD: ${{ secrets.APPLE_DIST_P12_PASSWORD }}
           APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+          APPSTORE_PROFILE_WIDGETS_BASE64: ${{ secrets.APPSTORE_PROFILE_WIDGETS_BASE64 }}
+          APPSTORE_PROFILE_SHARE_BASE64: ${{ secrets.APPSTORE_PROFILE_SHARE_BASE64 }}
+          APPSTORE_PROFILE_WATCH_BASE64: ${{ secrets.APPSTORE_PROFILE_WATCH_BASE64 }}
+          APPSTORE_PROFILE_WATCH_WIDGETS_BASE64: ${{ secrets.APPSTORE_PROFILE_WATCH_WIDGETS_BASE64 }}
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
@@ -163,13 +188,9 @@ jobs:
           ASC_APP_APPLE_ID: ${{ vars.ASC_APP_APPLE_ID }}
         run: |
           set +x
-          MISSING=""
-          for NAME in APPLE_DIST_P12_BASE64 APPLE_DIST_P12_PASSWORD APPSTORE_PROFILE_BASE64 \
-                      ASC_API_KEY_P8_BASE64 ASC_API_KEY_ID ASC_API_ISSUER_ID APPLE_TEAM_ID ASC_APP_APPLE_ID; do
-            [ -n "${!NAME:-}" ] || MISSING="$MISSING $NAME"
-          done
+          MISSING=$(python3 tools/ci_products.py missing)
           if [ -n "$MISSING" ]; then
-            echo "::error title=Signing not set up::Missing in the app-store environment:$MISSING. Follow docs/RELEASE_SIGNING.md."
+            echo "::error title=Signing not set up::Missing in the app-store environment: $MISSING. Each of the five signed parts needs its own provisioning profile. Follow docs/APPLE_SETUP_REQUIRED.md."
             exit 1
           fi
           echo "$APPLE_TEAM_ID" | grep -qE '^[A-Z0-9]{10}$' \
@@ -187,11 +208,15 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Install the signing certificate and provisioning profile
+      - name: Install the signing certificate and the provisioning profiles
         env:
           APPLE_DIST_P12_BASE64: ${{ secrets.APPLE_DIST_P12_BASE64 }}
           APPLE_DIST_P12_PASSWORD: ${{ secrets.APPLE_DIST_P12_PASSWORD }}
           APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+          APPSTORE_PROFILE_WIDGETS_BASE64: ${{ secrets.APPSTORE_PROFILE_WIDGETS_BASE64 }}
+          APPSTORE_PROFILE_SHARE_BASE64: ${{ secrets.APPSTORE_PROFILE_SHARE_BASE64 }}
+          APPSTORE_PROFILE_WATCH_BASE64: ${{ secrets.APPSTORE_PROFILE_WATCH_BASE64 }}
+          APPSTORE_PROFILE_WATCH_WIDGETS_BASE64: ${{ secrets.APPSTORE_PROFILE_WATCH_WIDGETS_BASE64 }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: bash tools/ci_signing_setup.sh
 
@@ -205,7 +230,9 @@ jobs:
           BUILD_NUMBER="$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER)).${GITHUB_RUN_ATTEMPT}"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           mkdir -p build/logs
-          # SIGNING_KEYCHAIN and PROFILE_NAME come from tools/ci_signing_setup.sh.
+          # SIGNING_KEYCHAIN and the five profile names come from tools/ci_signing_setup.sh. A
+          # PROVISIONING_PROFILE_SPECIFIER here would be used for every target, so each target in
+          # project.yml reads its own TALLYSEAM_PROFILE_* setting instead.
           xcodebuild archive \
             -project "$PROJECT" -scheme "$SCHEME" \
             -configuration Release \
@@ -214,7 +241,11 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            TALLYSEAM_PROFILE_APP="$TALLYSEAM_PROFILE_APP" \
+            TALLYSEAM_PROFILE_WIDGETS="$TALLYSEAM_PROFILE_WIDGETS" \
+            TALLYSEAM_PROFILE_SHARE="$TALLYSEAM_PROFILE_SHARE" \
+            TALLYSEAM_PROFILE_WATCH="$TALLYSEAM_PROFILE_WATCH" \
+            TALLYSEAM_PROFILE_WATCH_WIDGETS="$TALLYSEAM_PROFILE_WATCH_WIDGETS" \
             OTHER_CODE_SIGN_FLAGS="--keychain $SIGNING_KEYCHAIN" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             2>&1 | tee build/logs/archive.log
@@ -223,29 +254,14 @@ jobs:
         if: failure()
         run: python3 tools/ci_annotate.py build/logs/archive.log
 
-      - name: Verify the signed app
+      - name: Verify the signed app and everything embedded in it
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/release/TallySeam.xcarchive/Products/Applications/TallySeam.app"
           bash tools/ci_verify_app.sh "$APP"
-          codesign --verify --strict --verbose=2 "$APP"
-          INFO=$(codesign -d --verbose=2 "$APP" 2>&1)
-          echo "$INFO" | grep -q "^Authority=Apple Distribution:" \
-            || { echo "::error::The app is not signed with an Apple Distribution certificate"; exit 1; }
-          echo "$INFO" | grep -qx "TeamIdentifier=$APPLE_TEAM_ID" \
-            || { echo "::error::The app is not signed for team $APPLE_TEAM_ID"; exit 1; }
-          test -f "$APP/embedded.mobileprovision" || { echo "::error::embedded.mobileprovision is missing"; exit 1; }
-          ENTITLEMENTS="$RUNNER_TEMP/release/entitlements.plist"
-          codesign -d --entitlements - --xml "$APP" > "$ENTITLEMENTS" \
-            || { echo "::error::Could not read the app's entitlements"; exit 1; }
-          plutil -lint "$ENTITLEMENTS" \
-            || { echo "::error::Could not read the app's entitlements"; exit 1; }
-          # The plist is valid here, so a failed extract means only that the key is absent.
-          DEBUGGABLE=$(plutil -extract get-task-allow raw "$ENTITLEMENTS" 2>/dev/null || echo absent)
-          [ "$DEBUGGABLE" != "true" ] || { echo "::error::The app has get-task-allow (a debug signature)"; exit 1; }
-          echo "::notice title=Signature verified::Apple Distribution, team $APPLE_TEAM_ID, get-task-allow $DEBUGGABLE"
+          bash tools/ci_verify_signature.sh "$APP"
 
       - name: Export and upload to App Store Connect
         env:
@@ -263,22 +279,8 @@ jobs:
           grep -q "BEGIN PRIVATE KEY" "$KEY_PATH" \
             || { echo "::error::ASC_API_KEY_P8_BASE64 is not a base64 .p8 key. See docs/RELEASE_SIGNING.md."; exit 1; }
           # Export options are written here at run time; nothing about signing is kept in the repository.
-          OPTIONS="$OPTIONS" python3 - <<'PY'
-          import os, plistlib
-          options = {
-              "method": "app-store-connect",
-              "destination": "upload",
-              "signingStyle": "manual",
-              "teamID": os.environ["APPLE_TEAM_ID"],
-              "signingCertificate": "Apple Distribution",
-              "provisioningProfiles": {os.environ["EXPECTED_BUNDLE_ID"]: os.environ["PROFILE_NAME"]},
-              "uploadSymbols": True,
-              "manageAppVersionAndBuildNumber": False,
-              "testFlightInternalTestingOnly": False,
-          }
-          with open(os.environ["OPTIONS"], "wb") as f:
-              plistlib.dump(options, f)
-          PY
+          # They name the provisioning profile of each of the five bundle IDs.
+          python3 tools/ci_products.py export-options "$OPTIONS"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/release/TallySeam.xcarchive" \
             -exportOptionsPlist "$OPTIONS" \

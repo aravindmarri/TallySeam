@@ -15,10 +15,61 @@ Open-source project files, repository security, security hardening of the app, A
 readiness, the fixes from the production validation (version 1.6),
 Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
 Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with bills and
-subscriptions in one place (version 2.2), and the corrections from the 2.2 release audit. The next version is 2.2.2.
+subscriptions in one place (version 2.2), the corrections from the 2.2 release audit (version 2.2.2), and version 2.3,
+the next one: a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home by month or year, widgets and
+Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts.
 
 ### Added
 
+- Version 2.3:
+  - Hide income or net worth with the eye beside them, or in Settings > Privacy Options. The two are separate and
+    remembered on this iPhone. Hiding income also hides the net cash flow, the percentage spent and the income in the
+    chart, because the income could be worked out from them. VoiceOver says "hidden". It covers amounts on screen; it
+    is not a lock, and records, reports and backups are unchanged. A third option hides both whenever you leave the app.
+  - Share Achievement: a picture of an earned achievement or a streak milestone in three sizes, with a preview, sent
+    with the iPhone's own share sheet and only when you ask. It never includes amounts or anything you recorded.
+  - Getting Started: give your debit and credit cards their own names and add as many as you use. A name is optional,
+    and opening the guide again never adds a card twice.
+  - Family Sharing: Copy Passphrase, which can be pasted on this iPhone for one minute.
+  - Smart Check-Ins: when you open TallySeam and something is waiting, one short question with the right screen behind it.
+    At most one a day, none in quiet hours, and none about something you've dismissed. Settings > Smart Check-Ins has
+    the choices, and each kind can be turned off.
+  - Smart Timing for the daily reminder: TallySeam can suggest a time that suits you, and follow it as your routine
+    changes. It is a choice, never on by itself. A time you pick is never moved. The times stay on this iPhone and can
+    be reset.
+  - The daily reminder can have another time on weekends, quiet hours, and a frequency: Adaptive, Daily, Selected Days or
+    In-App Only. It says when a monthly or weekly review is ready, and a tap opens it.
+  - Monthly Review: when a month is over, an invitation to look back on it. It shows income, expenses, categories, changes,
+    bills, goals, net worth and your progress, each only when it was recorded. Hidden amounts stay hidden. It is in
+    Reports too.
+  - Home by month or year: Month and Year at the top, and the choice is remembered. A year shows its totals, cash flow from
+    January to December, spending by category and the monthly budgets added up. This Month or This Year goes back to the
+    current one. Today, bills, the daily allowance and net worth stay about today.
+  - Check Records, in Settings > Loans & Debts > More: looks for missing links, breakdowns that don't add up, mixed
+    currencies and debts tracked twice, and opens the record. It changes nothing by itself.
+  - Update Price for a holding, in Investments: type the price and see the new value before saving. Only the price and its
+    date change. TallySeam never looks prices up.
+  - Week Starts On, in Settings > Preferences, for every weekly figure, the rings, the recap and the check-ins.
+  - Learned Names, in Import > Saved Statements: the merchant names TallySeam remembered from statement lines you confirmed.
+    Forget one or all of them; confirmed matches stay.
+  - A past monthly check-in can be corrected or deleted, in Net Worth > Monthly Check-Ins.
+  - The kind of a loan payment can be changed where its breakdown is entered.
+  - A receipt suggests the card it was paid with: the one whose last four digits are printed, or the one you usually use
+    there. Nothing is chosen until you tap it.
+  - Possible duplicates you marked Not a Duplicate can be suggested again, from the Financial Inbox's menu.
+  - Home Screen and Lock Screen widgets for the Daily Allowance and Tally Rings. Settings > Widgets has previews and the
+    steps. Amounts are off until you turn them on, and with the app lock on widgets say only that TallySeam is locked.
+  - Six buttons for Control Center, the Lock Screen and the Action button on iOS 18 and later: Add Expense, Add Income, Scan
+    Receipt, Review Today, Financial Inbox and Daily Allowance. New shortcuts: Scan Receipt and Tally Rings.
+  - An Apple Watch app: today's allowance status, rings and inbox count, a keypad to note an expense or income, and
+    complications. A payment noted there waits in the Financial Inbox until you finish it, and the watch says what became of
+    it. Settings > Apple Watch has the choices; amounts are off until you turn them on.
+  - Share receipts, screenshots, and PDF, CSV and text statements to TallySeam from Photos, Files and other apps. The copy
+    stays protected on the iPhone until you review it, for at most 7 days. Nothing is recorded without you.
+  - Add an Entry, with Siri or in Shortcuts: say what you spent or received, and it opens for review. Prepare an Entry, in
+    Shortcuts, does the same with values a shortcut already has. Siri never gets a balance, a total or a past entry.
+  - Tally Voice understands more ways to say an entry, treats "about 20" as an amount to confirm, and points out what sounds
+    like a bill or subscription.
 - Apache License 2.0 for the source code. The TallySeam name, the app icon, the AM logo, the
   official bundle ID and any official App Store listing are not licensed under Apache-2.0.
   Builds distributed other than by contributing back must use their own name, icon and bundle ID.
@@ -52,8 +103,8 @@ subscriptions in one place (version 2.2), and the corrections from the 2.2 relea
     more.
   - Family Sharing: encrypted, read-only snapshots of chosen totals, budgets, bills and goals, shared as a file with
     a separate passphrase. No account or server.
-  - Home Screen widgets and an Apple Watch app with quick capture are written and compiled in CI but not included in
-    the app yet; they need the App Group and signing setup described in docs/WIDGETS_SETUP.md and docs/WATCH_SETUP.md.
+  - Home Screen widgets and an Apple Watch app with quick capture, written and compiled in CI. They are part of the app from
+    version 2.3 on (above).
   - Database schema 11.0.0 (money set aside, savings goals and contributions, exchange rates, money sent), migrated
     automatically and included in backups.
 - Quick Add 3.0, unified money movement (#30). See docs/QUICK_ADD.md.
@@ -143,12 +194,30 @@ subscriptions in one place (version 2.2), and the corrections from the 2.2 relea
   saved statements that were skipped.
 - Settings > Privacy links to the privacy policy, and About links to the support website. Both
   open in Safari; the app itself still makes no network requests.
+- Version 2.3, a calmer look: forest green, cream and a little coral, in light, dark and Increase Contrast, with fewer
+  borders. The app icon and the launch screen are unchanged.
+- Version 2.3: the kinds of expense in Quick Add are one row that slides sideways.
+- Version 2.3: Getting Started no longer offers Apple Pay as a separate way to pay; it asks for the card you use with it.
+- Version 2.3: Quick Add opens faster, and statement lines are matched faster, with tens of thousands of transactions. What
+  they suggest is the same.
+- Version 2.3: VoiceOver moves to the result after an entry from a screenshot, your voice or Tally Tap is recorded, kept or
+  discarded.
+  Apple Pay methods you already have, and their transactions, are unchanged.
+- Home: the four ways to record are smaller, in one row when their names fit, and come right after the month's figures.
+- Net Worth on Home shows the total, assets, liabilities and the change between the last two check-ins, with the parts
+  one tap away. A part you haven't added says so instead of showing zero.
+- Movement is short, the same everywhere, and off with Reduce Motion.
 - Version 2.2, with the new navigation, bills and subscriptions while recording, and the fixes
   from the 2.1 review.
 - Version 2.1, with loans and debts, Quick Add 3.0 and the fixes from the 2.0 simulator UI audit.
 - Version 2.0, the first version with Momentum.
 - Version 1.6. Backups made by 1.6 use the new file format; releases 1.5 and earlier cannot open
   them. Update every device before restoring a backup on it.
+- Version 2.3, for contributors: the app now has five signed parts (app, widgets, share extension, watch app and its
+  complications). The release workflow signs each with its own profile and checks every part before the upload
+  (`tools/ci_products.py`). It uploads 2.3, and only 2.3, to TestFlight without waiting for its tests. What the maintainer has to set up at Apple first is in
+  [docs/APPLE_SETUP_REQUIRED.md](docs/APPLE_SETUP_REQUIRED.md). The "UI audit" workflow has a `features` suite that tests the
+  new features on three iPhone sizes, takes pictures on iPhone and Apple Watch, and puts them into one gallery page.
 - For contributors: an App Store listing folder (`appstore/`), a public website (`site/`, deployed
   to GitHub Pages by hand), synthetic App Store screenshots made on CI, a manually approved
   TestFlight upload workflow, an export compliance record, a real-device acceptance test plan, and
@@ -179,6 +248,29 @@ subscriptions in one place (version 2.2), and the corrections from the 2.2 relea
 
 ### Fixed
 
+- Version 2.3: switches in Quick Add and the bill and subscription forms were cut off at the card's edge; at large text
+  sizes they now go under their label. The Save and Later bar stacks when its labels need the room, amounts move under
+  their label instead of shrinking, and the date in Today on Home is no longer broken into single letters.
+- Version 2.3, Family Sharing: choosing a backup, a photo or another large file said "This file is too large to be a family
+  snapshot". Each problem now has its own message with what to do about it. The size is judged by what is in the file, not
+  by what the file system says about it, and a file in iCloud Drive is downloaded first. A file that was still being made
+  when the passphrase or the choices changed is no longer offered with the old passphrase.
+- Version 2.3, Money Wrapped: white text near the top was hard to read on a pale green. The pages scroll at large text
+  sizes, and weeks start on the day chosen in Settings.
+- Version 2.3: with the app lock on, the daily reminder wasn't planned again when TallySeam was opened, so it could stop after
+  a week.
+- Version 2.3: a screen asked for by Siri, a shortcut or a reminder while another form was open didn't appear, and later ones
+  didn't either until TallySeam was reopened. It now opens once the form is closed. The same goes for Tally Tap payments, and
+  for both while a backup or an import is running, so its own next step isn't lost.
+- Version 2.3: an entry saved without a description is named for what it was, such as "Lent to Sam" or "Card payment", also when
+  it is finished later or in the full editor. It could be saved as just "Expense" or "Income".
+- Version 2.3: Delete All Data also erases the remembered column layouts of statement files.
+- Version 2.3, Family Sharing: a passphrase pasted with spaces around it, or typed in small letters, opens the snapshot. When
+  you cancel while a snapshot is being opened, nothing is kept.
+- Version 2.3: the figures in Investments stay whole at the largest text sizes.
+- Version 2.3, in the widgets and the watch app before anyone had them: amounts in a currency that iOS shows with other decimals
+  than TallySeam keeps, such as the Iraqi dinar, were too large; the watch keypad follows the currency's own decimals; and a
+  payment sent from the watch was lost when TallySeam closed before it was unlocked.
 - From the 2.2 release audit (docs/release/PRODUCTION_AUDIT.md), version 2.2.2:
   - Some edits to money lent or borrowed made later backups impossible to restore. They are now refused with a reason, and
     backups that already hold such a debt open.

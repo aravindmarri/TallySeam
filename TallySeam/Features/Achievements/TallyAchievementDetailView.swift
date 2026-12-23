@@ -5,8 +5,10 @@ import SwiftUI
 /// transaction.
 struct TallyAchievementDetailView: View {
     @Environment(AppContainer.self) private var app
+    @Environment(\.dismiss) private var dismiss
     let id: TallyAchievementID
     @State private var replay: TallyCelebrationDigest?
+    @State private var sharing: AchievementShareRequest?
 
     private var progress: TallyAchievementProgress? { app.achievements.snapshot?.progress(id) }
     private var calendar: Calendar { app.finance.calendar }
@@ -22,14 +24,22 @@ struct TallyAchievementDetailView: View {
                     if p.definition.metric == .qualifyingWeeks { TallyWeeklyGoalPicker() }
                     if let action = p.action { TallyAchievementActionButton(action: action) }
                     if p.isEarned {
+                        Button { sharing = app.achievements.shareRequest([p.id]) } label: {
+                            Label("Share Achievement", systemImage: "square.and.arrow.up").font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundStyle(Theme.onBrand)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.brand)
+                        .accessibilityIdentifier("achievement.share")
                         Button { replay = TallyCelebrationDigest(achievements: [p.id], isReplay: true) } label: {
                             Label("Replay Celebration", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.quiet)
                         .tint(Theme.brand)
                     }
                     Text("An achievement marks something you did. It doesn't mean your records are complete or accurate today.")
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding()
@@ -41,9 +51,12 @@ struct TallyAchievementDetailView: View {
         .navigationTitle(TallyAchievementService.definition(id).name)
         .navigationBarTitleDisplayMode(.inline)
         .refreshesAchievements()
+        .achievementShare($sharing)
         .overlay {
             if let digest = replay {
-                TallyCelebrationView(digest: digest, haptics: false) { replay = nil }
+                // The list of achievements is the screen this one was opened from.
+                TallyCelebrationView(digest: digest, haptics: false, share: app.achievements.shareRequest(digest.achievements),
+                                     onSeeAll: { replay = nil; dismiss() }, onContinue: { replay = nil })
             }
         }
     }
@@ -52,16 +65,16 @@ struct TallyAchievementDetailView: View {
         VStack(spacing: 10) {
             TallyMedalView(artwork: p.definition.artwork, state: p.medalState, size: 148)
             Text(p.definition.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-            Text(p.definition.summary).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(p.definition.summary).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             Label(statusText(p), systemImage: p.isEarned ? "checkmark.seal.fill" : (p.medalState == .comingLater ? "clock" : "lock"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(p.isEarned ? Theme.brand : .secondary)
+                .foregroundStyle(p.isEarned ? Theme.brand : Theme.textSecondary)
             if let origin = TallyAchievementText.originNote(p.origin) {
-                Text(origin).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(origin).font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
-            Text(p.definition.category.title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(p.definition.category.title).font(.caption.weight(.medium)).foregroundStyle(Theme.textSecondary)
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                .background(Capsule().fill(Theme.textSecondary.opacity(0.12)))
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -79,10 +92,10 @@ struct TallyAchievementDetailView: View {
 
     private func requirement(_ p: TallyAchievementProgress) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("How to earn it").font(.headline)
+            Text("How to earn it").font(.headline).accessibilityAddTraits(.isHeader)
             Text(p.definition.requirement).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             if let note = p.availability.note, !p.isEarned {
-                Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
@@ -91,26 +104,26 @@ struct TallyAchievementDetailView: View {
     private func progressCard(_ p: TallyAchievementProgress) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Progress").font(.headline)
+                Text("Progress").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("\(p.count) of \(p.definition.units(p.target))").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(p.count) of \(p.definition.units(p.target))").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             ProgressView(value: p.fraction).tint(Theme.brand)
                 .accessibilityLabel("Progress")
                 .accessibilityValue("\(p.count) of \(p.definition.units(p.target))")
             Text(p.remaining == 1 ? "1 more \(p.definition.unit) to go." : "\(p.remaining) more \(p.definition.unitPlural) to go.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .card()
     }
 
     private func evidence(_ p: TallyAchievementProgress) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("What counts").font(.headline)
+            Text("What counts").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(p.evidence) { line in
                 LabeledContent(line.label, value: line.value).font(.subheadline)
             }
-            Text(p.definition.evidenceNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(p.definition.evidenceNote).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .card()
     }
@@ -128,7 +141,7 @@ struct TallyWeeklyGoalPicker: View {
                 ForEach(TallyRingsConfig.goalChoices, id: \.self) { n in Text(n == 1 ? "1 day" : "\(n) days").tag(n) }
             }
             .frame(minHeight: 44)
-            Text("Changing the goal never changes which earlier weeks count.").font(.caption).foregroundStyle(.secondary)
+            Text("Changing the goal never changes which earlier weeks count.").font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .card()
     }
@@ -162,7 +175,7 @@ struct TallyAchievementActionButton: View {
         HStack {
             Text(action.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.brand)
             Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .padding(12)
         .frame(minHeight: 44)

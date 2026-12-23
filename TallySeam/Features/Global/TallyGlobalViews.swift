@@ -67,10 +67,10 @@ struct TallyGlobalEntryCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Tally Global").font(.headline)
-                    Text("Each currency, your own exchange rates and money sent abroad").font(.footnote).foregroundStyle(.secondary)
+                    Text("Each currency, your own exchange rates and money sent abroad").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .card()
         }
@@ -117,7 +117,7 @@ struct TallyGlobalView: View {
         let totals = TallyGlobalService.currencyTotals(records: records, in: range, calendar: calendar)
         let rateRecords = rates.map(\.record)
         let report = TallyGlobalService.report(remittances.map(\.record), in: range, rates: rateRecords, calendar: calendar)
-        List {
+        BrandList {
             Section {
                 Picker("Period", selection: $period) {
                     ForEach(GlobalPeriod.allCases) { Text($0.title).tag($0) }
@@ -179,7 +179,7 @@ struct TallyGlobalView: View {
     private func currencySection(_ totals: [CurrencyTotals]) -> some View {
         Section {
             if totals.isEmpty {
-                Text("No income or expenses \(period == .month ? "this month" : "this year").").foregroundStyle(.secondary)
+                Text("No income or expenses \(period == .month ? "this month" : "this year").").foregroundStyle(Theme.textSecondary)
             }
             ForEach(totals) { t in
                 VStack(alignment: .leading, spacing: 4) {
@@ -190,7 +190,7 @@ struct TallyGlobalView: View {
                             .foregroundStyle(t.netMinorUnits < 0 ? Theme.expense : Theme.income)
                     }
                     Text("Income \(t.incomeMinorUnits.money(t.currencyCode)) · Spent \(t.expenseMinorUnits.money(t.currencyCode))")
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(t.currencyCode): income \(t.incomeMinorUnits.money(t.currencyCode)), spent \(t.expenseMinorUnits.money(t.currencyCode)), net \(t.netMinorUnits.money(t.currencyCode))")
@@ -215,7 +215,7 @@ struct TallyGlobalView: View {
             LabeledContent("Net", value: converted.netMinorUnits.money(code))
             ForEach(converted.usedRates, id: \.fromCurrency) { r in
                 Text("\(GlobalText.pair(r)), your rate from \(GlobalText.day(r.effectiveDate, calendar: calendar))\(r.inverted ? " (worked out from the opposite rate)" : "")")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             if !converted.isComplete {
                 Label("No rate for \(converted.missingCurrencies.joined(separator: ", ")), so \(converted.missingCurrencies.count == 1 ? "it isn't" : "they aren't") included. Add a rate to include \(converted.missingCurrencies.count == 1 ? "it" : "them").",
@@ -235,7 +235,7 @@ struct TallyGlobalView: View {
             Button { recording = true } label: { Label("Record Money Sent", systemImage: "paperplane") }
             if report.isEmpty {
                 Text("Note money you send abroad, such as family support, with what arrived and any fee.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             ForEach(report.lines) { line in
                 RemittanceRow(line: line, calendar: calendar)
@@ -260,12 +260,12 @@ struct TallyGlobalView: View {
                         if isCountry { Text(GlobalText.flag(g.key)).accessibilityHidden(true) }
                         Text(isCountry ? TallyGlobalService.countryName(g.key) : g.key).font(.headline)
                         Spacer()
-                        Text(g.count == 1 ? "1 transfer" : "\(g.count) transfers").font(.footnote).foregroundStyle(.secondary)
+                        Text(g.count == 1 ? "1 transfer" : "\(g.count) transfers").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                     Text("Sent \(GlobalText.amounts(g.sent))").font(.footnote.monospacedDigit())
-                    Text("Arrived \(GlobalText.amounts(g.received))").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("Arrived \(GlobalText.amounts(g.received))").font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     if !g.fees.isEmpty {
-                        Text("Fees \(GlobalText.amounts(g.fees))").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        Text("Fees \(GlobalText.amounts(g.fees))").font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -288,21 +288,21 @@ struct RemittanceRow: View {
                 Text(r.sentMinorUnits.money(r.sentCurrency)).font(.headline.monospacedDigit())
             }
             Text("\(TallyGlobalService.countryName(r.countryCode)) · \(GlobalText.day(r.date, calendar: calendar)) · \(r.receivedMinorUnits.money(r.receivedCurrency)) arrived")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
             if let effective = line.effectiveRate, r.sentCurrency != r.receivedCurrency {
                 Text("You got 1 \(r.sentCurrency) = \(GlobalText.rate(effective)) \(r.receivedCurrency)")
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             if let fee = line.feePercent {
                 Text("Fee \(r.feeMinorUnits.money(r.sentCurrency)) (\(GlobalText.percent(fee)) of the amount sent)")
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             if let yours = line.yourRate, let shortfall = line.shortfallPercent, shortfall > 0 {
                 Text("About \(GlobalText.percent(shortfall)) less arrived than your rate of \(GlobalText.rate(yours.rate)) would give.")
                     .font(.footnote).foregroundStyle(Theme.warning)
             }
             if r.transactionId == nil {
-                Text("Not recorded as an expense.").font(.caption).foregroundStyle(.secondary)
+                Text("Not recorded as an expense.").font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -322,7 +322,7 @@ struct ExchangeRatesView: View {
     private var preferred: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
     var body: some View {
-        List {
+        BrandList {
             if rates.isEmpty {
                 ContentUnavailableView {
                     Label("No Rates Yet", systemImage: "arrow.left.arrow.right")
@@ -337,10 +337,10 @@ struct ExchangeRatesView: View {
                 Button { editing = r } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("1 \(r.fromCurrency) = \(r.rate.map(GlobalText.rate) ?? r.rateText) \(r.toCurrency)").font(.headline.monospacedDigit())
-                        Text("From \(GlobalText.day(r.effectiveDate, calendar: app.finance.calendar))").font(.footnote).foregroundStyle(.secondary)
+                        Text("From \(GlobalText.day(r.effectiveDate, calendar: app.finance.calendar))").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.textPrimary)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     AskFirstDeleteButton { pendingDelete = r }
                 }
@@ -383,7 +383,7 @@ struct ExchangeRateEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("From", selection: $rate.fromCurrency) {
                         ForEach(GlobalText.currencyChoices(including: rate.fromCurrency), id: \.self) { Text($0).tag($0) }
@@ -395,7 +395,7 @@ struct ExchangeRateEditorView: View {
                         .keyboardType(.decimalPad)
                         .font(.title3.monospacedDigit())
                         .accessibilityLabel("Rate")
-                    DatePicker("From Date", selection: $rate.effectiveDate, displayedComponents: .date)
+                    DateRow("From Date", date: $rate.effectiveDate)
                 } footer: {
                     if let value = rate.rate, rate.fromCurrency != rate.toCurrency {
                         Text("1 \(rate.fromCurrency) = \(GlobalText.rate(value)) \(rate.toCurrency), used from this date until a newer rate. Use a point for decimals.")
@@ -470,7 +470,7 @@ struct RemittanceEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section("Who and Where") {
                     TextField("Who it's for, such as Mom", text: $recipient)
                         .textInputAutocapitalization(.words)
@@ -481,7 +481,7 @@ struct RemittanceEditorView: View {
                         }
                     }
                     .pickerStyle(.navigationLink)
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    DateRow("Date", date: $date)
                 }
                 Section {
                     amountRow("Amount Sent", text: $sentText, currency: $sentCurrency)
@@ -489,7 +489,7 @@ struct RemittanceEditorView: View {
                         TextField("Fee (optional)", text: $feeText)
                             .keyboardType(.decimalPad)
                             .accessibilityLabel("Fee in \(sentCurrency)")
-                        Text(sentCurrency).foregroundStyle(.secondary)
+                        Text(sentCurrency).foregroundStyle(Theme.textSecondary)
                     }
                     amountRow("Amount That Arrived", text: $receivedText, currency: $receivedCurrency)
                 } header: {

@@ -168,9 +168,9 @@ struct DailyDayStyle {
         case .reviewed(.noSpending): self.init(systemImage: "checkmark", tint: Theme.brand, filled: false)
         case .reviewed: self.init(systemImage: "checkmark", tint: Theme.brand, filled: true)
         case .needsAnotherReview: self.init(systemImage: "arrow.triangle.2.circlepath", tint: Theme.warning, filled: false)
-        case .inProgress: self.init(systemImage: "circle.lefthalf.filled", tint: .secondary, filled: false)
-        case .notReviewed: self.init(systemImage: "", tint: .secondary, filled: false)
-        case .future: self.init(systemImage: "", tint: Color.secondary.opacity(0.4), filled: false)
+        case .inProgress: self.init(systemImage: "circle.lefthalf.filled", tint: Theme.textSecondary, filled: false)
+        case .notReviewed: self.init(systemImage: "", tint: Theme.textSecondary, filled: false)
+        case .future: self.init(systemImage: "", tint: Theme.textSecondary.opacity(0.4), filled: false)
         }
     }
 
@@ -193,7 +193,7 @@ struct DailyDayMark: View {
             } else if case .notReviewed = state {
                 Circle().strokeBorder(Theme.stitch, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             } else if case .future = state {
-                Circle().strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+                Circle().strokeBorder(Theme.textSecondary.opacity(0.2), lineWidth: 1)
             } else {
                 Circle().strokeBorder(style.tint, lineWidth: 1.5)
             }

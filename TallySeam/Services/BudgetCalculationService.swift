@@ -30,8 +30,9 @@ enum BudgetStatus: Equatable, Sendable {
 }
 
 struct BudgetProgress: Identifiable, Hashable, Sendable {
+    /// Over a year its amount is the monthly limits added up.
     var budget: BudgetRecord
-    /// Net expenses for the month (refunds subtracted). Can be negative if refunds exceed spending.
+    /// Net expenses for the month, or for the year's months (refunds subtracted). Can be negative if refunds exceed spending.
     var spentMinorUnits: Int64
     var id: UUID { budget.id }
 
@@ -55,7 +56,7 @@ struct BudgetProgress: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Monthly budget progress from stored transactions. Uses the same rules as every other total:
+/// Budget progress from stored transactions. Uses the same rules as every other total:
 /// expenses only, refunds subtract, transfers and adjustments never count, and only transactions
 /// in the budget's own currency are included (no conversion).
 struct BudgetCalculationService: Sendable {
@@ -78,11 +79,52 @@ struct BudgetCalculationService: Sendable {
             let spent = b.categoryId.map { byCurrency[b.currencyCode]?[$0] ?? 0 } ?? overall[b.currencyCode] ?? 0
             return BudgetProgress(budget: b, spentMinorUnits: spent)
         }
-        .sorted { a, b in
-            if (a.budget.categoryId == nil) != (b.budget.categoryId == nil) { return a.budget.categoryId == nil }
-            if a.spentMinorUnits != b.spentMinorUnits { return a.spentMinorUnits > b.spentMinorUnits }
-            return a.id.uuidString < b.id.uuidString
+        .sorted(by: Self.comesFirst)
+    }
+
+    /// The same over a year. Each budget's monthly limit is added up for the months it applies to, from the month it
+    /// began, and set against the spending of those same months. Months that haven't started have no limit yet, so a
+    /// year in progress is measured through the month of `now`, and a year to come has no progress at all.
+    /// One pass over the records.
+    func progress(budgets: [BudgetRecord], records: [TransactionRecord], year: DateRange, now: Date) -> [BudgetProgress] {
+        let calendar = finance.calendar
+        let months = calendar.months(in: year).filter { $0.start <= now }
+        let applicable = budgets.compactMap { b -> (budget: BudgetRecord, first: Int)? in
+            guard b.isActive else { return nil }
+            let start = calendar.monthRange(containing: b.effectiveStartMonth).start
+            return months.firstIndex { start <= $0.start }.map { (b, $0) }
         }
+        guard !applicable.isEmpty else { return [] }
+
+        struct Line: Hashable { var currencyCode: String; var categoryId: UUID? }
+        let codes = Set(applicable.map(\.budget.currencyCode))
+        var overall: [String: [Int64]] = [:]
+        var byCategory: [Line: [Int64]] = [:]
+        let none = [Int64](repeating: 0, count: months.count)
+        for r in records where r.transactionType == .expense && codes.contains(r.currencyCode) {
+            guard let i = FinanceCalculationService.index(of: r.reportingDate(in: calendar), in: months) else { continue }
+            let amount = r.clampedSignedMinorUnits
+            overall[r.currencyCode, default: none][i] = overall[r.currencyCode, default: none][i].addingClamped(amount)
+            guard let category = r.categoryId else { continue }
+            let line = Line(currencyCode: r.currencyCode, categoryId: category)
+            byCategory[line, default: none][i] = byCategory[line, default: none][i].addingClamped(amount)
+        }
+
+        return applicable.map { item in
+            var total = item.budget
+            total.amountMinorUnits = (item.first..<months.count).reduce(Int64(0)) { sum, _ in sum.addingClamped(item.budget.amountMinorUnits) }
+            let code = item.budget.currencyCode
+            let spent = item.budget.categoryId == nil ? overall[code] : byCategory[Line(currencyCode: code, categoryId: item.budget.categoryId)]
+            return BudgetProgress(budget: total, spentMinorUnits: (spent ?? none)[item.first...].reduce(Int64(0)) { $0.addingClamped($1) })
+        }
+        .sorted(by: Self.comesFirst)
+    }
+
+    /// Overall budgets first, then the most spent.
+    private static func comesFirst(_ a: BudgetProgress, _ b: BudgetProgress) -> Bool {
+        if (a.budget.categoryId == nil) != (b.budget.categoryId == nil) { return a.budget.categoryId == nil }
+        if a.spentMinorUnits != b.spentMinorUnits { return a.spentMinorUnits > b.spentMinorUnits }
+        return a.id.uuidString < b.id.uuidString
     }
 }
 

@@ -5,8 +5,8 @@ import WidgetKit
 #endif
 
 // Momentum Phase 12: builds what widgets may show (`TallyGlance`, in Shared/) from the app's own figures, and keeps the
-// App Group copy up to date. Until the widget extension and its App Group are set up, the container doesn't exist and
-// nothing here writes anything.
+// App Group copy up to date. In a build signed without the App Group there is no container and nothing here writes
+// anything; Settings > Widgets says so.
 
 /// The widget choice, kept with the other device preferences (UserDefaults, not backed up, reset by Delete All).
 struct WidgetPreferences: @unchecked Sendable {
@@ -22,6 +22,31 @@ struct WidgetPreferences: @unchecked Sendable {
     func setShowAmounts(_ on: Bool) { defaults.set(on, forKey: Self.showAmountsKey) }
 
     func reset() { defaults.removeObject(forKey: Self.showAmountsKey) }
+}
+
+/// Whether widgets may show amounts, and whether Apple Watch may, each with its own switch. Turning it on isn't enough:
+/// while the person hides amounts in TallySeam itself, neither shows any. Today's allowance is neither income nor net
+/// worth, but a Home Screen, a Lock Screen and a watch face are seen by more people than an open app, so the stricter
+/// choice wins.
+enum WidgetAmounts: Equatable, Sendable {
+    /// Off in Settings > Widgets or Settings > Apple Watch, as it is until the person turns it on.
+    case off
+    case shown
+    /// On, but one or more of the choices in Settings > Privacy Options hide amounts now.
+    case hiddenByPrivacyOptions
+
+    init(preferences: WidgetPreferences, privacy: DisplayPrivacy) {
+        self.init(showAmounts: preferences.showAmounts, privacy: privacy)
+    }
+
+    init(showAmounts: Bool, privacy: DisplayPrivacy) {
+        self.init(showAmounts: showAmounts, hidesIncome: privacy.hidesIncome, hidesNetWorth: privacy.hidesNetWorth,
+                  hidesInBackground: privacy.hidesInBackground)
+    }
+
+    init(showAmounts: Bool, hidesIncome: Bool, hidesNetWorth: Bool, hidesInBackground: Bool) {
+        if !showAmounts { self = .off } else { self = hidesIncome || hidesNetWorth || hidesInBackground ? .hiddenByPrivacyOptions : .shown }
+    }
 }
 
 enum TallyGlanceBuilder {
@@ -56,27 +81,74 @@ enum TallyGlanceBuilder {
     }
 }
 
-/// Keeps the widgets' copy current. Called when TallySeam goes to the background and when it comes back.
+/// Keeps the widgets' copy current. `GlanceRefresh` (App/) decides when.
 @MainActor
 enum TallyGlanceWriter {
+    enum Outcome: Equatable {
+        /// No App Group in this build: there is nowhere to write.
+        case unavailable
+        /// The widgets already say this, so nothing was written and nothing was redrawn.
+        case unchanged
+        case written
+        /// It couldn't be written. The old copy was removed, so a widget never keeps saying something that may no longer
+        /// be shown (such as an amount after the app lock was turned on).
+        case failed
+    }
+
+    @discardableResult
     static func refresh(app: AppContainer, store: TallyGlanceStore = TallyGlanceStore(), preferences: WidgetPreferences = WidgetPreferences(),
-                        watch: WatchBridge = .shared, watchPreferences: WatchPreferences = WatchPreferences(), now: Date = .now) {
+                        privacy: DisplayPrivacy = DisplayPrivacy(), watch: WatchBridge = .shared,
+                        watchPreferences: WatchPreferences = WatchPreferences(), now: Date = .now, timeZone: TimeZone = .current,
+                        redraw: () -> Void = redrawWidgets) -> Outcome {
+        var outcome = Outcome.unavailable
         if store.isAvailable {
-            try? store.write(current(app: app, amountsShown: preferences.showAmounts, now: now))
-            #if canImport(WidgetKit)
-            WidgetCenter.shared.reloadAllTimelines()
-            #endif
+            let amounts = WidgetAmounts(preferences: preferences, privacy: privacy)
+            outcome = write(current(app: app, amountsShown: amounts == .shown, now: now, timeZone: timeZone), to: store, redraw: redraw)
         }
         // Phase 16: the watch gets its own copy, with its own amounts choice. Nothing is built without a watch app.
         if watch.canSend {
-            watch.send(watchPreferences.isPaused ? nil : current(app: app, amountsShown: watchPreferences.showAmounts, now: now),
-                       preferences: watchPreferences)
+            watch.send(watchGlance(app: app, preferences: watchPreferences, privacy: privacy, now: now, timeZone: timeZone),
+                       currencyCode: (try? app.persistence.context.fetch(FetchDescriptor<AppSettings>()).first)?.preferredCurrencyCode,
+                       preferences: watchPreferences, now: now)
+        }
+        return outcome
+    }
+
+    /// The watch's copy, or nil while "Share with Apple Watch" is off.
+    static func watchGlance(app: AppContainer, preferences: WatchPreferences, privacy: DisplayPrivacy, now: Date = .now,
+                            timeZone: TimeZone = .current) -> TallyGlance? {
+        guard !preferences.isPaused else { return nil }
+        let amounts = WidgetAmounts(showAmounts: preferences.showAmounts, privacy: privacy)
+        return current(app: app, amountsShown: amounts == .shown, now: now, timeZone: timeZone)
+    }
+
+    /// Writes only what is new, and asks iOS to redraw the widgets only then: iOS allows a widget so many redraws a day.
+    static func write(_ glance: TallyGlance, to store: TallyGlanceStore, redraw: () -> Void = redrawWidgets) -> Outcome {
+        guard store.isAvailable else { return .unavailable }
+        if glance.saysTheSame(as: store.read()) { return .unchanged }
+        do {
+            try store.write(glance)
+            redraw()
+            return .written
+        } catch {
+            store.delete()
+            redraw()
+            return .failed
         }
     }
 
-    /// The glance for now, with the privacy rules applied.
-    static func current(app: AppContainer, amountsShown: Bool, now: Date = .now) -> TallyGlance {
-        let calendar = app.finance.calendar
+    nonisolated static func redrawWidgets() {
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+    }
+
+    /// The glance for now and the next days, with the privacy rules applied.
+    static func current(app: AppContainer, amountsShown: Bool, now: Date = .now, timeZone: TimeZone = .current) -> TallyGlance {
+        // Today is the day it is where the iPhone is now, as it is for the widget, even if TallySeam was opened in another
+        // time zone.
+        var calendar = app.finance.calendar
+        calendar.timeZone = timeZone
         let context = app.persistence.context
         let settings = try? context.fetch(FetchDescriptor<AppSettings>()).first
         let currency = settings?.preferredCurrencyCode ?? CurrencyMath.defaultCode
@@ -86,25 +158,39 @@ enum TallyGlanceWriter {
             return TallyGlanceBuilder.make(now: now, calendar: calendar, appLockOn: true, amountsShown: false, allowance: nil, rings: nil,
                                            inboxCount: nil)
         }
+        // The first day of the week chosen in TallySeam, so the rings match Home.
+        let firstWeekday = WrappedLoader.weekCalendar(calendar, settings: settings).firstWeekday
         let records = (try? DailyAllowanceLoader.personalRecords(context: context)) ?? []
-        let allowance = (try? DailyAllowanceLoader.reports(context: context, records: records, preferredCurrency: currency, now: now,
-                                                           calendar: calendar, preferences: AllowancePreferences()))?
-            .first { $0.currencyCode == currency }
-        let rings = (try? TallyRingsLoader.input(context: context, dailyReviews: app.dailyReviews, statementRepository: app.statements,
-                                                 now: now, calendar: calendar, firstWeekday: calendar.firstWeekday,
-                                                 weeklyGoal: TallyRingsPreferences.weeklyGoal(), preferredCurrency: currency))
-            .map { TallyRingsService.snapshot($0) }
         let inboxCount = try? app.inboxDrafts.drafts().count
-        return TallyGlanceBuilder.make(now: now, calendar: calendar, appLockOn: false, amountsShown: amountsShown, allowance: allowance,
-                                       rings: rings, inboxCount: inboxCount)
+        func glance(at date: Date) -> TallyGlance {
+            let allowance = (try? DailyAllowanceLoader.reports(context: context, records: records, preferredCurrency: currency, now: date,
+                                                               calendar: calendar, preferences: AllowancePreferences()))?
+                .first { $0.currencyCode == currency }
+            let rings = (try? TallyRingsLoader.input(context: context, dailyReviews: app.dailyReviews, statementRepository: app.statements,
+                                                     now: date, calendar: calendar, firstWeekday: firstWeekday,
+                                                     weeklyGoal: TallyRingsPreferences.weeklyGoal(), preferredCurrency: currency))
+                .map { TallyRingsService.snapshot($0) }
+            return TallyGlanceBuilder.make(now: date, calendar: calendar, appLockOn: false, amountsShown: amountsShown, allowance: allowance,
+                                           rings: rings, inboxCount: inboxCount)
+        }
+        // The coming mornings come from the same services as today, asked for that day. A new month brings its own budget,
+        // days and bills with it.
+        var days: [TallyGlance.Day] = []
+        var midnight = now
+        for _ in 0..<TallyGlance.upcomingDays {
+            midnight = GlanceTimeline.nextMidnight(after: midnight, calendar: calendar)
+            let g = glance(at: midnight)
+            days.append(TallyGlance.Day(day: g.day, allowance: g.allowance, rings: g.rings))
+        }
+        var today = glance(at: now)
+        today.upcoming = days
+        return today
     }
 
     /// Delete All Data: the widgets' copy goes too.
-    static func erase(store: TallyGlanceStore = TallyGlanceStore(), watch: WatchBridge = .shared) {
+    static func erase(store: TallyGlanceStore = TallyGlanceStore(), watch: WatchBridge = .shared, redraw: () -> Void = redrawWidgets) {
         store.delete()
         watch.erase()
-        #if canImport(WidgetKit)
-        if store.isAvailable { WidgetCenter.shared.reloadAllTimelines() }
-        #endif
+        if store.isAvailable { redraw() }
     }
 }

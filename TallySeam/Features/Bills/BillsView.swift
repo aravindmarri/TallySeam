@@ -31,7 +31,7 @@ struct BillsView: View {
     private var list: some View {
         let now = Date.now
         let groups = BillGroup.group(bills, now: now)
-        return List {
+        return BrandList {
             ForEach(groups, id: \.title) { group in
                 Section(group.title) {
                     ForEach(group.bills) { bill in
@@ -41,7 +41,7 @@ struct BillsView: View {
             }
             Section {
                 Text("Upcoming bills are not counted as spending. Recording a payment adds one expense, or links one you already recorded.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -105,7 +105,7 @@ struct BillRow: View {
         let status = BillSchedule.status(dueDate: bill.nextDueDate, isActive: bill.isActive, now: now, calendar: .current)
         AdaptiveRow(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(bill.title).foregroundStyle(.primary)
+                Text(bill.title).foregroundStyle(Theme.textPrimary)
                 Label(status.label, systemImage: status.symbol)
                     .font(.caption)
                     .foregroundStyle(BillRow.color(for: status))
@@ -116,7 +116,7 @@ struct BillRow: View {
                     .monospacedDigit()
                     .amountLine()
                 Text(bill.nextDueDate, format: .dateTime.month(.abbreviated).day())
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -126,7 +126,7 @@ struct BillRow: View {
         switch status {
         case .overdue: Theme.expense
         case .dueToday, .dueSoon: Theme.warning
-        case .upcoming, .inactive: .secondary
+        case .upcoming, .inactive: Theme.textSecondary
         }
     }
 }
@@ -172,7 +172,7 @@ struct BillEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 detailsSection
                 scheduleSection
                 linksSection
@@ -243,7 +243,7 @@ struct BillEditorView: View {
 
     private var scheduleSection: some View {
         Section("Schedule") {
-            DatePicker("Next due", selection: $draft.nextDueDate, displayedComponents: .date)
+            DateRow("Next due", date: $draft.nextDueDate)
             Picker("Repeats", selection: $draft.rule) {
                 ForEach(isSubscription && draft.rule != .once ? RecurrenceRule.repeating : RecurrenceRule.allCases) { Text($0.displayName).tag($0) }
             }

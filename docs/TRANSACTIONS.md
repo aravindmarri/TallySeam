@@ -42,6 +42,24 @@ Loan and card payments become transfers and money lent becomes a purpose, so eac
 Before saving, the form says what will happen, for example "$17.99 will be recorded today. The next renewal is
 January 22."
 
+An entry without a description or merchant is named for what it was: the purpose and the person or loan ("Lent to Sam", "Car loan
+payment"), then "Card payment", then the category, then the type. The rule (`MovementTitle`) is the same for every way of
+recording, and also when an entry is finished later.
+
+## Where an entry can come from
+
+| Way in | What it is before the person confirms |
+|---|---|
+| Quick Add, the full editor | Nothing is stored until Save, or Finish Later |
+| Receipt | A receipt waiting in the Financial Inbox; scanned on the Import tab, nothing until it is saved. Paid With may suggest a card, from the last four digits printed on it or the one usually used there; nothing is chosen until it is tapped |
+| Screenshot, Tally Voice, Siri and Shortcuts | A review in memory. Only Record or Save to Inbox stores it ([SIRI_SETUP.md](SIRI_SETUP.md)) |
+| Statement or CSV | Lines to confirm, match or add ([STATEMENT_IMPORT.md](STATEMENT_IMPORT.md)) |
+| Shared from another app | A protected copy that opens in one of the reviews above ([SHARE_EXTENSION.md](SHARE_EXTENSION.md)) |
+| Tally Tap | An unconfirmed draft ([TALLY_TAP_SETUP.md](TALLY_TAP_SETUP.md)) |
+| Apple Watch | An unfinished entry in the Financial Inbox ([WATCH_SETUP.md](WATCH_SETUP.md)) |
+
+None of them records a transaction by itself.
+
 ## Accounting decisions
 
 - **A bill is an obligation, never spending.** Only a recorded payment counts. "Pays automatically" is a note:

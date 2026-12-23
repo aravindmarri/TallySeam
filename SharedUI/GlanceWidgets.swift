@@ -1,277 +1,284 @@
 import SwiftUI
 import WidgetKit
 
-// Momentum Phases 12 and 16: TallySeam's widgets, shared by the iPhone widget extension (Home Screen and Lock Screen)
-// and the Apple Watch widget extension (complications). SwiftUI and WidgetKit only.
+// Momentum Phases 12 and 16: TallySeam's widgets, shared by the iPhone widget extension (Home Screen and Lock Screen),
+// the Apple Watch widget extension (complications) and the previews in Settings > Widgets. SwiftUI and WidgetKit only.
 //
 // They read only `TallyGlance` (Shared/TallyGlance.swift) from the App Group container of their own device, and apply
 // its privacy rules again on reading. They never open the database, never see a transaction, merchant or account, and
 // show "Locked" while TallySeam's app lock is on. Amounts appear only when the user has turned them on in TallySeam,
 // and are marked privacy-sensitive so the system can hide them on a locked device.
+//
+// What they say is decided in Shared/GlanceFaces.swift. How it looks is in AllowanceGlanceView and RingsGlanceView, which
+// take everything as a value, so a preview draws exactly what the widget draws.
 
 // MARK: Timeline
 
 struct GlanceEntry: TimelineEntry {
     let date: Date
-    let glance: TallyGlance
-    /// The glance is from an earlier day, so its figures are out of date.
-    let isStale: Bool
+    let state: GlanceState
 }
 
 struct GlanceProvider: TimelineProvider {
-    func placeholder(in context: Context) -> GlanceEntry {
-        GlanceEntry(date: .now, glance: .placeholder(now: .now), isStale: false)
-    }
+    func placeholder(in context: Context) -> GlanceEntry { Self.sample }
 
+    /// The widget gallery shows an example until there is something of the person's own to show.
     func getSnapshot(in context: Context, completion: @escaping (GlanceEntry) -> Void) {
-        completion(entry(now: .now))
+        let now = Date.now
+        let store = TallyGlanceStore()
+        let state = GlanceState.at(now, glance: store.read(), isAvailable: store.isAvailable, calendar: .current)
+        completion(context.isPreview && !state.isReady ? Self.sample : GlanceEntry(date: now, state: state))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GlanceEntry>) -> Void) {
-        let now = Date.now
-        // At midnight yesterday's figures become out of date; the app writes a new glance when it's next used.
-        let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime)
-            ?? now.addingTimeInterval(3_600)
-        completion(Timeline(entries: [entry(now: now), entry(now: midnight)], policy: .after(midnight)))
+        let store = TallyGlanceStore()
+        let plan = GlanceTimeline.plan(glance: store.read(), isAvailable: store.isAvailable, now: .now, calendar: .current)
+        completion(Timeline(entries: plan.moments.map { GlanceEntry(date: $0.date, state: $0.state) }, policy: .after(plan.askAgain)))
     }
 
-    private func entry(now: Date) -> GlanceEntry {
-        let glance = TallyGlanceStore().read() ?? .placeholder(now: now)
-        let today = TallyGlance.dayString(for: now, calendar: .current)
-        return GlanceEntry(date: now, glance: glance, isStale: !glance.day.isEmpty && glance.isStale(today: today))
-    }
+    private static var sample: GlanceEntry { GlanceEntry(date: .now, state: .ready(.sample(now: .now, calendar: .current))) }
 }
 
-// MARK: Shared pieces
-
-enum WidgetStyle {
-    static let brand = Color(red: 15 / 255, green: 118 / 255, blue: 110 / 255)
-    static let income = Color(red: 12 / 255, green: 122 / 255, blue: 84 / 255)
-    static let warning = Color(red: 160 / 255, green: 80 / 255, blue: 0)
-    static let expense = Color(red: 196 / 255, green: 52 / 255, blue: 46 / 255)
-
-    /// Small complication and Lock Screen shapes, where only a symbol fits.
-    static func isCompact(_ family: WidgetFamily) -> Bool {
-        #if os(watchOS)
-        family == .accessoryCircular || family == .accessoryCorner
-        #else
-        family == .accessoryCircular
-        #endif
-    }
-
-    /// An amount without its sign, in the currency's own number of decimals.
-    static func money(magnitude: UInt64, _ code: String) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = code
-        var value = Decimal(magnitude)
-        for _ in 0..<f.maximumFractionDigits { value /= 10 }
-        return f.string(from: value as NSDecimalNumber) ?? code
-    }
-}
-
-struct LockedMessage: View {
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "lock.fill").font(.title3).foregroundStyle(WidgetStyle.brand)
-            Text("Locked").font(.headline)
-            Text("Open TallySeam to see today.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: Daily Allowance widget
+// MARK: Widgets
 
 struct DailyAllowanceWidget: Widget {
+    static let kind = "TallySeamDailyAllowance"
+
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "TallySeamDailyAllowance", provider: GlanceProvider()) { entry in
+        StaticConfiguration(kind: Self.kind, provider: GlanceProvider()) { entry in
             DailyAllowanceWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .glanceBackground()
+                .opens(.allowance)
         }
         .configurationDisplayName("Daily Allowance")
         .description("What's left to spend today within your monthly budget.")
         #if os(watchOS)
-        .supportedFamilies([.accessoryRectangular, .accessoryInline, .accessoryCorner])
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .accessoryCorner])
         #else
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+        #endif
+    }
+}
+
+struct TallyRingsWidget: Widget {
+    static let kind = "TallySeamRings"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Self.kind, provider: GlanceProvider()) { entry in
+            TallyRingsWidgetView(entry: entry)
+                .glanceBackground()
+                .opens(.rings)
+        }
+        .configurationDisplayName("Tally Rings")
+        .description("This week's reviewed days, statements and balance check-ins.")
+        #if os(watchOS)
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
+        #else
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         #endif
     }
 }
 
 struct DailyAllowanceWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.redactionReasons) private var redaction
     let entry: GlanceEntry
 
-    private var headline: String {
-        guard let a = entry.glance.allowance else { return "Set an overall budget" }
-        switch a.status {
-        case "overToday": return "Over today's allowance"
-        case "budgetUsedUp": return "Budget used up"
-        default: return "Left to spend today"
-        }
-    }
-
-    private var amount: String? {
-        guard let a = entry.glance.allowance, let left = a.leftTodayMinorUnits, !entry.isStale else { return nil }
-        return WidgetStyle.money(magnitude: left.magnitude, a.currencyCode)
-    }
-
-    private var color: Color {
-        switch entry.glance.allowance?.status {
-        case "overToday": WidgetStyle.warning
-        case "budgetUsedUp": WidgetStyle.expense
-        default: WidgetStyle.income
-        }
-    }
-
     var body: some View {
-        if entry.glance.appLockOn {
-            if family == .accessoryInline {
-                Text("TallySeam is locked")
-            } else if WidgetStyle.isCompact(family) {
-                Image(systemName: "lock.fill").accessibilityLabel("TallySeam is locked")
-            } else {
-                LockedMessage()
-            }
-        } else {
-            switch family {
-            #if os(watchOS)
-            case .accessoryCorner:
-                Image(systemName: "calendar.day.timeline.left")
-                    .widgetLabel { Text(amount ?? headline).privacySensitive() }
-                    .accessibilityLabel("Daily Allowance: \(amount ?? headline)")
-            #endif
-            case .accessoryInline:
-                Text(amount.map { "\($0) · \(headline)" } ?? headline).privacySensitive()
-            case .accessoryRectangular:
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Daily Allowance").font(.caption2).foregroundStyle(.secondary)
-                    Text(amount ?? headline).font(.headline).privacySensitive()
-                    if amount != nil { Text(headline).font(.caption2) }
-                }
-            default:
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Daily Allowance", systemImage: "calendar.day.timeline.left")
-                        .font(.caption.weight(.semibold)).foregroundStyle(WidgetStyle.brand)
-                    Spacer(minLength: 0)
-                    if let amount {
-                        Text(amount).font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(color)
-                            .minimumScaleFactor(0.6).privacySensitive()
-                    }
-                    Text(headline).font(.footnote).foregroundStyle(amount == nil ? .primary : .secondary)
-                    if entry.isStale {
-                        Text("Open TallySeam to update").font(.caption2).foregroundStyle(.secondary)
-                    } else if let a = entry.glance.allowance {
-                        Text(a.daysLeft == 1 ? "Last day of the month" : "\(a.daysLeft) days left").font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-            }
+        SystemPalette { palette in
+            AllowanceGlanceView(face: AllowanceFace(entry.state, isCovered: redaction.contains(.privacy)), layout: GlanceLayout(family), palette: palette,
+                                isPlaceholder: redaction.contains(.placeholder))
         }
-    }
-}
-
-// MARK: Tally Rings widget
-
-struct TallyRingsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "TallySeamRings", provider: GlanceProvider()) { entry in
-            TallyRingsWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
-        }
-        .configurationDisplayName("Tally Rings")
-        .description("This week's reviewed days, statements and balance check-ins.")
-        #if os(watchOS)
-        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryCorner])
-        #else
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
-        #endif
     }
 }
 
 struct TallyRingsWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.redactionReasons) private var redaction
     let entry: GlanceEntry
 
     var body: some View {
-        if entry.glance.appLockOn {
-            if WidgetStyle.isCompact(family) { Image(systemName: "lock.fill").accessibilityLabel("TallySeam is locked") } else { LockedMessage() }
-        } else if entry.glance.rings.isEmpty {
-            if WidgetStyle.isCompact(family) {
-                Image(systemName: "circle.dashed").accessibilityLabel("Tally Rings not started")
-            } else {
-                Text("Open TallySeam to start your rings.").font(.caption).multilineTextAlignment(.center)
-            }
-        } else {
-            switch family {
-            #if os(watchOS)
-            case .accessoryCorner:
-                NestedRings(rings: Array(entry.glance.rings.prefix(1)), lineWidth: 3)
-                    .widgetLabel { Text(doneText) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(summary)
-            #endif
-            case .accessoryCircular:
-                NestedRings(rings: entry.glance.rings, lineWidth: 4)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(summary)
-            case .accessoryRectangular:
-                HStack(spacing: 8) {
-                    NestedRings(rings: entry.glance.rings, lineWidth: 3).frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(entry.glance.rings) { ring in
-                            Text("\(ring.title): \(countText(ring))").font(.caption2).lineLimit(1)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            default:
-                VStack(spacing: 8) {
-                    NestedRings(rings: entry.glance.rings, lineWidth: 8).frame(width: 84, height: 84)
-                    Text(entry.isStale ? "Open TallySeam to update" : "Tally Rings").font(.caption.weight(.semibold))
-                        .foregroundStyle(WidgetStyle.brand)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(summary)
-            }
+        SystemPalette { palette in
+            RingsGlanceView(face: RingsFace(entry.state), layout: GlanceLayout(family), palette: palette, isPlaceholder: redaction.contains(.placeholder))
         }
-    }
-
-    private var doneText: String {
-        let done = entry.glance.rings.filter(\.isComplete).count
-        return "\(done) of \(entry.glance.rings.count) rings"
-    }
-
-    private func countText(_ ring: TallyGlance.Ring) -> String {
-        guard let completed = ring.completed, let total = ring.total else { return "not started" }
-        return ring.isComplete ? "done" : "\(completed) of \(total)"
-    }
-
-    private var summary: String {
-        entry.glance.rings.map { "\($0.title), \(countText($0))" }.joined(separator: "; ")
     }
 }
 
-/// Up to three nested rings; a ring that isn't measured yet shows only its track.
-struct NestedRings: View {
-    let rings: [TallyGlance.Ring]
-    let lineWidth: CGFloat
+/// The colours for where the widget is right now.
+private struct SystemPalette<Content: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ViewBuilder let content: (WidgetPalette) -> Content
 
     var body: some View {
-        ZStack {
-            ForEach(Array(rings.prefix(3).enumerated()), id: \.element.id) { index, ring in
-                let inset = CGFloat(index) * (lineWidth + 2)
-                ZStack {
-                    Circle().stroke(WidgetStyle.brand.opacity(0.18), lineWidth: lineWidth)
-                    Circle()
-                        .trim(from: 0, to: ring.fraction ?? 0)
-                        .stroke(WidgetStyle.brand.opacity(1 - Double(index) * 0.25), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
-                .padding(inset)
-            }
+        content(WidgetPalette(isDark: scheme == .dark, isHighContrast: contrast == .increased, isFullColor: mode == .fullColor))
+    }
+}
+
+private struct GlanceBackground: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        #if os(watchOS)
+        content.containerBackground(.fill.tertiary, for: .widget)
+        #else
+        content.containerBackground(WidgetPalette(isDark: scheme == .dark).background, for: .widget)
+        #endif
+    }
+}
+
+private extension View {
+    func glanceBackground() -> some View { modifier(GlanceBackground()) }
+
+    /// On iPhone a tap opens the widget's own screen. A complication opens the watch app.
+    @ViewBuilder
+    func opens(_ link: WidgetLink) -> some View {
+        #if os(watchOS)
+        self
+        #else
+        widgetURL(link.url)
+        #endif
+    }
+}
+
+// MARK: Shared pieces
+
+/// The shapes a glance is drawn in.
+enum GlanceLayout: Sendable {
+    case small, medium, rectangular, circular, inline, corner
+
+    init(_ family: WidgetFamily) {
+        switch family {
+        case .accessoryInline: self = .inline
+        case .accessoryRectangular: self = .rectangular
+        case .accessoryCircular: self = .circular
+        #if os(watchOS)
+        case .accessoryCorner: self = .corner
+        #else
+        case .systemMedium: self = .medium
+        #endif
+        default: self = .small
+        }
+    }
+}
+
+/// TallySeam's colours in a widget, the same values as `Theme` in the app. On the Lock Screen and on a tinted or clear
+/// Home Screen iOS chooses the colours, so there everything is the system's primary or secondary and the parts that carry
+/// the meaning take the tint (`widgetAccentable`).
+struct WidgetPalette: Equatable, Sendable {
+    var isDark: Bool
+    var isHighContrast = false
+    var isFullColor = true
+
+    /// On the watch everything is on black.
+    static let watch = WidgetPalette(isDark: true)
+
+    private typealias RGB = (Double, Double, Double)
+
+    private func pick(_ light: RGB, _ dark: RGB, _ lightHigh: RGB? = nil, _ darkHigh: RGB? = nil) -> Color {
+        let c = isDark ? (isHighContrast ? darkHigh ?? dark : dark) : (isHighContrast ? lightHigh ?? light : light)
+        return Color(red: c.0 / 255, green: c.1 / 255, blue: c.2 / 255)
+    }
+
+    var background: Color { pick((250, 246, 237), (22, 43, 38)) }
+    /// A panel resting on the background.
+    var panel: Color { isFullColor ? pick((226, 236, 228), (35, 66, 58)) : .primary.opacity(0.12) }
+    var text: Color { isFullColor ? pick((28, 51, 46), (246, 242, 232), (10, 26, 22), (255, 255, 255)) : .primary }
+    var secondary: Color { isFullColor ? pick((80, 102, 95), (193, 206, 199), (52, 72, 66), (222, 232, 227)) : .secondary }
+    var brand: Color { isFullColor ? pick((23, 78, 67), (135, 221, 194), (12, 58, 49), (166, 238, 214)) : .primary }
+    var income: Color { isFullColor ? pick((23, 107, 73), (105, 213, 162), (12, 80, 52), (140, 232, 186)) : .primary }
+    var warning: Color { isFullColor ? pick((138, 84, 0), (240, 184, 96), (106, 62, 0), (255, 208, 134)) : .primary }
+    var expense: Color { isFullColor ? pick((163, 60, 38), (255, 148, 125), (128, 40, 22), (255, 180, 162)) : .primary }
+    /// The seam: decoration only.
+    var coral: Color { isFullColor ? pick((231, 127, 91), (255, 158, 128)) : .secondary }
+
+    func color(_ tone: AllowanceFace.Tone) -> Color {
+        switch tone {
+        case .quiet: brand
+        case .onTrack: income
+        case .overToday: warning
+        case .budgetUsedUp: expense
+        }
+    }
+
+    /// Green, lavender and gold, as in the app. The symbols and counts beside the rings say the same.
+    func ring(_ id: String) -> Color {
+        guard isFullColor else { return .primary }
+        return switch id {
+        case "statementReconciliation": pick((108, 84, 160), (190, 170, 236))
+        case "balanceReview": pick((154, 108, 14), (238, 196, 100))
+        default: brand
+        }
+    }
+}
+
+/// Fixed names for the few places that aren't a widget (the watch app).
+enum WidgetStyle {
+    static let brand = Color(red: 23 / 255, green: 78 / 255, blue: 67 / 255)
+    static let income = Color(red: 23 / 255, green: 107 / 255, blue: 73 / 255)
+    static let warning = Color(red: 138 / 255, green: 84 / 255, blue: 0)
+    static let expense = Color(red: 163 / 255, green: 60 / 255, blue: 38 / 255)
+
+    /// An amount without its sign, in the currency's own number of decimals.
+    static func money(magnitude: UInt64, _ code: String) -> String { GlanceMoney.text(magnitude, code) }
+}
+
+/// The dashed line from TallySeam's icon.
+struct WidgetSeam: View {
+    let color: Color
+
+    var body: some View {
+        Line().stroke(color, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [5, 4])).frame(height: 1.4).accessibilityHidden(true)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return p
+        }
+    }
+}
+
+/// The widget's name with its symbol.
+struct WidgetTitle: View {
+    let title: String
+    let symbol: String
+    let palette: WidgetPalette
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(palette.brand)
+        .widgetAccentable()
+    }
+}
+
+/// A state without figures: locked, out of date, nothing yet.
+struct WidgetMessage: View {
+    let symbol: String
+    let headline: String
+    let detail: String?
+    let palette: WidgetPalette
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            words(detail)
+            words(nil)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func words(_ detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(palette.brand).widgetAccentable()
+            Text(headline).font(.headline).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
+            if let detail { Text(detail).font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

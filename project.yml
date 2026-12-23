@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    MARKETING_VERSION: "2.2.2"
+    MARKETING_VERSION: "2.3"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   TallySeam:
@@ -21,11 +21,23 @@ targets:
           - "Tests/**"
           - "Resources/PrivacyInfo.xcprivacy"
           - "Info.plist"
-      # The privacy manifest is listed once, as a resource of the app only.
+      # The app's privacy manifest, listed once. Each embedded part has its own PrivacyInfo.xcprivacy in its folder.
       - path: TallySeam/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
-      # Code shared with the widget extension (Momentum Phase 12). Foundation only.
+      # Code shared with the widget extension and the Apple Watch app (Momentum Phases 12 and 16). Foundation only.
       - path: Shared
+      # The widgets' own views, for the previews in Settings > Widgets.
+      - path: SharedUI
+      # The actions behind the Control Center buttons, shared with the widget extension that shows them.
+      - path: SharedIntents
+      # The protected hand-over of shared files, shared with the Share extension only. Foundation and CryptoKit only.
+      - path: SharedImport
+    dependencies:
+      # Embedded in the app: each has its own bundle ID and needs its own provisioning profile
+      # (docs/APPLE_SETUP_REQUIRED.md). tools/ci_products.py lists them for the release scripts; a test compares the two.
+      - target: TallySeamWidgets
+      - target: TallySeamShare
+      - target: TallySeamWatch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam
@@ -38,6 +50,7 @@ targets:
         INFOPLIST_FILE: TallySeam/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         INFOPLIST_KEY_NSCameraUsageDescription: "TallySeam uses the camera to photograph receipts. Images stay on this iPhone."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "TallySeam saves an achievement card to your photos when you choose Save Image in the share sheet. It never reads your photos."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "TallySeam uses Face ID to lock your financial data."
         # Momentum Phase 9 (Tally Voice): asked only after the user chooses to speak an entry.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "TallySeam uses your microphone to prepare financial entries from your speech. Audio is processed on your device."
@@ -46,10 +59,12 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TallySeam.entitlements
         CODE_SIGN_STYLE: Automatic
-  # Momentum Phase 12: Home Screen and Lock Screen widgets. Built by CI through its own scheme, but NOT embedded in
-  # the app yet: embedding needs its own App ID, the App Group and a provisioning profile, which only the maintainer
-  # can create (docs/WIDGETS_SETUP.md). Until then the TestFlight build is unchanged.
+        # Empty unless the release workflow passes the profile's name (.github/workflows/testflight.yml).
+        PROVISIONING_PROFILE_SPECIFIER: $(TALLYSEAM_PROFILE_APP)
+  # Home Screen and Lock Screen widgets (Momentum Phase 12) and the Control Center buttons (iOS 18 and later). Embedded
+  # in the app. It can read only the small glance file in the shared App Group, never the database.
   TallySeamWidgets:
     type: app-extension
     platform: iOS
@@ -60,6 +75,7 @@ targets:
       - path: Shared
       # The widgets themselves, shared with the Apple Watch complications (Phase 16).
       - path: SharedUI
+      - path: SharedIntents
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.widgets
@@ -67,17 +83,41 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         TARGETED_DEVICE_FAMILY: "1"
+        # Embedded targets are not installed on their own; the app carries them in the archive.
         SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TallySeamWidgets.entitlements
         CODE_SIGN_STYLE: Automatic
-  # Momentum Phase 16: TallySeam on Apple Watch (today's glance and Quick Capture to the iPhone's inbox) and its
-  # complications. Built by CI through their own scheme, but NOT embedded in the app yet: they need their own App IDs,
-  # the App Group and provisioning profiles, which only the maintainer can create (docs/WATCH_SETUP.md). Until then the
-  # TestFlight build is unchanged.
+        PROVISIONING_PROFILE_SPECIFIER: $(TALLYSEAM_PROFILE_WIDGETS)
+  # The Share extension: "Share > TallySeam" from Photos, Files and other apps. It only copies what was shared into its
+  # own App Group, protected and isolated from the widgets and the watch; TallySeam reads it once it is unlocked.
+  TallySeamShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TallySeamShare
+        excludes:
+          - "Info.plist"
+      - path: SharedImport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.share
+        INFOPLIST_FILE: TallySeamShare/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TallySeamShare.entitlements
+        CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: $(TALLYSEAM_PROFILE_SHARE)
+  # TallySeam on Apple Watch (Momentum Phase 16): today's glance, Quick Capture to the iPhone's inbox, and complications.
+  # Embedded in the app, so installing TallySeam offers it on a paired watch.
   TallySeamWatch:
     type: application
     platform: watchOS
     sources:
       - path: TallySeamWatch
+        excludes:
+          - "Info.plist"
       - path: Shared
       - path: SharedUI
     dependencies:
@@ -85,13 +125,18 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aravindmarri.tallyseam.watchkitapp
+        # WKApplication, without which the watch can't install the app: Xcode has no build setting for it.
+        INFOPLIST_FILE: TallySeamWatch/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: io.github.aravindmarri.tallyseam
-        INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TallySeamWatch.entitlements
         CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: $(TALLYSEAM_PROFILE_WATCH)
   TallySeamWatchWidgets:
     type: app-extension
     platform: watchOS
@@ -108,7 +153,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "TallySeam"
         SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TallySeamWatchWidgets.entitlements
         CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: $(TALLYSEAM_PROFILE_WATCH_WIDGETS)
   TallySeamTests:
     type: bundle.unit-test
     platform: iOS
@@ -143,13 +190,18 @@ schemes:
       config: Debug
       targets:
         - TallySeamTests
-  # Builds the widget extension on its own (ios-build.yml). Not part of the app's scheme, so the app's archive and
-  # TestFlight signing are unchanged.
+  # Builds the widget extension and its Control Center buttons on their own, to see their errors apart from the app's
+  # (ios-build.yml).
   TallySeamWidgets:
     build:
       targets:
         TallySeamWidgets: all
-  # Builds the Apple Watch app and its complications on their own (ios-build.yml). Not part of the app's scheme.
+  # Builds the Share extension on its own (ios-build.yml).
+  TallySeamShare:
+    build:
+      targets:
+        TallySeamShare: all
+  # Builds the Apple Watch app and its complications on their own (ios-build.yml).
   TallySeamWatch:
     build:
       targets:
