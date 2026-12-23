@@ -253,7 +253,9 @@ final class WidgetsUITests: XCTestCase {
         search.tap()
         search.typeText("TallySeam")
         settle(3)
-        let result = board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "TallySeam", "TallySeam")).firstMatch
+        // Behind the gallery are the icons of TallySeam and of the program that runs these tests.
+        let result = board.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND identifier != %@ AND NOT label CONTAINS %@", "TallySeam", "TallySeam", "UITests")).firstMatch
         guard result.waitForExistence(timeout: 10) else { throw skipped("TallySeam in the widget gallery", on: board) }
         result.tap()
         settle(2)
