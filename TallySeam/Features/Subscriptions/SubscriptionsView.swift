@@ -92,7 +92,7 @@ struct SubscriptionsView: View {
 
         BrandList {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Expected cost").font(.subheadline).opacity(0.9)
                     Text("\(CurrencyMath.format(totalMonthly, currencyCode: currency)) / month")
                         .font(.title.weight(.bold).monospacedDigit())
@@ -118,7 +118,7 @@ struct SubscriptionsView: View {
                     ForEach(g.bills) { b in
                         NavigationLink { BillDetailView(bill: b) } label: {
                             HStack {
-                                Text(b.title).lineLimit(1)
+                                Text(b.title).titleLine()
                                 Spacer()
                                 Text(billText(b)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                             }

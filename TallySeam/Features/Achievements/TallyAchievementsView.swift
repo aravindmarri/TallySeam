@@ -112,7 +112,7 @@ struct TallyAchievementsView: View {
     }
 
     private func upcoming(_ snapshot: TallyAchievementSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Up next").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(snapshot.upcoming) { p in
                 NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
@@ -197,7 +197,7 @@ struct TallyAchievementCell: View {
     let progress: TallyAchievementProgress
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             TallyMedalView(artwork: progress.definition.artwork, state: progress.medalState, size: 64)
             Text(progress.definition.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2)
             Text(progress.progressText).font(.caption2).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
@@ -222,10 +222,10 @@ struct TallyAchievementRow: View {
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             TallyMedalView(artwork: progress.definition.artwork, state: progress.medalState, size: isLarge ? 64 : 44)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(progress.definition.name).font(.subheadline.weight(.semibold))
                 Text(detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                 if !progress.isEarned && progress.availability.isAvailable {
@@ -282,18 +282,16 @@ struct TallyAchievementsEmptyState: View {
     let snapshot: TallyAchievementSnapshot
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             TallyMedalView(artwork: TallyAchievementService.definition(.firstStitch).artwork, state: .locked, size: 96)
             Text("Your first achievement is one review away").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text("Review today with Daily Tally to earn First Stitch. Achievements celebrate looking after your records, never how much you spend or save.")
                 .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button { app.presentDailyReview() } label: {
-                Text("Review Today").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text("Review Today")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
-            .foregroundStyle(Theme.onBrand)
+            .buttonStyle(.tally(.primary))
         }
         .frame(maxWidth: .infinity)
         .card()

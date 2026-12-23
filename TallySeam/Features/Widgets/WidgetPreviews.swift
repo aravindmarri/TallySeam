@@ -31,8 +31,8 @@ struct HomeScreenWidgetPreviews: View {
             .padding(16)
             .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(palette.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.divider, lineWidth: 1).accessibilityHidden(true) }
+            .background(palette.background, in: .tally(Radius.widget))
+            .overlay { RoundedRectangle.tally(Radius.widget).strokeBorder(Theme.divider, lineWidth: 1).accessibilityHidden(true) }
             .previewed(spoken, id)
     }
 }
@@ -68,7 +68,7 @@ struct LockScreenWidgetPreviews: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.heroGradient, in: .tally(Radius.widget))
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -110,7 +110,7 @@ struct ControlCenterPreview: View {
             }
         }
         .padding(18)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.heroGradient, in: .tally(Radius.widget))
         .foregroundStyle(.white)
         // A picture, like the previews above. Control Center doesn't enlarge its names either.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

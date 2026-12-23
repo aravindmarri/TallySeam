@@ -84,6 +84,8 @@ struct DataManagementView: View {
         nonmutating set { app.isWorkingOnData = newValue }
     }
     @State private var resultMessage: String?
+    /// What Delete All Data had to leave behind, until trying again removed it.
+    @State private var incompleteDeletion: DeleteAllDataResult?
     /// A backup with amounts above the limit, waiting for the user to confirm the restore.
     @State private var pendingRestore: OpenedBackup?
     @State private var confirmReceiptCleanup = false
@@ -133,7 +135,7 @@ struct DataManagementView: View {
         .brandScreen()
         .navigationTitle("Backup & Data")
         .disabled(working)
-        .overlay { if working { ProgressView("Working…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+        .overlay { if working { ProgressView("Working…").padding().background(.regularMaterial, in: .tally(Radius.field)) } }
         .sheet(item: $passwordPurpose) { purpose in
             switch purpose {
             case .export: BackupPasswordView(isExport: true) { password in export(password: password) }
@@ -190,7 +192,7 @@ struct DataManagementView: View {
         } message: { Text("This can't be undone. Transactions are not affected.") }
         .sheet(isPresented: $showDeleteAll) {
             DeleteAllDataView { run {
-                let result = try app.backup.deleteAllData()
+                var result = try app.backup.deleteAllData()
                 app.importCenter.clear()
                 app.inboxDismissals.removeAll()
                 CSVMappingStore().removeAll()
@@ -218,13 +220,27 @@ struct DataManagementView: View {
                 AppShortcutRouter.shared.reset()
                 // Smart Check-Ins: its choices, learned times and what was asked about.
                 app.engagement.eraseEverything()
+                // Personalization: the name, the goals and Home's list, and what was learned about statements.
+                UserProfile().reset()
+                PersonalizationStore().reset()
+                app.statementFollowUps.erase()
+                app.closeSetup()
+                for feature in IntelligenceFeature.allCases { UserDefaults.standard.removeObject(forKey: feature.preferenceKey) }
                 // Phase 18: family snapshots shared with this iPhone.
-                FamilySnapshotStore().deleteAll()
-                // Phase 13: the optional summary choice.
-                UserDefaults.standard.removeObject(forKey: InsightExplainer.preferenceKey)
+                result.remainingFamilyFiles = Self.removeFamilySnapshots()
+                // Family snapshots can be tried again right here; receipt images are when TallySeam next opens.
+                if result.remainingFamilyFiles > 0 {
+                    incompleteDeletion = result
+                    return nil
+                }
                 return result.message
             } }
         }
+        .alert("Not Everything Was Deleted", isPresented: Binding(get: { incompleteDeletion != nil }, set: { if !$0 { incompleteDeletion = nil } }),
+               presenting: incompleteDeletion) { result in
+            Button("Try Again") { finishDeleting(result) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.message) }
         .alert("Amounts Above the Limit", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }),
                presenting: pendingRestore) { pending in
             Button("Restore at Limit") { Task { await restoreBackup(pending.payload, allowingLimitedAmounts: true) } }
@@ -323,7 +339,26 @@ struct DataManagementView: View {
         "TallySeam-Backup-\(fileDate(now, timeZone: timeZone))"
     }
 
-    private func run(_ action: () throws -> String) {
+    /// How many family snapshots are still there after trying to remove them all.
+    static func removeFamilySnapshots(from store: FamilySnapshotStore = FamilySnapshotStore()) -> Int {
+        do {
+            try store.deleteAll()
+            return 0
+        } catch {
+            return (error as? FamilySnapshotStore.NotRemoved)?.files ?? 1
+        }
+    }
+
+    private func finishDeleting(_ before: DeleteAllDataResult) {
+        var result = before
+        result.remainingFamilyFiles = Self.removeFamilySnapshots()
+        // After the alert that asked has closed, or it would close the next one too.
+        Task {
+            if result.remainingFamilyFiles > 0 { incompleteDeletion = result } else { resultMessage = result.message }
+        }
+    }
+
+    private func run(_ action: () throws -> String?) {
         do { resultMessage = try action() } catch { resultMessage = error.localizedDescription }
     }
 

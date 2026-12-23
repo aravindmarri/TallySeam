@@ -205,10 +205,12 @@ Please don't report security problems in public issues. Use GitHub's private vul
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Design system](DESIGN_SYSTEM.md)
 - [Navigation inventory](docs/NAVIGATION.md)
 - [Recording transactions, bills and subscriptions](docs/TRANSACTIONS.md)
 - [Loans, debts and transaction purposes](docs/LIABILITIES.md)
 - [Momentum features](docs/MOMENTUM.md) and [Smart Check-Ins](docs/CHECK_INS.md)
+- [Getting Started, profile, goals and statement reminders](docs/PERSONALIZATION.md)
 - [Tally Tap setup](docs/TALLY_TAP_SETUP.md), [Siri and Shortcuts](docs/SIRI_SETUP.md),
   [sharing into TallySeam](docs/SHARE_EXTENSION.md), [widgets and Control Center](docs/WIDGETS_SETUP.md) and
   [Apple Watch](docs/WATCH_SETUP.md)

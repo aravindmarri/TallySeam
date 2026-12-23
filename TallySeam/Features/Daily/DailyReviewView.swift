@@ -93,7 +93,7 @@ struct DailyReviewView: View {
     // MARK: Sections
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(DailyTallyWording.dayTitle(model.day, today: model.today, calendar: calendar))
                 .font(.largeTitle.weight(.bold))
             Text(DailyTallyWording.longDate(model.day, calendar: calendar)).font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -101,7 +101,7 @@ struct DailyReviewView: View {
                 Label(s.state.title, systemImage: DailyDayStyle(s.state).systemImage.isEmpty ? "circle.dashed" : DailyDayStyle(s.state).systemImage)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(DailyDayStyle(s.state).tint)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 28)
                     .background(DailyDayStyle(s.state).tint.opacity(0.12), in: Capsule())
             }
@@ -110,7 +110,7 @@ struct DailyReviewView: View {
     }
 
     private func changeNotice(_ change: DailyChange, review: DailyReviewRecord?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("Worth another look", systemImage: "arrow.triangle.2.circlepath").font(.headline).foregroundStyle(Theme.warning)
             Text(change.explanation).font(.subheadline)
             if let at = review?.reviewedAt {
@@ -127,7 +127,7 @@ struct DailyReviewView: View {
         let end = calendar.date(byAdding: .day, value: 8, to: calendar.startOfDay(for: .now)) ?? .now
         let due = bills.filter { $0.nextDueDate < end }.prefix(4)
         if !due.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Coming up").font(.headline).accessibilityAddTraits(.isHeader)
                 ForEach(Array(due)) { b in
                     LabeledContent(b.title) {
@@ -177,19 +177,18 @@ struct DailyReviewView: View {
     }
 
     private var addActions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             actionButton("Add Missing Transaction", systemImage: "plus.circle.fill") { quickCapture = .newOnDay(.expense, model.day) }
                 .accessibilityHint("Opens Quick Add dated \(DailyTallyWording.dayTitle(model.day, today: model.today, calendar: calendar)).")
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 ReceiptCaptureMenu(capture: $capture) { actionLabel("Scan Receipt", systemImage: "doc.viewfinder") }
-                    .buttonStyle(.quiet)
-                    .tint(Theme.brand)
+                    .buttonStyle(.tally(.secondary))
                     .disabled(capture.isProcessing)
                 actionButton("Review Transactions", systemImage: "list.bullet.rectangle") { app.selectedTab = .transactions; dismiss() }
             }
             // Momentum Phase 8: a payment confirmation for a missing transaction, reviewed before anything is saved.
             // Momentum Phase 9: or say it, dated this day unless another day is said.
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 actionButton("Payment Screenshot", systemImage: "rectangle.on.rectangle") { showScreenshots = true }
                     .accessibilityLabel("Import Payment Screenshot")
                 actionButton("Speak an Entry", systemImage: "mic.fill") { showVoice = true }
@@ -200,26 +199,25 @@ struct DailyReviewView: View {
 
     private func actionButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { actionLabel(title, systemImage: systemImage) }
-            .buttonStyle(.quiet)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.secondary))
     }
 
     private func actionLabel(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+        Label(title, systemImage: systemImage)
     }
 
     @ViewBuilder
     private func closeActions(_ s: DailyDaySummary) -> some View {
         let allowed = model.allowedDeclarations
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             if allowed.contains(.allRecorded) {
                 primaryButton("Everything Is Recorded") { confirm(.allRecorded) }
             }
             if allowed.contains(.noSpending) {
                 Button { pendingDeclaration = .noSpending } label: {
-                    Text("No Spending Today").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text("No Spending Today")
                 }
-                .buttonStyle(.quiet).tint(Theme.brand)
+                .buttonStyle(.tally(.secondary))
             }
             if allowed.contains(.noActivity) {
                 primaryButton("No Financial Activity") { pendingDeclaration = .noActivity }
@@ -236,14 +234,13 @@ struct DailyReviewView: View {
 
     private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+            Text(title)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.brand)
+        .buttonStyle(.tally(.primary))
     }
 
     private func successPanel(_ d: DailyDeclaration) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             Image(systemName: d == .noActivity ? "moon.stars.fill" : "checkmark.circle.fill")
                 .font(.system(size: 56))
                 .foregroundStyle(Theme.brand)
@@ -253,9 +250,9 @@ struct DailyReviewView: View {
             Text(DailyTallyWording.closingMessage(for: model.day)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             Button { dismiss() } label: {
-                Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                Text("Done")
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             Button("Review Again") { model.reviewAgain() }.font(.subheadline).frame(minHeight: 44)
         }
         .padding(24)
@@ -297,7 +294,7 @@ struct DailyTotalsCard: View {
     let activity: DailyActivity
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(DailyTallyWording.recordCount(activity.recordCount)).font(.headline)
             if activity.isEmpty {
                 Text("An empty day isn't counted as a day without spending. Add anything that's missing, or tell TallySeam there was no activity.")
@@ -357,7 +354,7 @@ struct DailyRecordsCard: View {
         HStack(spacing: 12) {
             Image(systemName: r.transactionType.symbol).foregroundStyle(Theme.brand).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(r.title.isEmpty ? r.transactionType.displayName : r.title).font(.subheadline).lineLimit(1)
+                Text(r.title.isEmpty ? r.transactionType.displayName : r.title).font(.subheadline).titleLine()
                 Text(r.transactionDate.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()

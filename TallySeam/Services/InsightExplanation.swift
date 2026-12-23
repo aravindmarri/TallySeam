@@ -71,7 +71,7 @@ final class InsightExplainer {
         case idle, working, ready(String), failed
     }
 
-    static let preferenceKey = "insights.explanations"
+    nonisolated static let preferenceKey = "insights.explanations"
     static let instructions = """
     You turn facts about a person's own spending into two or three short, friendly sentences in plain English. \
     Use only the facts given. Never write a number, amount, percentage, date or currency. \
@@ -81,12 +81,7 @@ final class InsightExplainer {
     private(set) var state: State = .idle
 
     /// True on iOS 26 or later when Apple's on-device model is ready on this iPhone.
-    static var isSupported: Bool {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) { return SystemLanguageModel.default.isAvailable }
-        #endif
-        return false
-    }
+    static var isSupported: Bool { OnDeviceModelAvailability.current.isReady }
 
     func reset() { state = .idle }
 

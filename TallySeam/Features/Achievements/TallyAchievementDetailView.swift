@@ -25,18 +25,14 @@ struct TallyAchievementDetailView: View {
                     if let action = p.action { TallyAchievementActionButton(action: action) }
                     if p.isEarned {
                         Button { sharing = app.achievements.shareRequest([p.id]) } label: {
-                            Label("Share Achievement", systemImage: "square.and.arrow.up").font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(Theme.onBrand)
+                            Label("Share Achievement", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.brand)
+                        .buttonStyle(.tally(.primary))
                         .accessibilityIdentifier("achievement.share")
                         Button { replay = TallyCelebrationDigest(achievements: [p.id], isReplay: true) } label: {
-                            Label("Replay Celebration", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 44)
+                            Label("Replay Celebration", systemImage: "sparkles")
                         }
-                        .buttonStyle(.quiet)
-                        .tint(Theme.brand)
+                        .buttonStyle(.tally(.secondary))
                     }
                     Text("An achievement marks something you did. It doesn't mean your records are complete or accurate today.")
                         .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
@@ -62,7 +58,7 @@ struct TallyAchievementDetailView: View {
     }
 
     private func header(_ p: TallyAchievementProgress) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             TallyMedalView(artwork: p.definition.artwork, state: p.medalState, size: 148)
             Text(p.definition.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
             Text(p.definition.summary).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
@@ -73,7 +69,7 @@ struct TallyAchievementDetailView: View {
                 Text(origin).font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
             Text(p.definition.category.title).font(.caption.weight(.medium)).foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
+                .padding(.horizontal, 12).padding(.vertical, 4)
                 .background(Capsule().fill(Theme.textSecondary.opacity(0.12)))
         }
         .frame(maxWidth: .infinity)
@@ -91,7 +87,7 @@ struct TallyAchievementDetailView: View {
     }
 
     private func requirement(_ p: TallyAchievementProgress) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("How to earn it").font(.headline).accessibilityAddTraits(.isHeader)
             Text(p.definition.requirement).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             if let note = p.availability.note, !p.isEarned {
@@ -135,7 +131,7 @@ struct TallyWeeklyGoalPicker: View {
     @AppStorage(TallyRingsPreferences.weeklyGoalKey) private var storedGoal = TallyRingsConfig.defaultWeeklyGoal
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Picker("Weekly goal", selection: $storedGoal) {
                 Text("No goal").tag(TallyRingsPreferences.noGoal)
                 ForEach(TallyRingsConfig.goalChoices, id: \.self) { n in Text(n == 1 ? "1 day" : "\(n) days").tag(n) }
@@ -179,7 +175,7 @@ struct TallyAchievementActionButton: View {
         }
         .padding(12)
         .frame(minHeight: 44)
-        .background(Theme.brand.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.brand.opacity(0.10), in: .tally(Radius.field))
         .contentShape(Rectangle())
         .accessibilityHint("Opens the screen for this step.")
     }

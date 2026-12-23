@@ -58,6 +58,7 @@ final class RecordToolsUITests: XCTestCase {
         settle()
         back(app)
         XCTAssertTrue(element("recordIssue.settled", in: app).waitForExistence(timeout: 10), "Coming back checks again.")
+        XCTAssertFalse(app.staticTexts["What You Can Do"].exists, "Nothing is left to do.")
         capture("fc-21c-loan-check-corrected", app)
         back(app)
         XCTAssertTrue(result.waitForExistence(timeout: 10))
@@ -103,12 +104,13 @@ final class RecordToolsUITests: XCTestCase {
         let button = element("holding.updatePrice.TOTL", in: app)
         guard reach(button, in: app) else { return }
         button.tap()
-        let field = element("updatePrice.field", in: app), save = element("updatePrice.save", in: app)
+        let field = element("updatePrice.field", in: app), save = saveButton(app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertFalse(save.isEnabled, "Nothing to save yet.")
 
         field.typeText("12.3456")
         XCTAssertTrue(element("updatePrice.invalid", in: app).waitForExistence(timeout: 5))
+        XCTAssertLessThan(element("updatePrice.invalid", in: app).frame.maxY, app.keyboards.firstMatch.frame.minY, "The reason isn't behind the number pad.")
         XCTAssertFalse(save.isEnabled)
         capture("fc-22b-price-update-refused", app)
         clear(field, "12.3456")
@@ -144,7 +146,7 @@ final class RecordToolsUITests: XCTestCase {
         XCTAssertEqual(element("updatePrice.field", in: app).value as? String, "96.40")
         XCTAssertTrue(words(app).contains("This is the price you already have."))
         capture("fc-22d-price-confirm", app)
-        element("updatePrice.save", in: app).tap()
+        saveButton(app).tap()
         XCTAssertTrue(app.navigationBars["Investments"].waitForExistence(timeout: 10))
     }
 
@@ -173,8 +175,9 @@ final class RecordToolsUITests: XCTestCase {
             let button = element("holding.updatePrice.TOTL", in: app)
             guard reach(button, in: app) else { continue }
             button.tap()
-            let field = element("updatePrice.field", in: app), save = element("updatePrice.save", in: app)
-            guard field.waitForExistence(timeout: 10), reach(field, in: app) else { XCTFail("\(name): no field."); continue }
+            let field = element("updatePrice.field", in: app), save = saveButton(app)
+            // The largest text pushes the field below the screen, and a list only makes what is near the screen.
+            guard app.navigationBars["Update Price"].waitForExistence(timeout: 10), reach(field, in: app) else { XCTFail("\(name): no field."); continue }
             field.tap()
             field.typeText("255.00")
             settle()
@@ -202,6 +205,10 @@ final class RecordToolsUITests: XCTestCase {
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
+
+    /// The button itself: what the bar puts around it has the same identifier and is never disabled.
+    @MainActor
+    private func saveButton(_ app: XCUIApplication) -> XCUIElement { app.buttons["updatePrice.save"].firstMatch }
 
     @MainActor
     private func issues(in app: XCUIApplication) -> XCUIElementQuery {

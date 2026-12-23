@@ -59,7 +59,7 @@ struct TallyTapSetupGuideView: View {
                             .font(.title2)
                             .foregroundStyle(Theme.brand)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(step.title).font(.subheadline.weight(.semibold))
                             Text(step.detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }
@@ -100,11 +100,11 @@ struct TallyTapSetupGuideView: View {
                      "Currency Code: optional"], id: \.self) { line in
                 Text(line)
                     .font(.footnote)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stitch) }
+                    .background(Theme.surface, in: .tally(Radius.small))
+                    .overlay { RoundedRectangle.tally(Radius.small).strokeBorder(Theme.stitch) }
             }
         }
         .padding(.vertical, 4)
@@ -140,9 +140,8 @@ struct TallyTapTestCaptureView: View {
                 Text("Made-up values. Nothing is saved, recorded or counted, and nothing reaches your inbox.")
             }
             Section {
-                Button { run() } label: { Label("Run Test Capture", systemImage: "play.circle.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.brand)
+                Button { run() } label: { Label("Run Test Capture", systemImage: "play.circle.fill") }
+                    .buttonStyle(.tally(.primary))
                     .listRowBackground(Color.clear)
             }
             if let result {

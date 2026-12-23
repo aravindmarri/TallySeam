@@ -7,6 +7,7 @@ import Foundation
 // - While TallySeam's app lock is on, a glance holds nothing but that fact, and widgets say "Locked".
 // - Amounts appear only after the user turns on "Show amounts in widgets" (off by default). Otherwise widgets show
 //   states and counts.
+// - When TallySeam can't read whether its app lock is on, a glance says the same as with the lock on.
 // - Never a merchant, title, note, account, category or transaction. Ring counts, an inbox count and at most two
 //   allowance figures for today.
 // - The file is kept in the App Group container. An app signed without the App Group has no such container: nothing is
@@ -51,6 +52,8 @@ struct TallyGlance: Codable, Equatable, Sendable {
         var day: String
         var allowance: Allowance?
         var rings: [Ring]
+        /// As in the glance itself.
+        var allowanceUnavailable: Bool?
     }
 
     /// How many coming days a glance holds.
@@ -67,6 +70,9 @@ struct TallyGlance: Codable, Equatable, Sendable {
     var inboxCount: Int?
     /// The days after `day`, in order. nil in a glance written by an earlier version.
     var upcoming: [Day]?
+    /// True when TallySeam couldn't read everything the allowance is worked out from. No allowance is given then: one worked
+    /// out from a part of the records would promise money that is already spent. nil otherwise, and in earlier versions.
+    var allowanceUnavailable: Bool?
 
     /// What a widget shows before TallySeam has written anything.
     static func placeholder(now: Date) -> TallyGlance {
@@ -83,8 +89,10 @@ struct TallyGlance: Codable, Equatable, Sendable {
             g.inboxCount = nil
             g.amountsShown = false
             g.upcoming = nil
+            g.allowanceUnavailable = nil
             return g
         }
+        if g.allowanceUnavailable == true { g.allowance = nil }
         func allowed(_ allowance: Allowance?) -> Allowance? {
             guard !g.amountsShown, var a = allowance else { return allowance }
             a.leftTodayMinorUnits = nil
@@ -94,7 +102,10 @@ struct TallyGlance: Codable, Equatable, Sendable {
         g.allowance = allowed(g.allowance)
         g.rings = Array(g.rings.prefix(4))
         g.upcoming = g.upcoming.map { days in
-            days.prefix(Self.upcomingDays).map { Day(day: $0.day, allowance: allowed($0.allowance), rings: Array($0.rings.prefix(4))) }
+            days.prefix(Self.upcomingDays).map {
+                Day(day: $0.day, allowance: $0.allowanceUnavailable == true ? nil : allowed($0.allowance), rings: Array($0.rings.prefix(4)),
+                    allowanceUnavailable: $0.allowanceUnavailable)
+            }
         }
         if let count = g.inboxCount { g.inboxCount = max(0, min(count, 999)) }
         return g
@@ -109,6 +120,7 @@ struct TallyGlance: Codable, Equatable, Sendable {
         g.day = next.day
         g.allowance = next.allowance
         g.rings = next.rings
+        g.allowanceUnavailable = next.allowanceUnavailable
         return g
     }
 
@@ -134,6 +146,8 @@ struct TallyGlance: Codable, Equatable, Sendable {
 struct TallyGlanceStore: Sendable {
     static let appGroupIdentifier = "group.io.github.aravindmarri.tallyseam"
     static let fileName = "TallyGlance.json"
+    /// Stands beside a glance that should be gone and couldn't be removed or replaced. While it is there nothing is read.
+    static let withdrawnName = "TallyGlance.withdrawn"
     /// A glance file larger than this is never read.
     static let maximumBytes = 16 * 1024
 
@@ -146,6 +160,7 @@ struct TallyGlanceStore: Sendable {
     var isAvailable: Bool { folder != nil }
 
     private var fileURL: URL? { folder?.appending(path: Self.fileName) }
+    private var withdrawnURL: URL? { folder?.appending(path: Self.withdrawnName) }
 
     /// Writes atomically. Readable after the first unlock since restart, so Lock Screen widgets can show it; never
     /// readable before that, and never in the iPhone's own backup: TallySeam makes it again. False when there is no App
@@ -158,6 +173,7 @@ struct TallyGlanceStore: Sendable {
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(glance.applyingPrivacyRules())
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if let mark = withdrawnURL, Self.exists(mark) { try FileManager.default.removeItem(at: mark) }
         var file = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -167,7 +183,7 @@ struct TallyGlanceStore: Sendable {
 
     /// The saved glance with the privacy rules applied again, or nil when there's none or it can't be read.
     func read() -> TallyGlance? {
-        guard let url = fileURL,
+        guard let url = fileURL, let mark = withdrawnURL, !Self.exists(mark),
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Self.maximumBytes,
               let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
@@ -176,8 +192,20 @@ struct TallyGlanceStore: Sendable {
         return glance.applyingPrivacyRules()
     }
 
-    func delete() {
-        guard let url = fileURL else { return }
+    /// Takes the glance away, and says whether nothing can be read any more. When the file can't be removed it is emptied,
+    /// or marked as withdrawn, so amounts that may no longer be shown don't come back with the next start.
+    @discardableResult
+    func delete() -> Bool {
+        guard let url = fileURL, let mark = withdrawnURL else { return true }
+        if !Self.exists(url) {
+            try? FileManager.default.removeItem(at: mark)
+            return true
+        }
         try? FileManager.default.removeItem(at: url)
+        if !Self.exists(url) { return true }
+        if (try? Data().write(to: url)) != nil { return true }
+        return (try? Data().write(to: mark)) != nil
     }
+
+    private static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 }

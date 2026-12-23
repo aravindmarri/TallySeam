@@ -107,6 +107,11 @@ struct InsightsView: View {
         return categories.first { $0.id == id }?.name ?? "Uncategorized"
     }
 
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         let r = report
         BrandList {
@@ -171,12 +176,13 @@ struct InsightsView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Tally Insights")
     }
 
     private func weekSection(_ w: WeeklyReport) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Spent last week").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Text(w.spentMinorUnits.money(w.currencyCode))
                     .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
@@ -226,7 +232,7 @@ struct InsightsView: View {
                 case .working:
                     HStack { ProgressView(); Text("Writing on this iPhone…").foregroundStyle(Theme.textSecondary) }
                 case .ready(let text):
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(text)
                         Text("Written on this iPhone by Apple Intelligence from the facts above. It never states amounts.")
                             .font(.caption).foregroundStyle(Theme.textSecondary)

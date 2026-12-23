@@ -146,7 +146,7 @@ struct ImportCenterSection: View {
                 Text("Bank and credit card statements (PDF, CSV, TXT), receipts and screenshots. Everything is read on this iPhone; nothing is uploaded.")
                     .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             Button { showPicker = true } label: { Label("Choose Files", systemImage: "folder") }
                 .disabled(model.isReading)
             // Momentum Phase 8: payment confirmations, read and reviewed one by one before anything is saved.
@@ -154,7 +154,7 @@ struct ImportCenterSection: View {
             // Momentum Phase 9: a spoken or typed sentence, reviewed before anything is saved.
             Button { showVoice = true } label: { Label("Speak or Type an Entry", systemImage: "mic") }
             if let message = model.readingMessage {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ProgressView()
                     Text(message).font(.footnote).foregroundStyle(Theme.textSecondary)
                     if model.isImporting {
@@ -257,7 +257,7 @@ struct ImportCenterSection: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).foregroundStyle(tint).frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.filename).lineLimit(1).foregroundStyle(Theme.textPrimary)
+                Text(d.filename).titleLine().foregroundStyle(Theme.textPrimary)
                 Text(detail).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
             }
         }

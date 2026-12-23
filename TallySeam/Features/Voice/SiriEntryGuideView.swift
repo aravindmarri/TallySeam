@@ -45,7 +45,7 @@ struct SiriEntryGuideView: View {
                             .font(.title2)
                             .foregroundStyle(Theme.brand)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(step.title).font(.subheadline.weight(.semibold))
                             Text(step.detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }

@@ -68,7 +68,7 @@ struct FinancialInboxControl: ControlWidget {
                 Label(TallySeamScreen.inbox.title, systemImage: TallySeamScreen.inbox.symbol)
             }
         }
-        .displayName("Open Financial Inbox")
+        .displayName("Financial Inbox")
         .description("Opens what is waiting for you in TallySeam.")
     }
 }

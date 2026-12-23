@@ -32,6 +32,13 @@ struct BillReminderSettings: Equatable, Sendable {
         return s
     }
 
+    func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(isEnabled, forKey: Self.enabledKey)
+        defaults.set(daysBefore, forKey: Self.daysBeforeKey)
+        defaults.set(minuteOfDay, forKey: Self.minuteOfDayKey)
+        defaults.set(showDetails, forKey: Self.showDetailsKey)
+    }
+
     static func daysBeforeLabel(_ days: Int) -> String {
         switch days {
         case 0: "On the due date"
@@ -75,7 +82,7 @@ enum BillReminderPlanner {
     static let idPrefix = "bill-reminder."
     /// iOS keeps at most 64 pending notifications per app; stay below that, leaving room for the
     /// Daily Tally reminders (`DailyReminderPlanner.maxPending`).
-    static let maxPending = 56
+    static let maxPending = 54
     static let occurrencesPerBill = 3
     static let horizonDays = 120
 

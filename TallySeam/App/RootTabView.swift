@@ -11,7 +11,9 @@ struct RootTabView: View {
     @State private var editorRoute: TransactionEditorRoute?
 
     private var colorScheme: ColorScheme? {
-        switch settings.first?.preferredAppearance ?? .system {
+        // The guide shows a choice right away, and leaving it without saving puts the old one back.
+        let chosen = app.onboarding == nil ? nil : app.setup?.draft.appearance
+        return switch chosen ?? settings.first?.preferredAppearance ?? .system {
         case .system: nil
         case .light: .light
         case .dark: .dark
@@ -84,6 +86,8 @@ struct RootTabView: View {
         }
         // Phase 12: the widgets' copy, and Phase 16: the watch's copy, only when the watch app is installed.
         .glanceRefresh()
+        // What each account's next statement is waiting for follows every import, review and deletion.
+        .statementFollowUpRefresh()
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in app.dailyReminders.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             app.dailyReminders.refresh()
@@ -208,17 +212,19 @@ struct RootTabView: View {
     /// Finishing or skipping both mark the guide done, so it never opens by itself again.
     private func finishOnboarding(_ outcome: OnboardingOutcome) {
         app.onboardingStore.markCompleted()
-        app.selectedTab = .home
-        withMotion(.content) { app.onboarding = nil }
-        if outcome == .addExpense {
-            editorRoute = .new(currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode)
+        app.selectedTab = outcome == .importStatement ? .scan : .home
+        withMotion(.content) { app.closeSetup() }
+        switch outcome {
+        case .addExpense: editorRoute = .new(currencyCode: settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode)
+        case .addBill: app.billsRoute = BillsRoute(startsNew: true)
+        case .dashboard, .importStatement: break
         }
     }
 
     private var tabs: some View {
         @Bindable var app = app
         return TabView(selection: $app.selectedTab) {
-            DashboardView()
+            ReadsAgain { DashboardView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .tag(AppTab.home)
             TransactionsView()
@@ -227,10 +233,10 @@ struct RootTabView: View {
             ReceiptScannerView()
                 .tabItem { Label("Import", systemImage: "doc.viewfinder") }
                 .tag(AppTab.scan)
-            ReportsView()
+            ReadsAgain { ReportsView() }
                 .tabItem { Label("Reports", systemImage: "chart.bar.xaxis") }
                 .tag(AppTab.reports)
-            SettingsView()
+            ReadsAgain { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }

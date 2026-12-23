@@ -153,9 +153,7 @@ struct LoansDashboardView: View {
                 Text("Add a loan with just its current balance. You can fill in the rate, payment and term whenever you know them.")
             } actions: {
                 Button("Add a Loan") { showAdd = true }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(Theme.brand)
+                    .buttonStyle(.tally(.primary))
             }
         }
     }
@@ -271,25 +269,25 @@ struct LoanOverviewCard: View {
     let overview: LiabilityOverview
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Outstanding").font(.subheadline).foregroundStyle(Color.white.opacity(0.85))
+                Text("Outstanding").font(.subheadline).foregroundStyle(Theme.onPanelSecondary)
                 if overview.outstanding.isEmpty {
-                    Text("Nothing owed").font(.title.weight(.bold)).foregroundStyle(Color.white)
+                    Text("Nothing owed").font(.title.weight(.bold)).foregroundStyle(Theme.onPanel)
                 } else {
                     ForEach(overview.outstanding) { total in
                         Text(total.minorUnits.loanMoney(total.currencyCode))
-                            .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(Color.white)
+                            .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(Theme.onPanel)
                             .minimumScaleFactor(0.6).lineLimit(1)
                     }
                 }
                 if overview.outstanding.count > 1 {
-                    Text("Each currency is totalled on its own. Nothing is converted.").font(.caption).foregroundStyle(Color.white.opacity(0.85))
+                    Text("Each currency is totalled on its own. Nothing is converted.").font(.caption).foregroundStyle(Theme.onPanelSecondary)
                 }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 16) { tiles }
-                VStack(alignment: .leading, spacing: 10) { tiles }
+                VStack(alignment: .leading, spacing: 12) { tiles }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,12 +304,12 @@ struct LoanOverviewCard: View {
 
     private func tile(_ title: String, _ totals: [CurrencyAmount], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(Color.white.opacity(0.85))
+            Text(title).font(.caption).foregroundStyle(Theme.onPanelSecondary)
             if totals.isEmpty {
-                Text(empty).font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                Text(empty).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onPanel)
             } else {
                 ForEach(totals) { t in
-                    Text(t.minorUnits.loanMoney(t.currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.white)
+                    Text(t.minorUnits.loanMoney(t.currencyCode)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.onPanel)
                 }
             }
         }

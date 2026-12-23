@@ -91,7 +91,7 @@ private struct PersonalDebtRow: View {
     var body: some View {
         let total = balance.totalLentOrBorrowedMinorUnits
         let done = total > 0 ? Double(truncating: NSDecimalNumber(decimal: Decimal(total - balance.remainingMinorUnits) / Decimal(total))) : 0
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(debt.counterparty).font(.body.weight(.medium))
                 Spacer()

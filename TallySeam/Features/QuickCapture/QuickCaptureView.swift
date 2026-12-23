@@ -66,7 +66,7 @@ struct QuickCaptureView: View {
             ScrollView {
                 // The order follows how people think about a payment: what kind, how much, what for or where to,
                 // from which account, who, and only then the optional extras.
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     if model.resumingDraft != nil && model.isEditing { draftBanner }
                     if model.pinnedDate != nil { dateBanner }
                     typePicker
@@ -218,7 +218,7 @@ struct QuickCaptureView: View {
     private var obligationSection: some View {
         let kind: ObligationKind = model.expenseKind == .subscription ? .subscription : .bill
         if model.obligation != .none {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 ObligationFields(kind: kind, choice: Binding(get: { model.obligation }, set: { new in
                                      if case .create(let s) = new { model.updateSetup { $0 = s } }
                                  }),
@@ -226,8 +226,8 @@ struct QuickCaptureView: View {
                                  onCreate: { model.createObligation(kind) }, onPay: { model.payObligation($0) })
                 ObligationEffectView(issues: model.obligationIssues, effect: model.obligationEffect)
             }
-            .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(16)
+            .background(Theme.surface, in: .tally(Radius.card))
         }
     }
 
@@ -250,7 +250,7 @@ struct QuickCaptureView: View {
                 .accessibilityLabel("Dismiss suggestion")
             }
             .padding(.leading, 12)
-            .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.brand.opacity(0.08), in: .tally(Radius.field))
         }
     }
 
@@ -328,7 +328,7 @@ struct QuickCaptureView: View {
                     .frame(minHeight: 44)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
     }
 
     /// The code is shown when the symbol alone could be ambiguous ("$" is several currencies) or isn't the usual one.
@@ -338,7 +338,7 @@ struct QuickCaptureView: View {
     }
 
     private var categorySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(model.labels.category ?? "Category").font(.headline)
                 if model.provenance.categorySuggested { SuggestedBadge() }
@@ -354,7 +354,7 @@ struct QuickCaptureView: View {
                     Button { model.selectCategory(selected ? nil : c.id) } label: {
                         // The symbol carries the category's colour; the name is in the label colour, because yellow,
                         // orange, green, mint and cyan text on white is far below 4.5:1.
-                        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+                        let layout = isLarge ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 4))
                         layout {
                             Image(systemName: c.symbol).font(.title3).accessibilityHidden(true)
                                 .foregroundStyle(selected ? Theme.onBrand : Theme.color(c.colorIdentifier))
@@ -363,9 +363,9 @@ struct QuickCaptureView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 58)
                         .padding(4)
-                        .background(selected ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(selected ? Theme.brand : Theme.surface, in: .tally(Radius.field))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle.tally(Radius.field)
                                 .strokeBorder(selected && model.provenance.categorySuggested ? Theme.onBrand.opacity(0.8) : Theme.controlBorder,
                                               style: StrokeStyle(lineWidth: 1, dash: selected && model.provenance.categorySuggested ? [4, 3] : []))
                         }
@@ -404,7 +404,7 @@ struct QuickCaptureView: View {
 
     /// The account the money left or arrived in, most recently used first.
     private var methodSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(model.labels.source).font(.headline)
                 if model.provenance.paymentMethodSuggested { SuggestedBadge(text: "Last used") }
@@ -430,7 +430,7 @@ struct QuickCaptureView: View {
 
     /// Transfer: where the money went, chosen from the person's own records, grouped.
     private var destinationSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(model.labels.destination ?? "To").font(.headline)
             Button { showDestinations = true } label: {
                 HStack(spacing: 12) {
@@ -448,8 +448,8 @@ struct QuickCaptureView: View {
                 }
                 .padding(12)
                 .frame(minHeight: 52)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.controlBorder) }
+                .background(Theme.surface, in: .tally(Radius.field))
+                .overlay { RoundedRectangle.tally(Radius.field).strokeBorder(Theme.controlBorder) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(model.labels.destination ?? "To"), \(model.destinationTitle(model.destination) ?? "not chosen")")
@@ -515,7 +515,7 @@ struct QuickCaptureView: View {
                     .focused($textFocused)
                     .padding(12)
                     .frame(minHeight: 44)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Theme.surface, in: .tally(Radius.field))
                     .accessibilityLabel(label)
                     .accessibilityIdentifier("quickAdd.counterparty")
                 let names = textFocused && !isPerson ? model.merchantSuggestions() : []
@@ -597,7 +597,7 @@ struct QuickCaptureView: View {
 
     private func extraField(_ title: String, prompt: String, systemImage: String, text: Binding<String>, focus: FocusState<Bool>.Binding,
                             multiline: Bool = false, remove: @escaping () -> Void) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: systemImage).foregroundStyle(Theme.textSecondary).frame(minWidth: 22).padding(.top, 12).accessibilityHidden(true)
             TextField(prompt, text: text, axis: multiline ? .vertical : .horizontal)
                 .lineLimit(multiline ? 1...4 : 1...1)
@@ -611,7 +611,7 @@ struct QuickCaptureView: View {
             .accessibilityLabel("Remove \(title.lowercased())")
         }
         .padding(.horizontal, 8)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.surface, in: .tally(Radius.field))
     }
 
     /// What the money was for, when it isn't ordinary. Collapsed for an expense or income, so an everyday entry
@@ -696,7 +696,7 @@ struct QuickCaptureView: View {
     }
 
     private var loanSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Picker("Payment", selection: Binding(get: { model.loanPaymentKind }, set: { model.setLoanPaymentKind($0) })) {
                 Text(LoanPaymentKind.regular.title).tag(LoanPaymentKind.regular)
                 Text(LoanPaymentKind.extra.title).tag(LoanPaymentKind.extra)
@@ -721,8 +721,8 @@ struct QuickCaptureView: View {
                 }
             }
         }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(16)
+        .background(Theme.surface, in: .tally(Radius.card))
     }
 
     private func breakdownField(_ title: String, _ value: Binding<String>, id: String) -> some View {
@@ -761,22 +761,22 @@ struct QuickCaptureView: View {
                     .frame(minHeight: 44)
                 }
             }
-            .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(16)
+            .background(Theme.surface, in: .tally(Radius.card))
         }
     }
 
     private func handOffCard(_ title: String, systemImage: String, text: String, button: String, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: systemImage).font(.headline)
             Text(text).font(.subheadline).foregroundStyle(Theme.textSecondary)
             Button(action: action) {
-                Text(button).font(.headline).frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Theme.onBrand)
+                Text(button)
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
         }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(16)
+        .background(Theme.surface, in: .tally(Radius.card))
     }
 
     /// Inline guidance for what's still missing, and a short preview of what saving will do. Both appear only when
@@ -785,7 +785,7 @@ struct QuickCaptureView: View {
     private var guidanceSection: some View {
         let issues = model.entry.isEmpty ? model.issues.filter { $0.field != .breakdown } : model.issues
         if !issues.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(issues) { issue in
                     Label(issue.message, systemImage: "exclamationmark.circle")
                         .font(.footnote)
@@ -797,7 +797,7 @@ struct QuickCaptureView: View {
         }
         let impact = model.impact
         if !impact.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("What this does").font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary).textCase(.uppercase)
                 ForEach(impact) { line in
                     HStack(alignment: .firstTextBaseline) {
@@ -813,7 +813,7 @@ struct QuickCaptureView: View {
                 }
             }
             .padding(12)
-            .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.brand.opacity(0.08), in: .tally(Radius.field))
             .accessibilityIdentifier("quickAdd.impact")
         }
     }
@@ -823,11 +823,10 @@ struct QuickCaptureView: View {
         if let m = model.merchantMethodHint, let name = model.methodName(m) {
             Button { model.selectMethod(m) } label: {
                 Label("Usually paid with \(name). Use it?", systemImage: "creditcard")
-                    .font(.subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(minHeight: 44)
             }
-            .buttonStyle(.quiet)
+            .buttonStyle(.tally(.secondary))
         }
         if model.showsRepaymentWarning {
             VStack(alignment: .leading, spacing: 8) {
@@ -835,8 +834,8 @@ struct QuickCaptureView: View {
                     .font(.headline).foregroundStyle(Theme.warning)
                 Text("Card purchases are already counted when you make them. Recording the card payment as an expense would count that spending twice.")
                     .font(.subheadline).foregroundStyle(Theme.textSecondary)
-                Button { model.convertToTransfer() } label: { Text("Record as Transfer Instead").foregroundStyle(Theme.onBrand) }
-                    .buttonStyle(.borderedProminent).tint(Theme.warning)
+                Button { model.convertToTransfer() } label: { Text("Record as Transfer Instead") }
+                    .buttonStyle(.tally(.caution))
             }
             .card()
         }
@@ -864,22 +863,22 @@ struct QuickCaptureView: View {
     }
 
     private var favoritesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Frequent").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ForEach(model.favorites) { f in
                         Button { model.applyFavorite(f) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(f.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(f.title).font(.subheadline.weight(.semibold)).titleLine()
                                 Text([model.categoryName(f.categoryId), model.methodName(f.paymentMethodId), f.looksMonthly ? "Monthly" : nil]
                                         .compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
                             }
-                            .padding(10)
+                            .padding(12)
                             .frame(minWidth: 120, minHeight: 52, alignment: .leading)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.controlBorder) }
+                            .background(Theme.surface, in: .tally(Radius.field))
+                            .overlay { RoundedRectangle.tally(Radius.field).strokeBorder(Theme.controlBorder) }
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Fills in the details. You still enter the amount.")
@@ -1043,18 +1042,18 @@ struct QuickCaptureView: View {
             }
             .accessibilityElement(children: .combine)
             Button { model.addAnother() } label: {
-                Text("Add Another").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                Text("Add Another")
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             HStack(spacing: 12) {
                 Button { model.undo { QuickCaptureLoader.isMatchedToStatement($0, context: app.persistence.context) } } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Undo", systemImage: "arrow.uturn.backward")
                 }
                 Button { review(r) } label: {
-                    Label("Review", systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Review", systemImage: "pencil")
                 }
             }
-            .buttonStyle(.quiet)
+            .buttonStyle(.tally(.secondary))
             Button("Done") { dismiss() }
                 .font(.headline)
                 .frame(minHeight: 44)
@@ -1078,18 +1077,18 @@ struct QuickCaptureView: View {
             }
             .accessibilityElement(children: .combine)
             Button { dismiss() } label: {
-                Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                Text("Done")
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             HStack(spacing: 12) {
                 Button { model.undo { _ in false } } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Undo", systemImage: "arrow.uturn.backward")
                 }
                 Button { model.addAnother() } label: {
-                    Label("Add Another", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Add Another", systemImage: "plus")
                 }
             }
-            .buttonStyle(.quiet)
+            .buttonStyle(.tally(.secondary))
         }
         .resultPanel()
     }
@@ -1115,9 +1114,9 @@ struct QuickCaptureView: View {
             }
             .accessibilityElement(children: .combine)
             Button { model.addAnother() } label: {
-                Text("Add Another").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                Text("Add Another")
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             Button("Done") { dismiss() }
                 .font(.headline)
                 .frame(minHeight: 44)
@@ -1189,7 +1188,7 @@ struct QuickCaptureView: View {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
                 .background(selected ? Theme.brand : Theme.surface, in: Capsule())
@@ -1206,7 +1205,7 @@ struct SuggestedBadge: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
+            .padding(.horizontal, 8).padding(.vertical, 2)
             .foregroundStyle(Theme.brand)
             .background(Theme.brand.opacity(0.12), in: Capsule())
     }

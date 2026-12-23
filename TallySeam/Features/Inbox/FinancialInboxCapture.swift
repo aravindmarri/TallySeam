@@ -114,7 +114,7 @@ struct FinancialInboxCaptureModifier: ViewModifier {
                         Text("Reading receipt on this iPhone…").font(.subheadline)
                     }
                     .padding(24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .background(.regularMaterial, in: .tally(Radius.card))
                     .accessibilityElement(children: .combine)
                 }
             }

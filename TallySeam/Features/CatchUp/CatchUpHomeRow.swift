@@ -36,14 +36,13 @@ struct CatchUpHomeRow: View {
             }
             .accessibilityElement(children: .contain)
             Button { app.presentCatchUp(CatchUpRoute(start: suggestion.kind == .resume ? .resume : .welcome)) } label: {
-                Text(suggestion.actionTitle).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                Text(suggestion.actionTitle)
             }
-            .buttonStyle(.quiet)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.secondary))
             .accessibilityHint(suggestion.kind == .resume ? "Opens your catch-up session where you left off." : "Opens Catch Up.")
         }
         .padding(12)
-        .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.brand.opacity(0.08), in: .tally(Radius.field))
     }
 }
 

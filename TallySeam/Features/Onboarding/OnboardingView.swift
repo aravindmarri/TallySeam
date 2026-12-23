@@ -1,24 +1,56 @@
 import SwiftUI
 import SwiftData
 
-/// A two-step guide for a fresh install, also opened from Settings → Getting Started.
-/// It never asks for account numbers, balances, credentials or permissions, and adds no sample data.
+/// Getting Started, for a fresh install and from Settings > Getting Started. Someone picks what to set up, answers what they
+/// like and skips the rest. Nothing is saved before the last page, and it never asks for an account, a number or a login.
 struct OnboardingView: View {
+    @Environment(AppContainer.self) private var app
     let mode: OnboardingMode
     let onFinish: (OnboardingOutcome) -> Void
-    @State private var showPaymentStep = false
-    /// Kept here, not in the payment step, so going back to the welcome page and forward again loses nothing.
-    @State private var payment = OnboardingPaymentSelection()
+
+    init(mode: OnboardingMode, onFinish: @escaping (OnboardingOutcome) -> Void) {
+        self.mode = mode
+        self.onFinish = onFinish
+    }
 
     var body: some View {
-        NavigationStack {
-            OnboardingWelcomeStep(mode: mode,
-                                  onContinue: { showPaymentStep = true },
-                                  onSkip: { onFinish(.dashboard) })
-                .navigationDestination(isPresented: $showPaymentStep) {
-                    OnboardingPaymentStep(mode: mode, selection: $payment, onFinish: onFinish)
+        // The container's own, so it is still there after the app lock was on screen.
+        if let model = app.setup, model.mode == mode {
+            SetupFlow(model: model, onFinish: onFinish)
+        } else {
+            Theme.background.ignoresSafeArea().onAppear { _ = app.setupModel(mode) }
+        }
+    }
+}
+
+private struct SetupFlow: View {
+    @Bindable var model: SetupModel
+    let onFinish: (OnboardingOutcome) -> Void
+
+    var body: some View {
+        NavigationStack(path: $model.path) {
+            OnboardingWelcomeStep(mode: model.mode, onContinue: model.next, onSkip: { onFinish(.dashboard) })
+                .navigationDestination(for: SetupStep.self) { step in
+                    Group {
+                        switch step {
+                        case .welcome, .choose: SetupChoosePage(model: model, onSkip: { onFinish(.dashboard) })
+                        case .section(.personal): SetupPersonalPage(model: model)
+                        case .section(.goals): SetupGoalsPage(model: model)
+                        case .section(.payment): SetupPaymentPage(model: model)
+                        case .section(.budget): SetupBudgetPage(model: model)
+                        case .section(.intelligence): SetupIntelligencePage(model: model)
+                        case .section(.reminders): SetupRemindersPage(model: model)
+                        case .section(.privacy): SetupPrivacyPage(model: model)
+                        case .section(.appearance): SetupAppearancePage(model: model)
+                        case .finish: SetupFinishPage(model: model, onFinish: onFinish)
+                        }
+                    }
+                    .toolbar { ToolbarItem(placement: .principal) { SetupProgressBar(model: model) } }
                 }
         }
+        .alert("Getting Started", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(model.errorMessage ?? "") }
     }
 }
 
@@ -28,24 +60,32 @@ private struct OnboardingWelcomeStep: View {
     let onSkip: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 64))
-                    .foregroundStyle(Theme.brand)
-                    .accessibilityHidden(true)
-                    .padding(.top, 48)
-                Text("Welcome to TallySeam")
-                    .font(.largeTitle.bold())
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: Space.xl) {
+                    shield
+                    VStack(spacing: Space.s) {
+                        Text("Welcome to TallySeam")
+                            .font(Typography.screenTitle)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Your money. Your goals. Your privacy.")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Theme.brandText)
+                        Text("Track spending, manage bills and understand your finances privately on your iPhone.")
+                            .font(.title3)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                     .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Track spending, scan receipts, and manage bills privately on your iPhone.")
-                    .font(.title3)
-                    .foregroundStyle(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: 480)
+                .padding(Space.xl)
+                // In the middle of the room above the buttons, a little higher than exact so it doesn't look low. With
+                // larger text it grows down from the top and scrolls.
+                .padding(.bottom, proxy.size.height > 500 ? Space.xxxl : 0)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .brandScreen()
         .toolbar(.hidden, for: .navigationBar)
@@ -54,205 +94,196 @@ private struct OnboardingWelcomeStep: View {
                               onPrimary: onContinue, onSecondary: onSkip)
         }
     }
+
+    /// The shield on a small green panel with the stitch, as on the app's icon.
+    private var shield: some View {
+        Image(systemName: "lock.shield.fill")
+            .font(.system(size: 52))
+            .foregroundStyle(Theme.cream)
+            .frame(width: 112, height: 112)
+            .background(Theme.heroGradient, in: SeamShape(cornerRadius: 28))
+            .overlay { SeamStitch(color: Theme.panelStitch, cornerRadius: 28) }
+            .accessibilityHidden(true)
+    }
 }
 
-private struct OnboardingPaymentStep: View {
-    @Environment(AppContainer.self) private var app
-    @Query(sort: \PaymentMethod.createdAt) private var methods: [PaymentMethod]
-    let mode: OnboardingMode
-    @Binding var selection: OnboardingPaymentSelection
-    let onFinish: (OnboardingOutcome) -> Void
+// MARK: Choosing what to set up
 
-    @State private var isFinishing = false
-    @State private var errorMessage: String?
-    /// The card whose name is being typed.
-    @FocusState private var typing: UUID?
+private struct SetupChoosePage: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Bindable var model: SetupModel
+    let onSkip: () -> Void
 
-    private func added(_ type: PaymentMethodType) -> [PaymentMethod] { methods.filter { $0.type == type && $0.isActive } }
+    private var isQuick: Bool { model.chosen == SetupSection.quick }
+    private var isEverything: Bool { model.chosen.count == SetupSection.allCases.count }
 
     var body: some View {
         BrandList {
+            SetupHeading(title: "Let's make TallySeam yours.",
+                         text: "Choose what you'd like to set up. You can always change these preferences later.")
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    // Wraps instead of being cut off ("How do you usually p…" on a 6.3-inch iPhone).
-                    Text("How do you usually pay?")
-                        .font(.largeTitle.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Choose any that apply, or none. You can add, rename or remove cards later in Settings > Payment Methods.")
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(Theme.textSecondary)
+                SetupChoiceRow(title: "Quick Setup", detail: "The essentials, in about a minute", systemImage: "bolt", isOn: isQuick, isExclusive: true) {
+                    withMotion(.control) { model.chooseQuick() }
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                .accessibilityIdentifier("setup.quick")
+                SetupChoiceRow(title: "Customize Everything", detail: "All eight parts. Skip any you like.", systemImage: "slider.horizontal.3", isOn: isEverything, isExclusive: true) {
+                    withMotion(.control) { model.chooseEverything() }
+                }
+                .accessibilityIdentifier("setup.everything")
             }
-            Section {
-                ForEach(OnboardingPaymentChoices.types) { type in
-                    choiceRow(type)
-                    if OnboardingPaymentChoices.isCard(type) { cardRows(type) }
+            Section("Or Choose for Yourself") {
+                ForEach(SetupSection.allCases) { section in
+                    SetupChoiceRow(title: section.title, detail: section.detail, systemImage: section.systemImage, isOn: model.chosen.contains(section)) {
+                        withMotion(.control) { model.toggle(section) }
+                    }
+                    .accessibilityIdentifier("setup.choose.\(section.rawValue)")
                 }
-            } footer: {
-                Text("Using Apple Pay? Add the card you normally use with it.\n\nTallySeam never asks for card numbers, balances or bank logins.")
             }
         }
-        .brandScreen()
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            OnboardingActions(primary: "Continue", secondary: model.mode == .firstLaunch ? "Skip for now" : "Not now", isPrimaryEnabled: !model.chosen.isEmpty,
+                              onPrimary: model.next, onSecondary: onSkip)
+        }
+    }
+}
+
+// MARK: Shared parts
+
+/// How far along: a thin line in the navigation bar, and "Step 2 of 6" for VoiceOver.
+private struct SetupProgressBar: View {
+    let model: SetupModel
+
+    var body: some View {
+        if let progress = model.progress {
+            Capsule().fill(Theme.surfaceSelected)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Theme.brand).frame(width: 120 * progress.value)
+                }
+                .frame(width: 120, height: 6)
+                .motion(.control, value: progress.value)
+                .accessibilityElement()
+                .accessibilityLabel(progress.text)
+                .accessibilityIdentifier("setup.progress")
+        }
+    }
+}
+
+/// The question at the top of a page.
+struct SetupHeading: View {
+    let title: String
+    let text: String
+    var systemImage: String?
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                if let systemImage {
+                    Image(systemName: systemImage).font(.title).foregroundStyle(Theme.brand).accessibilityHidden(true)
+                }
+                // Wraps instead of being cut off.
+                Text(title)
+                    .font(Typography.screenTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: Space.xs, leading: Space.xxs, bottom: Space.xs, trailing: Space.xxs))
+        }
+    }
+}
+
+/// One question's page: the heading, its choices, and Continue and Skip where a thumb finds them. While something is typed
+/// the buttons make room for the keyboard.
+struct SetupPage<Content: View>: View {
+    let model: SetupModel
+    let section: SetupSection
+    let title: String
+    let text: String
+    var systemImage: String?
+    var isTyping = false
+    var primary = "Continue"
+    var secondary: String? = "Skip"
+    var onPrimary: (() -> Void)?
+    var onSecondary: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        BrandList {
+            SetupHeading(title: title, text: text, systemImage: systemImage)
+            content()
+        }
         .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            // Out of the way while a name is typed: above the keyboard they would leave no room for the field.
-            if typing == nil {
-                OnboardingActions(primary: mode == .firstLaunch ? "Add my first expense" : "Add an expense",
-                                  secondary: "Go to dashboard",
-                                  onPrimary: { finish(.addExpense) }, onSecondary: { finish(.dashboard) })
-                    .disabled(isFinishing)
+            if !isTyping {
+                OnboardingActions(primary: primary, secondary: secondary, isPrimaryEnabled: model.problem == nil && !model.isAsking,
+                                  onPrimary: onPrimary ?? model.next, onSecondary: onSecondary ?? model.skipSection)
             }
         }
-        .alert("Can't Add", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(errorMessage ?? "") }
     }
+}
 
-    /// Chosen once and for all when it is already saved: more cards are then added below it.
-    private func choiceRow(_ type: PaymentMethodType) -> some View {
-        let saved = added(type)
-        let on = !saved.isEmpty || selection.chosen.contains(type)
-        return Button {
-            typing = nil
-            withMotion(.expand) { selection.toggle(type) }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: type.symbol)
+/// A row that is chosen or not, with a check mark, so colour is never the only sign.
+struct SetupChoiceRow: View {
+    let title: String
+    var detail: String?
+    let systemImage: String
+    let isOn: Bool
+    /// One of a group where choosing it lets go of the others.
+    var isExclusive = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.s) {
+                Image(systemName: systemImage)
                     .foregroundStyle(Theme.brand)
                     .frame(minWidth: 28)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(type.displayName).foregroundStyle(Theme.textPrimary)
-                    if !saved.isEmpty {
-                        Text(OnboardingPaymentChoices.isCard(type) ? "Already added: \(saved.map(\.name).formatted(.list(type: .and)))" : "Already added")
-                            .font(.footnote).foregroundStyle(Theme.textSecondary)
-                    }
+                    Text(title).foregroundStyle(Theme.textPrimary)
+                    if let detail { Text(detail).font(Typography.helper).foregroundStyle(Theme.textSecondary) }
                 }
-                Spacer(minLength: 8)
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(on ? Theme.brand : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Space.xs)
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn ? Theme.brand : Theme.textSecondary)
                     .imageScale(.large)
                     .accessibilityHidden(true)
             }
+            .frame(minHeight: Theme.minTapTarget)
             .contentShape(Rectangle())
         }
-        .disabled(!saved.isEmpty)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("onboarding.\(type.rawValue)")
-    }
-
-    /// The names of a chosen kind of card, and a button for one more.
-    @ViewBuilder
-    private func cardRows(_ type: PaymentMethodType) -> some View {
-        let cards = selection.cards(type)
-        let isSaved = !added(type).isEmpty
-        let kind = type == .debitCard ? "debit card" : "credit card"
-        let outcomes = selection.outcomes(existing: methods.map(\.onboardingValue))
-        ForEach(cards) { card in
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    TextRow("Card name") { stacked in
-                        TextField("Enter a name", text: Binding(get: { selection.name(of: card.id) }, set: { selection.rename(card.id, to: $0) }))
-                            .multilineTextAlignment(stacked ? .leading : .trailing)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .submitLabel(.done)
-                            .focused($typing, equals: card.id)
-                            .accessibilityLabel("Name of \(kind) \((cards.firstIndex(of: card) ?? 0) + 1), optional")
-                            .accessibilityIdentifier("onboarding.\(type.rawValue).name")
-                    }
-                    // One card is taken away by not choosing the kind.
-                    if cards.count > 1 || isSaved {
-                        Button {
-                            typing = nil
-                            withMotion(.expand) { selection.removeCard(card.id) }
-                        } label: {
-                            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.destructive)
-                                .frame(minWidth: Theme.minTapTarget, minHeight: Theme.minTapTarget)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(card.name.isEmpty ? "Remove this \(kind)" : "Remove \(card.name)")
-                        .accessibilityIdentifier("onboarding.\(type.rawValue).remove")
-                    }
-                }
-                if let outcome = outcomes.first(where: { $0.cardId == card.id })?.outcome, let text = explanation(of: outcome, typed: card.name) {
-                    Text(text).font(.footnote).foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        if !cards.isEmpty {
-            Text("For example, \(OnboardingPaymentChoices.examples(for: type).formatted(.list(type: .or))).")
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
-        }
-        if !cards.isEmpty || isSaved {
-            Button {
-                var id: UUID?
-                withMotion(.expand) { id = selection.addCard(type) }
-                // The field is there once the list has been drawn again.
-                Task { [id] in typing = id }
-            } label: {
-                Label("Add another \(kind)", systemImage: "plus")
-            }
-            .accessibilityIdentifier("onboarding.\(type.rawValue).add")
-        }
-    }
-
-    /// What will happen to a card, when that isn't simply adding it with the name typed.
-    private func explanation(of outcome: OnboardingPaymentSelection.Outcome, typed: String) -> String? {
-        let isUnnamed = AccountSetup.nameKey(typed).isEmpty
-        switch outcome {
-        case .add(let name): return isUnnamed ? "Optional. Without a name it's called “\(name)”." : nil
-        case .turnOn(_, let name): return "“\(name)” is in your payment methods but turned off. It will be turned back on."
-        case .alreadyAdded(let name): return "“\(name)” is already added. Use a different name to add another card."
-        case .needsName: return "Enter a name to add this card."
-        }
-    }
-
-    private func finish(_ outcome: OnboardingOutcome) {
-        guard !isFinishing else { return }
-        isFinishing = true
-        do {
-            try app.referenceData.addOnboardingPaymentMethods(selection)
-            onFinish(outcome)
-        } catch {
-            isFinishing = false
-            errorMessage = error.localizedDescription
-        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-/// The two buttons pinned to the bottom, so they stay reachable at any text size while the content scrolls.
-private struct OnboardingActions: View {
+/// The buttons pinned to the bottom, so they stay reachable at any text size while the content scrolls. Both have the same
+/// size and shape.
+struct OnboardingActions: View {
     let primary: String
-    let secondary: String
+    var secondary: String?
+    var isPrimaryEnabled = true
     let onPrimary: () -> Void
     let onSecondary: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Button(action: onPrimary) {
-                // Dark text on the bright dark-mode teal; white in light mode (Theme.onBrand).
-                Text(primary).frame(maxWidth: .infinity).foregroundStyle(Theme.onBrand)
+        BottomActionArea {
+            Button(primary, action: onPrimary)
+                .buttonStyle(.tally(.primary))
+                .disabled(!isPrimaryEnabled)
+                .accessibilityIdentifier("onboarding.primary")
+            if let secondary {
+                Button(secondary, action: onSecondary)
+                    .buttonStyle(.tally(.secondary))
+                    .accessibilityIdentifier("onboarding.secondary")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            Button(action: onSecondary) {
-                Text(secondary).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.quiet)
-            .controlSize(.large)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .background(.bar)
     }
 }
 

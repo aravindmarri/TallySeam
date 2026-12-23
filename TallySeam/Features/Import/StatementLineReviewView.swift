@@ -409,7 +409,7 @@ struct BulkConfirmView: View {
                     ForEach(items) { item in
                         if let line = try? app.statements.fetchLine(id: item.lineId), let t = byId[item.transactionId] {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(line.originalDescription).lineLimit(1)
+                                Text(line.originalDescription).titleLine()
                                 Text("→ \(t.merchant ?? t.title), \(t.transactionDate.formatted(date: .abbreviated, time: .omitted)), "
                                      + CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
                                     .font(.caption).foregroundStyle(Theme.textSecondary)

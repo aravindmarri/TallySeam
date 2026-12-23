@@ -28,9 +28,20 @@ final class ShareUITests: XCTestCase {
             let button = photos.buttons[name].firstMatch
             if button.waitForExistence(timeout: 3), button.isHittable { button.tap(); settle(2) }
         }
+        // iOS asks for Photos' own notifications, on top of the pictures.
+        let refuse = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+        if refuse.waitForExistence(timeout: 5) {
+            // On a slow simulator the first tap can come while the question is still moving in.
+            for _ in 0..<4 where refuse.exists { refuse.tap(); settle(3) }
+        }
         let pictures = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Image'"))
         XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 30), "The simulator has sample pictures.")
-        guard let picture = pictures.allElementsBoundByIndex.last(where: \.isHittable) else { return XCTFail("No picture can be opened.") }
+        var picture: XCUIElement?
+        for _ in 0..<5 where picture == nil {
+            picture = pictures.allElementsBoundByIndex.last(where: \.isHittable)
+            if picture == nil { settle(2) }
+        }
+        guard let picture else { return XCTFail("No picture can be opened.") }
         picture.tap()
         settle(2)
         let share = photos.buttons["Share"].firstMatch
@@ -98,8 +109,8 @@ final class ShareUITests: XCTestCase {
         guard app.navigationBars["Review Receipt"].waitForExistence(timeout: 60) else { return XCTFail("The receipt review didn't open.") }
         settle(2)
         capture("fc-25-shared-receipt-review", app)
-        // Kept for later it is a receipt in the inbox, and no longer a shared file.
-        let later = app.buttons["Save for Later"].firstMatch
+        // Opening the review kept it as a receipt in the inbox, so it is no longer a shared file and can be left there.
+        let later = app.buttons["Leave for Later"].firstMatch
         guard reach(later, in: app) else { return }
         later.tap()
         XCTAssertTrue(gone(app.navigationBars["Review Receipt"].firstMatch))

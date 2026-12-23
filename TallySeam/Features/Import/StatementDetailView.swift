@@ -75,6 +75,7 @@ struct StatementDetailView: View {
             let suggestions = StatementSuggestions(matches, lineIds: Set(lines.map(\.id)))
             BrandList {
                 progressSection(statement)
+                StatementReminderQuestion(accountId: statement.accountId)
                 StatementBalanceSection(report: StatementBalanceValidator.validate(app.statements.balanceInput(statement, lines: lines)),
                                         currencyCode: statement.currencyCode)
                 summarySection(statement, suggestions)
@@ -160,7 +161,7 @@ struct StatementDetailView: View {
             ForEach(Array(duplicates.keys), id: \.self) { id in
                 if let line = lines.first(where: { $0.id == id }), line.status == .unmatched || line.status == .suggested {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(line.originalDescription).lineLimit(1)
+                        Text(line.originalDescription).titleLine()
                         Text("Already on an earlier statement for this account (overlapping periods).").font(.caption).foregroundStyle(Theme.warning)
                         Button("Skip as Duplicate") {
                             do { try app.statements.skip(lineId: id); loadChecks() } catch { message = error.localizedDescription }
@@ -221,6 +222,7 @@ struct StatementDetailView: View {
             if let start = s.periodStart, let end = s.periodEnd {
                 LabeledContent("Period", value: "\(start.formatted(date: .abbreviated, time: .omitted)) – \(end.formatted(date: .abbreviated, time: .omitted))")
             }
+            StatementDateRows(statement: s)
             if let closing = s.closingBalance {
                 LabeledContent(s.documentKind == .creditCardStatement ? "New balance" : "Closing balance",
                                value: CurrencyMath.format(closing, currencyCode: s.currencyCode))
@@ -302,7 +304,7 @@ struct StatementMatchRow: View {
                         Text("\(match.score)/100").font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     }
                     HStack(alignment: .firstTextBaseline) {
-                        Text("In the app: \(t.merchant ?? t.title)").font(.subheadline).lineLimit(1)
+                        Text("In the app: \(t.merchant ?? t.title)").font(.subheadline).titleLine()
                         Spacer()
                         Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).font(.subheadline.monospacedDigit())
                             .foregroundStyle(match.amountDifferenceMinorUnits == 0 ? Theme.textPrimary : Theme.warning)
@@ -320,7 +322,7 @@ struct StatementMatchRow: View {
                     .font(.caption)
                 }
                 .padding(8)
-                .background(Theme.surfaceSelected, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.surfaceSelected, in: .tally(Radius.small))
             } else {
                 Label("Not in the app yet", systemImage: "plus.circle").font(.caption).foregroundStyle(Theme.textSecondary)
             }
@@ -375,7 +377,7 @@ struct SavedStatementsSection: View {
                         StatementDetailView(statementId: s.id)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(s.institutionName ?? s.originalFilename).lineLimit(1)
+                            Text(s.institutionName ?? s.originalFilename).titleLine()
                             Text([s.documentKind.displayName,
                                   s.periodEnd.map { "to " + $0.formatted(date: .abbreviated, time: .omitted) },
                                   "imported " + s.importedAt.formatted(date: .abbreviated, time: .omitted)]

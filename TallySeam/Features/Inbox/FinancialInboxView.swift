@@ -149,14 +149,14 @@ struct FinancialInboxView: View {
 
     private var emptySection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "tray").font(.system(size: 36)).foregroundStyle(Theme.brand).accessibilityHidden(true)
                 Text(day == nil ? "You're all caught up." : "Nothing waiting for this day.").font(.headline)
                 Text("Capture something whenever you're ready.").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Text("An empty inbox means nothing is waiting here. It doesn't check that your records are complete or reconciled.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             .accessibilityElement(children: .combine)
             if day == nil { addMenu }
         }
@@ -175,6 +175,8 @@ struct FinancialInboxView: View {
                                 .frame(minHeight: 36)
                                 .background(selected ? Theme.brand.opacity(0.18) : Theme.surfaceSelected, in: Capsule())
                                 .foregroundStyle(selected ? Theme.brand : Theme.textPrimary)
+                                .frame(minHeight: ControlHeight.minTap)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -261,9 +263,9 @@ struct FinancialInboxView: View {
             }
             ForEach(ops, id: \.self) { op in
                 Button(role: op == .notDuplicates || op == .removeFiles || op == .removeScreenshots ? nil : .destructive) { pendingBatch = op } label: {
-                    Text(batchButtonTitle(op)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(batchButtonTitle(op))
                 }
-                .buttonStyle(.quiet)
+                .buttonStyle(.tally(.secondary))
             }
         }
         .padding()
@@ -344,9 +346,9 @@ struct FinancialInboxHomeRow: View {
                 }
                 Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
-            .padding(10)
+            .padding(12)
             .frame(minHeight: 44)
-            .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.brand.opacity(0.08), in: .tally(Radius.field))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -369,11 +371,11 @@ struct FinancialInboxRow: View {
                     .font(.title3)
                     .foregroundStyle(Theme.brand)
                     .frame(width: 44, height: 44)
-                    .background(Theme.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.brand.opacity(0.12), in: .tally(Radius.small))
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title).lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title).titleLine()
                 Text(item.detail).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
                 FinancialInboxStatusLabel(status: item.status, isSessionOnly: item.isSessionOnly)
             }
@@ -390,7 +392,7 @@ struct FinancialInboxStatusLabel: View {
     var isSessionOnly = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Label(status.title, systemImage: status.systemImage)
                 .foregroundStyle(status.needsAttention ? Theme.warning : (status == .possibleMatch ? Theme.brand : Theme.textSecondary))
             if isSessionOnly {

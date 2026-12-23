@@ -376,7 +376,7 @@ struct ConfidenceBadge: View {
         Text(label)
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
             .background(color.opacity(0.15), in: Capsule())
             .foregroundStyle(color)
             .accessibilityLabel("Recognition: \(label)")

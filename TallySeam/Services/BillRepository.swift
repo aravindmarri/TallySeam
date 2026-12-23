@@ -348,6 +348,14 @@ final class BudgetRepository {
     /// New budgets start in the month containing `now`; editing keeps the original start month.
     @discardableResult
     func save(_ draft: BudgetDraft, now: Date = .now) throws -> BudgetRecord {
+        let budget = try stage(draft, now: now)
+        try context.saveOrRollBack()
+        return budget.record
+    }
+
+    /// The same checks and change, for a caller that saves it together with other changes.
+    @discardableResult
+    func stage(_ draft: BudgetDraft, now: Date = .now) throws -> Budget {
         guard let amount = draft.amountMinorUnits else { throw BudgetDraft.ValidationError.invalidAmount }
         if let cid = draft.categoryId {
             var d = FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == cid })
@@ -372,8 +380,7 @@ final class BudgetRepository {
         budget.amountMinorUnits = amount
         budget.currencyCode = draft.currencyCode
         budget.isActive = draft.isActive
-        try context.saveOrRollBack()
-        return budget.record
+        return budget
     }
 
     func delete(id: UUID) throws {

@@ -145,7 +145,7 @@ struct HomeTodayCard: View {
     static let recentAchievementDays = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             header
             if hasRecords || model.todaySummary?.state.isReviewed == true {
                 summary
@@ -205,11 +205,8 @@ struct HomeTodayCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button { app.presentQuickCapture() } label: {
                 Label("Add Your First Transaction", systemImage: "plus.circle.fill")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
-            .foregroundStyle(Theme.onBrand)
+            .buttonStyle(.tally(.primary))
             Button { app.presentDailyReview() } label: {
                 Text("Nothing to record today? Review today").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
@@ -222,7 +219,7 @@ struct HomeTodayCard: View {
     /// The rings beside one status line. Tapping the rings opens their detail, with the legend and the week.
     @ViewBuilder
     private var summary: some View {
-        let status = VStack(alignment: .leading, spacing: 3) {
+        let status = VStack(alignment: .leading, spacing: 4) {
             Label {
                 Text(model.status.title).font(.subheadline.weight(.semibold))
             } icon: {
@@ -237,9 +234,9 @@ struct HomeTodayCard: View {
             NavigationLink { TallyRingsDetailView(model: rings, week: model.week, today: model.today) } label: {
                 Group {
                     if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 10) { TallyRingsGraphic(snapshot: snapshot, size: 72); status }
+                        VStack(alignment: .leading, spacing: 12) { TallyRingsGraphic(snapshot: snapshot, size: 72); status }
                     } else {
-                        HStack(spacing: 14) {
+                        HStack(spacing: 16) {
                             TallyRingsGraphic(snapshot: snapshot, size: 64)
                             status
                             Spacer(minLength: 0)
@@ -284,11 +281,9 @@ struct HomeTodayCard: View {
 
     private var reviewButton: some View {
         Button { app.presentDailyReview() } label: {
-            Text(buttonTitle).font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+            Text(buttonTitle)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.brand)
-        .foregroundStyle(Theme.onBrand)
+        .buttonStyle(.tally(.primary))
     }
 
     /// Tally Confidence for the month or the year chosen on Home, as one line. Its indicators, next steps and how it's worked
@@ -327,7 +322,7 @@ struct HomeTodayCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: "checkmark.seal").foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
                 name
                 Spacer(minLength: 8)
@@ -358,7 +353,7 @@ struct HomeTodayCard: View {
 
     private var footer: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) { footerLinks }
+            HStack(spacing: 16) { footerLinks }
             VStack(alignment: .leading, spacing: 0) { footerLinks }
         }
         .buttonStyle(.plain)

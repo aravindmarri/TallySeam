@@ -29,7 +29,7 @@ struct TallyRingActionButton: View {
     }
 
     private var label: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(recommendation.title).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
                 Text(recommendation.detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct TallyRingActionButton: View {
         }
         .padding(12)
         .frame(minHeight: 44)
-        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(tint.opacity(0.10), in: .tally(Radius.field))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the screen for this step.")
@@ -61,7 +61,7 @@ struct TallyRingsDetailView: View {
         ScrollView {
             VStack(spacing: Theme.spacing) {
                 if let snapshot = model.snapshot {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 16) {
                         TallyRingsGraphic(snapshot: snapshot, size: 180)
                         Text("Progress on recurring reviews, not a score. The three rings are never added together.")
                             .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
@@ -75,7 +75,7 @@ struct TallyRingsDetailView: View {
                         }
                         .card()
                     }
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         ForEach(snapshot.rings) { ring in
                             NavigationLink { TallyRingDetailView(kind: ring.kind, model: model) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -191,7 +191,7 @@ struct TallyRingDetailView: View {
     }
 
     private func header(_ ring: TallyRingProgress) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             TallySingleRing(progress: ring)
             Text(ring.availability.reason ?? ring.summary).font(.headline).multilineTextAlignment(.center)
             Text(TallyRingsText.period(ring.period, calendar: app.finance.calendar)).font(.caption).foregroundStyle(Theme.textSecondary)
@@ -207,7 +207,7 @@ struct TallyRingDetailView: View {
     }
 
     private func goalPicker(_ ring: TallyRingProgress) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Picker("Weekly goal", selection: $storedGoal) {
                 Text("No goal").tag(TallyRingsPreferences.noGoal)
                 ForEach(TallyRingsConfig.goalChoices, id: \.self) { Text($0 == 7 ? "Every day" : "\($0) days").tag($0) }
@@ -221,7 +221,7 @@ struct TallyRingDetailView: View {
     }
 
     private func evidence(_ ring: TallyRingProgress) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             ForEach(ring.evidence) { e in
                 LabeledContent(e.label, value: e.value).font(.subheadline)
             }

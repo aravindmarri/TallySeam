@@ -147,7 +147,7 @@ enum FamilySharingService {
         let calendar = input.calendar
         let month = calendar.monthRange(containing: input.month)
         let code = input.currencyCode
-        var s = FamilySnapshot(id: id, createdAt: input.now, senderName: clip(options.senderName, FamilySnapshot.maximumNameLength),
+        var s = FamilySnapshot(id: id, createdAt: input.now, senderName: PersonName.clean(options.senderName),
                                message: clip(options.message, FamilySnapshot.maximumMessageLength), currencyCode: code,
                                monthStart: month.start)
         let inMonth = input.records.filter {
@@ -440,10 +440,25 @@ enum FamilySharingService {
 struct FamilySnapshotStore: Sendable {
     static let maximumKept = 50
 
-    let folder: URL
+    /// What the person is told when a snapshot is still there after it was to be removed.
+    struct NotRemoved: Error, Equatable, LocalizedError {
+        /// Files still on this iPhone.
+        var files: Int
 
-    init(folder: URL = URL.applicationSupportDirectory.appending(path: "FamilySnapshots", directoryHint: .isDirectory)) {
+        var errorDescription: String? {
+            files == 1 ? "1 family snapshot is still on this iPhone because its file couldn't be removed. Try again."
+                : "\(files) family snapshots are still on this iPhone because their files couldn't be removed. Try again."
+        }
+    }
+
+    let folder: URL
+    /// Tests put a remover that fails in its place.
+    private let remove: @Sendable (URL) throws -> Void
+
+    init(folder: URL = URL.applicationSupportDirectory.appending(path: "FamilySnapshots", directoryHint: .isDirectory),
+         remove: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }) {
         self.folder = folder
+        self.remove = remove
     }
 
     func all() -> [FamilySnapshot] {
@@ -467,15 +482,31 @@ struct FamilySnapshotStore: Sendable {
         encoder.dateEncodingStrategy = .secondsSince1970
         try encoder.encode(snapshot).write(to: url(for: snapshot.id), options: [.atomic, .completeFileProtection])
         let kept = all()
-        for old in kept.dropFirst(Self.maximumKept) { delete(id: old.id) }
+        // One that can't be removed now goes with the next save. The new one is kept either way.
+        for old in kept.dropFirst(Self.maximumKept) { try? delete(id: old.id) }
     }
 
-    func delete(id: UUID) {
-        try? FileManager.default.removeItem(at: url(for: id))
+    /// Removes one, and looks whether it is really gone. One that wasn't there any more counts as removed.
+    func delete(id: UUID) throws {
+        let file = url(for: id)
+        try? remove(file)
+        if FileManager.default.fileExists(atPath: file.path) { throw NotRemoved(files: 1) }
     }
 
-    func deleteAll() {
-        try? FileManager.default.removeItem(at: folder)
+    /// Removes the folder with every file in it, also ones that can't be opened. When that fails, each file by itself, so as
+    /// little as possible is left. Throws with how many are still there. Safe to call again.
+    func deleteAll() throws {
+        try? remove(folder)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        for file in files() ?? [] { try? remove(file) }
+        guard let left = files() else { throw NotRemoved(files: 1) }
+        if !left.isEmpty { throw NotRemoved(files: left.count) }
+    }
+
+    /// Everything in the folder. Empty when there is no folder, nil when it is there and can't be read.
+    private func files() -> [URL]? {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
     }
 
     private func url(for id: UUID) -> URL { folder.appending(path: "\(id.uuidString).json") }

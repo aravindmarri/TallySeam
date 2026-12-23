@@ -30,6 +30,9 @@ final class StoreEngagementFacts: EngagementFacts {
         // Something captured today is still in mind; tomorrow it may need a word.
         c.inboxTokens = (inbox?.items ?? []).filter { $0.isActionable && $0.captureDate.map { $0 < startOfToday } ?? false }
             .map { EngagementToken.make($0.id) }.sorted()
+        c.inboxHoldsOnlyStatements = (inbox?.items ?? []).filter { $0.isActionable && $0.captureDate.map { $0 < startOfToday } ?? false }.allSatisfy { $0.source == .statement }
+        app.statementFollowUps.refresh(now: now)
+        c.statementTopics = app.statementFollowUps.waitingTopics()
         if settings.isOn(.catchUp) { c.catchUp = catchUp(app, inbox: inbox, now: now, calendar: calendar) }
         if settings.isOn(.balances) {
             let currency = WrappedLoader.appSettings(context)?.preferredCurrencyCode ?? CurrencyMath.defaultCode
@@ -62,6 +65,11 @@ final class StoreEngagementFacts: EngagementFacts {
     func highlights(now: Date, calendar: Calendar, settings: EngagementSettings, history: EngagementHistory) -> ReminderHighlights {
         guard let app else { return ReminderHighlights() }
         var result = ReminderHighlights()
+        app.statementFollowUps.refresh(now: now)
+        result.statementsOn = app.statementFollowUps.reminderDays(now: now)
+        result.isWaitingForStatement = app.statementFollowUps.isWaiting
+        // Nothing else has a reminder of its own while the daily one is off.
+        guard settings.timing != .off else { return result }
         let today = DayKey(now, calendar: calendar)
         let horizon = today.adding(days: DailyReminderPlanner.horizonDays - 1)
         // On the first days themselves the review is ready now; otherwise it will be on the coming first.

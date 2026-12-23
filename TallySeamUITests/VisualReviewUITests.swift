@@ -194,6 +194,8 @@ final class VisualReviewUITests: XCTestCase {
         let amount = a.app.textFields["quickAdd.amount"].firstMatch
         guard amount.waitForExistence(timeout: 8) else { a.log(.issue, "Quick Add did not open."); return false }
         a.settle(1)
+        // The amount is ready for typing on its own; a busy simulator can be late with it.
+        if !a.app.keyboards.firstMatch.waitForExistence(timeout: 5) { amount.tap() }
         amount.typeText("12.50")
         a.dismissKeyboard()
         a.shot("quick add")

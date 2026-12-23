@@ -8,6 +8,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             BrandList {
+                ProfileSection()
                 Section("Organize") {
                     NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
                     NavigationLink { PaymentMethodsView() } label: { Label("Payment Methods", systemImage: "creditcard") }
@@ -47,6 +48,12 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.smartCheckIns")
                 } footer: {
                     Text("Your daily reminder, when it comes, and what TallySeam may ask about.")
+                }
+                Section {
+                    NavigationLink { StatementRemindersView() } label: { Label("Statement Reminders", systemImage: "doc.badge.clock") }
+                        .accessibilityIdentifier("settings.statementReminders")
+                } footer: {
+                    Text("When each account's next statement may be ready, and whether you'd like a reminder.")
                 }
                 SmartSuggestionsSection()
                 Section {
@@ -129,6 +136,17 @@ private struct PreferencesSection: View {
     }
 }
 
+/// The same choices on a page of their own, for Home's list.
+struct BillReminderSettingsView: View {
+    init() {}
+
+    var body: some View {
+        BrandList { BillRemindersSection() }
+            .navigationTitle("Bill Reminders")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// Optional local reminders before bills are due. Off by default; permission is asked only when turned on.
 private struct BillRemindersSection: View {
     @Environment(AppContainer.self) private var app
@@ -197,18 +215,56 @@ private struct BillRemindersSection: View {
 
 /// Optional Apple Intelligence for statement suggestions. Off by default; the built-in rules always work.
 private struct SmartSuggestionsSection: View {
-    @AppStorage(DescriptionAssistantFactory.preferenceKey) private var useOnDeviceModel = false
+    @Environment(\.scenePhase) private var scenePhase
+    // The same two switches the statement lines and Tally Insights read.
+    @AppStorage(DescriptionAssistantFactory.preferenceKey) private var helpsWithDescriptions = false
+    @AppStorage(InsightExplainer.preferenceKey) private var explainsInsights = false
+    @State private var availability = OnDeviceModelAvailability.current
+
+    private var on: Binding<Set<IntelligenceFeature>> {
+        Binding(get: {
+            var on: Set<IntelligenceFeature> = []
+            if helpsWithDescriptions { on.insert(.descriptions) }
+            if explainsInsights { on.insert(.insights) }
+            return on
+        }, set: {
+            helpsWithDescriptions = $0.contains(.descriptions)
+            explainsInsights = $0.contains(.insights)
+        })
+    }
 
     var body: some View {
         Section {
-            Toggle(isOn: $useOnDeviceModel) { Label("Use Apple Intelligence", systemImage: "sparkles") }
-                .disabled(!DescriptionAssistantFactory.isOnDeviceModelAvailable)
+            IntelligenceRows(on: on, isEnabled: availability.isReady)
         } header: {
             Text("Smart Suggestions")
         } footer: {
-            Text(DescriptionAssistantFactory.isOnDeviceModelAvailable
-                 ? "Helps explain unusual statement descriptions and suggest merchant names, on this iPhone only. It never changes amounts or saves anything by itself."
-                 : DescriptionAssistantFactory.onDeviceModelStatus + " The built-in rules work fully offline.")
+            Text(availability.isReady ? IntelligenceRows.promise : availability.status + " " + OnDeviceModelAvailability.builtInHelp)
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { availability = .current } }
+    }
+}
+
+/// The name and picture at the top of Settings, or an offer to add one.
+private struct ProfileSection: View {
+    @AppStorage(UserProfile.displayNameKey) private var name = ""
+
+    var body: some View {
+        Section {
+            NavigationLink { PersonalProfileView() } label: {
+                HStack(spacing: Space.s) {
+                    ProfileAvatar(name: name, size: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name.isEmpty ? "Personal Profile" : name).font(Typography.cardTitle)
+                        Text(name.isEmpty ? "Add a name or nickname, if you like" : "Personal Profile")
+                            .font(Typography.secondary).foregroundStyle(Theme.textSecondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, Space.xxs)
+                .accessibilityElement(children: .combine)
+            }
+            .accessibilityIdentifier("settings.profile")
         }
     }
 }
@@ -226,6 +282,14 @@ struct PrivacyInfoView: View {
             }
             Section("Smart Check-Ins") {
                 Text("Reminder times and check-ins are worked out on this iPhone from what you recorded and reviewed. Learn My Routine is off unless you turn it on; then the quarter hours TallySeam was used in are kept for four weeks. No amounts, names or places are part of it, it isn't in TallySeam's backups, and you can reset it at any time.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            Section("Your Profile and Goals") {
+                Text("Your name, what you want help with and how Home follows it stay on this iPhone, outside TallySeam's backups. Your name leaves it only inside a snapshot or picture you share, and only when you include it.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            Section("Statement Reminders") {
+                Text("When the next statement may be ready is estimated on this iPhone from the dates of statements you imported. Nothing is read from a bank, and reminders never name an account or an amount.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section("Apple Watch") {
@@ -275,7 +339,7 @@ struct AboutDeveloperView: View {
                 .padding(.vertical, 8)
             }
             Section("About Me") {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Hi, I'm Aravind. I build software, and I like things that are simple and honest.")
                     Text("For a long time I tracked my money in notes and spreadsheets. Every month I'd sit down, add up my cash, my bank balance and my card bills, and try to answer one question: where did it all go?")
                     Text("I tried a lot of apps. Most wanted an account, a bank login or a subscription, and sent my spending to someone's server. My money is personal. I didn't want it living anywhere but my own phone.")

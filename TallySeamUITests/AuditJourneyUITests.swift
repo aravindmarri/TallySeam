@@ -26,11 +26,26 @@ final class AuditJourneyUITests: XCTestCase {
         a.shot("welcome")
         a.audit(screen: "Welcome", nodes: a.nodes())
         if a.tapLabel("Get started") {
+            a.shot("choose")
+            a.audit(screen: "Choosing what to set up", nodes: a.nodes())
+            // Quick Setup is chosen: name and currency, goals, payment methods, budget.
+            for page in ["personal", "goals"] {
+                a.tapLabel("Continue")
+                a.shot(page)
+                a.audit(screen: "Getting Started, \(page)", nodes: a.nodes())
+            }
+            a.tapLabel("Continue")
             a.shot("payment-step")
             a.audit(screen: "Payment step", nodes: a.nodes())
             for name in ["Cash", "Debit Card", "Credit Card"] { a.tapLabel(name, pages: 2, required: false) }
             a.shot("payment-step-selected")
-            a.tapLabel("Go to dashboard")
+            a.tapLabel("Continue")
+            a.shot("budget")
+            a.audit(screen: "Getting Started, budget", nodes: a.nodes())
+            a.tapLabel("Continue")
+            a.shot("finish")
+            a.audit(screen: "Getting Started, finish", nodes: a.nodes())
+            a.tapLabel("Explore Home")
         }
         if a.app.tabBars.firstMatch.waitForExistence(timeout: 10) {
             a.log(.pass, "Guide finished; tabs visible.")

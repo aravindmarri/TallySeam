@@ -119,7 +119,8 @@ final class SiriEntryUITests: EntryUITestCase {
         guard reach(first, in: app) else { return }
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '$25.00'")).firstMatch.exists)
         capture("fc-29e-two-amounts")
-        let record = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Record'")).firstMatch
+        // Not the "Record as" menu further up, which can always be used.
+        let record = app.buttons["Record Expense"].firstMatch
         guard reach(record, in: app) else { return }
         XCTAssertFalse(record.isEnabled, "Not before an amount is chosen.")
     }

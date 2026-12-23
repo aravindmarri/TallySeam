@@ -6,6 +6,9 @@ struct BillsView: View {
     @Query(sort: \RecurringBill.nextDueDate) private var bills: [RecurringBill]
     @Query private var settings: [AppSettings]
     @State private var editing: BillEditorRoute?
+    /// Opens the form for a new bill right away, once.
+    var startsNew = false
+    @State private var hasStarted = false
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
@@ -26,6 +29,11 @@ struct BillsView: View {
                 .accessibilityLabel("Add bill")
         }
         .sheet(item: $editing) { BillEditorView(route: $0) }
+        .onAppear {
+            guard startsNew, !hasStarted else { return }
+            hasStarted = true
+            editing = .new(currencyCode: currency)
+        }
     }
 
     private var list: some View {
@@ -51,18 +59,24 @@ struct BillsView: View {
 struct BillsRoute: Identifiable, Equatable {
     let id = UUID()
     var billId: UUID?
+    /// "Add a recurring bill" at the end of Getting Started.
+    var startsNew = false
 }
 
 struct BillsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var bills: [RecurringBill]
     @State private var path: [UUID]
+    private let startsNew: Bool
 
-    init(route: BillsRoute) { _path = State(initialValue: route.billId.map { [$0] } ?? []) }
+    init(route: BillsRoute) {
+        _path = State(initialValue: route.billId.map { [$0] } ?? [])
+        startsNew = route.startsNew
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            BillsView()
+            BillsView(startsNew: startsNew)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
                 .navigationDestination(for: UUID.self) { id in
                     if let bill = bills.first(where: { $0.id == id }) {

@@ -10,12 +10,12 @@ struct DashboardPeriodSelector: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.xs) {
             PeriodStepper(title: text.title, previousLabel: text.previous, nextLabel: text.next, titleIdentifier: "home.period.title", move: move)
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 8) { choice; wayBack }
+                VStack(spacing: Space.xs) { choice; wayBack }
             } else {
-                HStack(spacing: 12) { choice; wayBack }
+                HStack(spacing: Space.s) { choice; wayBack }
             }
         }
         .hero()
@@ -23,30 +23,10 @@ struct DashboardPeriodSelector: View {
 
     /// Month or Year: the chosen one is a cream key on the green panel.
     private var choice: some View {
-        HStack(spacing: 0) {
-            option(.month, "Month")
-            option(.year, "Year")
-        }
-        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Period shown on Home")
-    }
-
-    private func option(_ period: DashboardPeriod, _ name: String) -> some View {
-        let isChosen = text.period == period
-        return Button { if !isChosen { choose(period) } } label: {
-            Text(name)
-                .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(isChosen ? Theme.heroStart : Color.white)
-                .padding(.horizontal, 5)
-                .frame(maxWidth: .infinity, minHeight: Theme.minTapTarget)
-                .background(isChosen ? Theme.cream : Color.clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous).inset(by: 3))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isChosen ? [.isSelected] : [])
-        .accessibilityHint(period == .month ? "Shows one month at a time." : "Shows the whole year together.")
-        .accessibilityIdentifier("home.period.\(period.rawValue)")
+        PanelSegmentedControl(label: "Period shown on Home", selection: text.period, options: [
+            .init(value: .month, title: "Month", hint: "Shows one month at a time.", identifier: "home.period.month"),
+            .init(value: .year, title: "Year", hint: "Shows the whole year together.", identifier: "home.period.year")
+        ], choose: choose)
     }
 
     @ViewBuilder
@@ -55,7 +35,7 @@ struct DashboardPeriodSelector: View {
             Button(action: showCurrent) {
                 Label(text.back, systemImage: "arrow.uturn.backward")
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.8)
                     .frame(minWidth: Theme.minTapTarget, minHeight: Theme.minTapTarget)
                     .contentShape(Rectangle())
             }

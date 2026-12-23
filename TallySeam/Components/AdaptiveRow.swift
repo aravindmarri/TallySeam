@@ -35,8 +35,9 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
 }
 
 extension View {
-    /// An amount: it shrinks to stay on one line, so a number is never split between its digits.
-    func amountLine() -> some View { lineLimit(1).minimumScaleFactor(0.4) }
+    /// An amount: it shrinks to stay on one line, so a number is never split between its digits. Only a narrow row makes it
+    /// smaller: without its own height, a stack at the largest text sizes squeezed it to a fraction of the text around it.
+    func amountLine() -> some View { lineLimit(1).minimumScaleFactor(0.4).fixedSize(horizontal: false, vertical: true) }
 
     /// Keeps a form open when it is swiped down after something in it was changed, so typing isn't lost by accident.
     /// Cancel still closes it. `value` is what the person can type or choose; what the form fills in as it opens
@@ -78,4 +79,16 @@ private struct PossibleNewDay: ViewModifier {
             .onChange(of: scenePhase) { _, phase in if phase == .active { action() } }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in action() }
     }
+}
+
+/// A name in a list row: one line, so rows stay even. At the accessibility text sizes a line holds only a few letters, so it may
+/// take three.
+private struct TitleLine: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? 3 : 1) }
+}
+
+extension View {
+    func titleLine() -> some View { modifier(TitleLine()) }
 }

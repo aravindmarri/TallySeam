@@ -74,6 +74,23 @@ struct WatchAllowanceWords: Equatable, Sendable {
     }
 }
 
+/// Why there is no allowance: TallySeam couldn't read its records, or there is no budget yet.
+struct WatchNoAllowanceWords: Equatable, Sendable {
+    var headline: String
+    var detail: String
+    var spoken: String { "Daily Allowance. \(headline). \(detail)" }
+
+    init(_ glance: TallyGlance) {
+        if glance.allowanceUnavailable == true {
+            headline = GlanceMessage.allowanceUnavailable
+            detail = "Open TallySeam on your iPhone to try again."
+        } else {
+            headline = "No daily allowance yet"
+            detail = "Set an overall monthly budget on your iPhone."
+        }
+    }
+}
+
 enum WatchRingWords {
     static func count(_ ring: TallyGlance.Ring) -> String {
         guard let completed = ring.completed, let total = ring.total else { return "Not started" }
@@ -111,7 +128,7 @@ struct WatchDeliveryWords: Equatable, Sendable {
             symbol = "iphone"
         case .inInbox:
             title = "In your Financial Inbox"
-            detail = "Finish it in TallySeam on your iPhone. Nothing is recorded until you do."
+            detail = "Not recorded until you finish it on your iPhone."
             symbol = "tray.and.arrow.down.fill"
         case .refused:
             title = "Couldn't be sent"

@@ -152,9 +152,13 @@ struct StatementPreviewView: View {
     }
 
     private func save(_ p: StatementPreview) {
+        // The file is taken out of "Shared with TallySeam" once it is saved, and with it the day it was shared.
+        let sharedAt = app.sharedItems.items.first { $0.file.sha256 == document.fingerprint }?.file.sharedAt
         do {
             let s = try app.statements.saveStatement(p, filename: document.filename, fingerprint: document.fingerprint,
                                                      paymentMethodId: saveAccountId, config: ReconciliationPreferences.config())
+            app.statementFollowUps.statementSaved(s, issueDate: p.header.issueDate, issueSource: p.header.issueDateSource,
+                                                  periodEndSource: p.header.periodEndSource, sharedAt: sharedAt)
             duplicateOf = s
             savedStatementId = s.id
         } catch {
@@ -163,12 +167,23 @@ struct StatementPreviewView: View {
     }
 
     private var periodSection: some View {
-        Section("Statement period") {
+        Section {
             OptionalDateRow(title: "From", date: preview.header.periodStart)
-            OptionalDateRow(title: "To", date: preview.header.periodEnd)
+            OptionalDateRow(title: "To", date: Binding(get: { preview.wrappedValue.header.periodEnd }, set: {
+                preview.wrappedValue.header.periodEnd = $0
+                preview.wrappedValue.header.periodEndSource = .entered
+            }))
+            OptionalDateRow(title: "Statement date", date: Binding(get: { preview.wrappedValue.header.issueDate }, set: {
+                preview.wrappedValue.header.issueDate = $0
+                preview.wrappedValue.header.issueDateSource = .entered
+            }))
             if preview.wrappedValue.kind == .creditCardStatement {
                 OptionalDateRow(title: "Payment due", date: preview.header.paymentDueDate)
             }
+        } header: {
+            Text("Statement period")
+        } footer: {
+            Text("The statement date is the day the bank issued it. It is only used to estimate when the next one may be ready.")
         }
     }
 
@@ -268,7 +283,7 @@ struct StatementLineRow: View {
     let currencyCode: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(line.description).lineLimit(2)
                 Spacer()
@@ -276,7 +291,7 @@ struct StatementLineRow: View {
                     .monospacedDigit()
                     .foregroundStyle(line.direction == .moneyIn ? Theme.income : Theme.textPrimary)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(line.transactionDate.formatted(date: .abbreviated, time: .omitted))
                 if let posted = line.postingDate { Text("posted \(posted.formatted(.dateTime.month(.abbreviated).day()))") }
                 Text("· \(line.kind.displayName)")

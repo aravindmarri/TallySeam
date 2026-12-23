@@ -200,7 +200,7 @@ struct CSVImportView: View {
     private var summarySection: some View {
         Section {
             if isPlanning || isSaving {
-                HStack(spacing: 10) { ProgressView(); Text(isSaving ? "Adding transactions…" : "Checking rows…").foregroundStyle(Theme.textSecondary) }
+                HStack(spacing: 12) { ProgressView(); Text(isSaving ? "Adding transactions…" : "Checking rows…").foregroundStyle(Theme.textSecondary) }
             }
             LabeledContent("New", value: "\(plan.newCount)")
             LabeledContent("Already in the app", value: "\(plan.duplicateCount)")
@@ -330,12 +330,12 @@ private struct CSVImportRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let r = row.record {
                     HStack {
-                        Text(r.title).lineLimit(1)
+                        Text(r.title).titleLine()
                         Spacer()
                         Text(signedAmount(r)).monospacedDigit()
                             .foregroundStyle(r.transactionType == .income ? Theme.success : Theme.textPrimary)
                     }
-                    Text(detail(r)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    Text(detail(r)).font(.caption).foregroundStyle(Theme.textSecondary).titleLine()
                 } else {
                     Text("Row \(row.line)").foregroundStyle(Theme.textSecondary)
                 }

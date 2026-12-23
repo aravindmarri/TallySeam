@@ -340,12 +340,19 @@ struct BackupRestorePreflight: Equatable, Sendable {
 struct DeleteAllDataResult: Equatable, Sendable {
     /// Receipt image files still on this iPhone; nil when the folder couldn't be read.
     var remainingImageFiles: Int?
+    /// Family snapshots still on this iPhone. Removed after the records, by the screen that asked.
+    var remainingFamilyFiles = 0
 
-    var isComplete: Bool { remainingImageFiles == 0 }
+    var isComplete: Bool { remainingImageFiles == 0 && remainingFamilyFiles == 0 }
 
     var message: String {
-        isComplete ? "All data was deleted."
-            : "Your records were deleted, but some receipt image files couldn't be removed yet. TallySeam will try again the next time it opens."
+        if isComplete { return "All data was deleted." }
+        var parts = ["Your records were deleted, but not everything is gone yet."]
+        if remainingImageFiles != 0 { parts.append("Some receipt image files couldn't be removed. TallySeam will try again the next time it opens.") }
+        if remainingFamilyFiles > 0 {
+            parts.append(FamilySnapshotStore.NotRemoved(files: remainingFamilyFiles).errorDescription ?? "")
+        }
+        return parts.joined(separator: " ")
     }
 }
 

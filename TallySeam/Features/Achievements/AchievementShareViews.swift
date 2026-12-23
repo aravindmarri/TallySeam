@@ -65,11 +65,13 @@ struct AchievementShareCard: View {
     private var medalSize: CGFloat {
         switch format {
         // The streak needs the room on the shortest card.
-        case .square: content.streakDays == nil ? 98 : 80
-        case .portrait: content.streakDays == nil ? 146 : 134
+        case .square: 98 - 18 * extraLines
+        case .portrait: 146 - 12 * extraLines
         case .story: 172
         }
     }
+
+    private var extraLines: CGFloat { (content.streakLine == nil ? 0 : 1) + (content.nameLine == nil ? 0 : 1) }
 
     private var isTall: Bool { format == .story }
 
@@ -78,9 +80,7 @@ struct AchievementShareCard: View {
             .frame(width: CGFloat(format.width), height: CGFloat(format.height))
             .background(LinearGradient(colors: [Self.forest, Self.deep], startPoint: .top, endPoint: .bottom))
             .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .inset(by: 13)
-                    .stroke(Self.coral.opacity(0.85), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [9, 7]))
+                SeamStitch(color: Self.coral.opacity(0.85), cornerRadius: 30, inset: 13, lineWidth: 1.8, dash: 8, gap: 8)
             }
             .foregroundStyle(Self.cream)
             .environment(\.colorScheme, .light)
@@ -104,7 +104,7 @@ struct AchievementShareCard: View {
         }
         .padding(.horizontal, 34)
         // A story keeps clear of the bars that apps draw over its top and bottom.
-        .padding(.vertical, isTall ? 74 : 27)
+        .padding(.vertical, isTall ? 70 : 27)
         .frame(width: CGFloat(format.width))
     }
 
@@ -146,8 +146,13 @@ struct AchievementShareCard: View {
 
     private var footer: some View {
         VStack(spacing: isTall ? 6 : 3) {
+            if let name = content.nameLine {
+                Text(name).font(.system(size: isTall ? 17 : 13, weight: .semibold))
+                    .lineLimit(2).minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(AchievementShareContent.tagline).font(.system(size: isTall ? 15 : 12, weight: .medium)).opacity(0.9)
-            Text("\(AchievementShareContent.callToAction) · \(AppLinks.downloadDisplay)")
+            Text([AchievementShareContent.credit, AppLinks.appStore].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: isTall ? 12.5 : 10.5, weight: .semibold)).opacity(0.9)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -161,6 +166,7 @@ struct AchievementShareView: View {
     @State private var selection = 0
     @State private var format: AchievementShareFormat = .square
     @State private var showsStreak = false
+    @State private var name = SharingName()
     @State private var picture: AchievementSharePicture?
 
     private struct Drawing: Equatable {
@@ -170,7 +176,7 @@ struct AchievementShareView: View {
 
     private var content: AchievementShareContent {
         let chosen = request.contents[min(selection, request.contents.count - 1)]
-        return showsStreak ? chosen.withStreak(request.streakDays) : chosen
+        return (showsStreak ? chosen.withStreak(request.streakDays) : chosen).withName(name.value)
     }
 
     private var drawing: Drawing { Drawing(content: content, format: format) }
@@ -186,7 +192,7 @@ struct AchievementShareView: View {
                     .accessibilityIdentifier("achievement.share.format")
                     preview
                     options
-                    Text("This picture is all that is shared, with a short caption you can change. It never includes amounts, merchants, accounts or anything you recorded. Nothing leaves this iPhone until you choose where to send it.")
+                    Text("This picture is all that is shared, with a short caption you can change. Your name is on it only while Include My Name is on. It never includes amounts, merchants, accounts or anything you recorded. Nothing leaves this iPhone until you choose where to send it.")
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -213,7 +219,7 @@ struct AchievementShareView: View {
         }
         .aspectRatio(ratio, contentMode: .fit)
         .frame(maxHeight: 420)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(.tally(Radius.card))
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(content.pictureDescription)
@@ -221,27 +227,25 @@ struct AchievementShareView: View {
         .accessibilityIdentifier("achievement.share.preview")
     }
 
-    @ViewBuilder
     private var options: some View {
         let offersStreak = (request.streakDays ?? 0) >= 2
-        if request.contents.count > 1 || offersStreak {
-            VStack(alignment: .leading, spacing: 8) {
-                if request.contents.count > 1 {
-                    AdaptiveRow {
-                        Text("Achievement").accessibilityHidden(true)
-                    } trailing: {
-                        Picker("Achievement", selection: $selection) {
-                            ForEach(Array(request.contents.enumerated()), id: \.offset) { i, c in Text(c.title).tag(i) }
-                        }
+        return VStack(alignment: .leading, spacing: 8) {
+            if request.contents.count > 1 {
+                AdaptiveRow {
+                    Text("Achievement").accessibilityHidden(true)
+                } trailing: {
+                    Picker("Achievement", selection: $selection) {
+                        ForEach(Array(request.contents.enumerated()), id: \.offset) { i, c in Text(c.title).tag(i) }
                     }
                 }
-                if offersStreak {
-                    Toggle("Add My Current Streak", isOn: $showsStreak)
-                        .accessibilityIdentifier("achievement.share.streak")
-                }
             }
-            .card()
+            if offersStreak {
+                Toggle("Add My Current Streak", isOn: $showsStreak)
+                    .accessibilityIdentifier("achievement.share.streak")
+            }
+            SharingNameRows(name: $name)
         }
+        .card()
     }
 
     private var shareBar: some View {

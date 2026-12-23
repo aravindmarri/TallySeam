@@ -246,14 +246,19 @@ final class WatchBridge: NSObject {
     }
 
     /// Sends the current glance, or tells the watch to forget it when sharing is off. The system keeps only the newest and
-    /// delivers it when the watch is in reach.
-    func send(_ glance: TallyGlance?, currencyCode: String? = nil, preferences: WatchPreferences = WatchPreferences(), now: Date = .now) {
+    /// delivers it when the watch is in reach. False when the system didn't take it, so the watch may still show what it
+    /// had; then it has to be sent again.
+    @discardableResult
+    func send(_ glance: TallyGlance?, currencyCode: String? = nil, preferences: WatchPreferences = WatchPreferences(), now: Date = .now) -> Bool {
         #if canImport(WatchConnectivity)
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated, canSend else { return }
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, canSend else { return false }
         let context = Self.context(glance: glance, currencyCode: currencyCode, preferences: preferences)
-        guard (try? WCSession.default.updateApplicationContext(context)) != nil else { return }
+        guard (try? WCSession.default.updateApplicationContext(context)) != nil else { return false }
         lastSent = context[WatchLinkKeys.glance] == nil ? nil : now
         preferences.setLastSent(lastSent)
+        return true
+        #else
+        return false
         #endif
     }
 

@@ -35,6 +35,11 @@ enum WatchTheme {
         }
     }
 
+    /// Every panel and button on the watch. As round as the iPhone's full-size buttons.
+    static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    /// The smallest side of anything that can be tapped.
+    static let minTap: CGFloat = 44
+
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r / 255, green: g / 255, blue: b / 255) }
 }
 
@@ -68,7 +73,7 @@ private struct WatchCard: ViewModifier {
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                let shape = WatchTheme.shape
                 if isDimmed {
                     shape.stroke(WatchTheme.key, lineWidth: 1)
                 } else if isHero {
@@ -95,10 +100,10 @@ struct WatchActionStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .foregroundStyle(isPrimary ? WatchTheme.onBrand : WatchTheme.text)
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(isPrimary ? WatchTheme.brand : WatchTheme.key, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: WatchTheme.minTap)
+            .background(isPrimary ? WatchTheme.brand : WatchTheme.key, in: WatchTheme.shape)
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(WatchTheme.shape)
     }
 }
 

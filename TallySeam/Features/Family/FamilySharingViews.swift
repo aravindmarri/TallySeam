@@ -16,6 +16,8 @@ struct FamilySharingView: View {
     @State private var reading = false
     @State private var pendingFile: PendingFamilyFile?
     @State private var errorMessage: String?
+    /// The ones a swipe asked to remove and that are still there.
+    @State private var notRemoved: [UUID] = []
     private let store = FamilySnapshotStore()
 
     var body: some View {
@@ -38,8 +40,7 @@ struct FamilySharingView: View {
                         NavigationLink { FamilySnapshotView(snapshot: s) } label: { FamilySnapshotRow(snapshot: s) }
                     }
                     .onDelete { offsets in
-                        for i in offsets { store.delete(id: received[i].id) }
-                        reload()
+                        remove(offsets.map { received[$0].id })
                     }
                 }
             }
@@ -55,9 +56,25 @@ struct FamilySharingView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .alert("Couldn't Remove", isPresented: Binding(get: { !notRemoved.isEmpty }, set: { if !$0 { notRemoved = [] } })) {
+            Button("Try Again") { [ids = notRemoved] in remove(ids) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(FamilySnapshotStore.NotRemoved(files: notRemoved.count).errorDescription ?? "")
+        }
     }
 
     private func reload() { received = store.all() }
+
+    /// The list is read again afterwards, so one that couldn't be removed stays in it.
+    private func remove(_ ids: [UUID]) {
+        let left = ids.filter { id in
+            do { try store.delete(id: id); return false } catch { return true }
+        }
+        reload()
+        // After the alert that asked has closed, or it would close this one too.
+        Task { notRemoved = left }
+    }
 
     private func choose() {
         #if DEBUG
@@ -101,8 +118,9 @@ struct FamilySnapshotRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(FamilyText.month(snapshot.monthStart)).font(.headline)
-            Text(snapshot.senderName.isEmpty ? "Shared \(FamilyText.day(snapshot.createdAt))" : "From \(snapshot.senderName), \(FamilyText.day(snapshot.createdAt))")
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+            // Who it is from sets two snapshots of the same month apart.
+            if let from = SharingAttribution.sharedBy(snapshot.senderName) { Text(from).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+            Text(FamilyText.day(snapshot.createdAt)).font(.footnote).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -190,6 +208,8 @@ struct FamilyOpenView: View {
 
 struct FamilySnapshotView: View {
     let snapshot: FamilySnapshot
+    /// Shown to the sender before it is sealed.
+    var isPreview = false
 
     var body: some View {
         let code = snapshot.currencyCode
@@ -197,16 +217,19 @@ struct FamilySnapshotView: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(FamilyText.month(snapshot.monthStart)).font(.title2.weight(.bold))
-                    Text(snapshot.senderName.isEmpty ? "Shared on \(FamilyText.day(snapshot.createdAt))"
-                         : "From \(snapshot.senderName), shared on \(FamilyText.day(snapshot.createdAt))")
-                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Text("Monthly Financial Snapshot").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    if let from = SharingAttribution.sharedBy(snapshot.senderName) {
+                        Text(from).font(.headline).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(FamilyText.day(snapshot.createdAt)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     if !snapshot.message.isEmpty {
                         Text(snapshot.message).font(.body).padding(.top, 4)
                     }
                 }
                 .accessibilityElement(children: .combine)
             } footer: {
-                Text("Read-only. It isn't added to your own records or totals.")
+                Text(isPreview ? "This is everything the person who opens it sees."
+                     : "Read-only. It isn't added to your own records or totals." + (snapshot.senderName.isEmpty ? "" : " The name is what the sender typed, so go by who sent you the file."))
             }
             if let t = snapshot.totals {
                 Section("Totals") {
@@ -255,7 +278,7 @@ struct FamilySnapshotView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Family Snapshot")
+        .navigationTitle(isPreview ? "Preview" : "Family Snapshot")
     }
 
     private func billText(_ b: FamilySnapshot.BillLine, code: String) -> String {
@@ -280,6 +303,9 @@ struct FamilyShareComposerView: View {
     @Query private var splitLedger: [SplitLedgerEntry]
     @ReportingLedger private var reportingLedger
     @State private var options = FamilyShareOptions()
+    /// For this snapshot only. Personal Profile stays as it is.
+    @State private var name = SharingName()
+    @State private var preview: FamilySnapshot?
     @State private var monthOffset = 0
     @State private var passphrase = FamilySharingService.generatePassphrase()
     @State private var sealing: Task<Void, Never>?
@@ -288,6 +314,11 @@ struct FamilyShareComposerView: View {
 
     private var calendar: Calendar { app.finance.calendar }
     private var month: Date { calendar.date(byAdding: .month, value: -monthOffset, to: .now) ?? .now }
+
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
 
     var body: some View {
         NavigationStack {
@@ -310,9 +341,18 @@ struct FamilyShareComposerView: View {
                 } footer: {
                     Text("Never included: transactions, merchants, notes, accounts, receipts or statements.")
                 }
-                Section("From") {
-                    TextField("Your name (optional)", text: $options.senderName)
+                Section {
+                    SharingNameRows(name: $name)
                     TextField("A message (optional)", text: $options.message, axis: .vertical)
+                } header: {
+                    Text("From")
+                } footer: {
+                    Text("The name is sealed inside the file with the rest, never in the file's name. A change here is for this snapshot only.")
+                }
+                Section {
+                    Button { preview = makeSnapshot() } label: { Label("Preview", systemImage: "eye") }
+                        .disabled(!options.includesSomething)
+                        .accessibilityIdentifier("family.preview")
                 }
                 FamilyPassphraseSection(passphrase: $passphrase)
                 Section {
@@ -327,9 +367,19 @@ struct FamilyShareComposerView: View {
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.expense) }
                 }
             }
+            .unavailable(when: cannotRead)
             .navigationTitle("Share a Snapshot")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .sheet(item: $preview) { snapshot in
+                NavigationStack {
+                    FamilySnapshotView(snapshot: snapshot, isPreview: true)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { preview = nil } } }
+                }
+            }
+            .onAppear { options.senderName = name.value ?? "" }
+            .onChange(of: name) { _, new in options.senderName = new.value ?? "" }
             .onChange(of: options) { _, _ in discardFile() }
             .onChange(of: monthOffset) { _, _ in discardFile() }
             .onChange(of: passphrase) { _, _ in discardFile() }
@@ -347,7 +397,8 @@ struct FamilyShareComposerView: View {
         FamilySharingService.discardFile(url)
     }
 
-    private func seal() {
+    /// What the preview shows and what is sealed. nil when it can't be made, with the reason on screen.
+    private func makeSnapshot() -> FamilySnapshot? {
         errorMessage = nil
         let currency = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         let contributionRecords = contributions.map(\.record)
@@ -362,13 +413,16 @@ struct FamilyShareComposerView: View {
                                                currencyCode: $0.currencyCode, isActive: $0.isActive) },
             goals: goals.map { SavingsPlanService.progress($0.record, contributions: contributionRecords, now: .now, calendar: calendar) },
             currencyCode: currency, month: month, now: .now, calendar: calendar)
-        let snapshot: FamilySnapshot
         do {
-            snapshot = try FamilySharingService.make(options, input: input)
+            return try FamilySharingService.make(options, input: input)
         } catch {
             errorMessage = (error as? FamilySharingError)?.errorDescription ?? "The snapshot couldn't be made."
-            return
+            return nil
         }
+    }
+
+    private func seal() {
+        guard let snapshot = makeSnapshot() else { return }
         let typed = passphrase
         let name = FamilySharingService.fileName(for: snapshot, calendar: calendar)
         sealing = Task {
@@ -410,13 +464,8 @@ struct FamilyPassphraseSection: View {
                 .autocorrectionDisabled()
                 .accessibilityLabel("Passphrase")
                 .accessibilityIdentifier("family.passphrase")
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { copyButton; regenerateButton }
-                VStack(spacing: 10) { copyButton; regenerateButton }
-            }
-            .buttonStyle(.quiet)
-            .labelStyle(.titleAndIcon)
-            .font(.subheadline.weight(.medium))
+            EvenButtons { copyButton; regenerateButton }
+                .buttonStyle(.tally(.secondary))
             .padding(.vertical, 4)
             // On this row, not on the section, which would give them to every row.
             .onChange(of: passphrase) { _, _ in withMotion(.control) { feedback.clear() } }

@@ -313,7 +313,7 @@ struct CatchUpDayContent: View {
     // MARK: Sections
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(DailyTallyWording.dayTitle(day, today: model.today, calendar: calendar)).font(.title.weight(.bold))
             Text(DailyTallyWording.longDate(day, calendar: calendar)).font(.subheadline).foregroundStyle(Theme.textSecondary)
             if let s = model.summary {
@@ -322,7 +322,7 @@ struct CatchUpDayContent: View {
                       systemImage: style.systemImage.isEmpty ? "circle.dashed" : style.systemImage)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(style.tint)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 28)
                     .background(style.tint.opacity(0.12), in: Capsule())
             }
@@ -331,7 +331,7 @@ struct CatchUpDayContent: View {
     }
 
     private func changeNotice(_ change: DailyChange, review: DailyReviewRecord?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("Worth another look", systemImage: "arrow.triangle.2.circlepath").font(.headline).foregroundStyle(Theme.warning)
             Text(change.explanation).font(.subheadline)
             if let at = review?.reviewedAt {
@@ -343,16 +343,15 @@ struct CatchUpDayContent: View {
     }
 
     private func confirmedCard(_ d: DailyDeclaration) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Label(d == .noActivity ? "No activity noted for this day." : "This day is reviewed.",
                   systemImage: d == .noActivity ? "moon.stars.fill" : "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(Theme.brand)
             if let session, let next = session.nextDay {
                 Button { session.next() } label: {
-                    Text("Review Next Day · \(CatchUpText.dayTitle(next, calendar: calendar))").font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                    Text("Review Next Day · \(CatchUpText.dayTitle(next, calendar: calendar))")
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
             Button("Review Again") { model.reviewAgain() }.font(.subheadline).frame(minHeight: 44)
         }
@@ -371,7 +370,7 @@ struct CatchUpDayContent: View {
                         HStack(spacing: 12) {
                             Image(systemName: item.source.systemImage).foregroundStyle(Theme.brand).frame(minWidth: 24).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title).font(.subheadline).lineLimit(1)
+                                Text(item.title).font(.subheadline).titleLine()
                                 Label(item.status.title, systemImage: item.status.systemImage).font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
@@ -423,13 +422,13 @@ struct CatchUpDayContent: View {
     }
 
     private var addActions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             actionButton("Add Missing Transaction", systemImage: "plus.circle.fill") { quickCapture = .newOnDay(.expense, day) }
                 .accessibilityHint("Opens Quick Add dated \(DailyTallyWording.longDate(day, calendar: calendar)).")
             // Momentum Phase 9: say it instead; dated this day unless another day is said.
             actionButton("Speak an Entry", systemImage: "mic.fill") { capture.start(.voice) }
                 .accessibilityHint("Say or type what you paid. You review it before anything is saved.")
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Menu {
                     if capture.cameraAvailable {
                         Button { capture.start(.camera) } label: { Label(FinancialInboxCaptureMethod.camera.title, systemImage: "camera") }
@@ -440,45 +439,44 @@ struct CatchUpDayContent: View {
                         Label(FinancialInboxCaptureMethod.bankingScreenshot.title, systemImage: FinancialInboxCaptureMethod.bankingScreenshot.systemImage)
                     }
                 } label: {
-                    Label("Scan or Import", systemImage: "doc.viewfinder").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Scan or Import", systemImage: "doc.viewfinder")
                 }
-                .buttonStyle(.quiet).tint(Theme.brand)
+                .buttonStyle(.tally(.secondary))
                 NavigationLink { FinancialInboxView(day: day) } label: {
-                    Label("Inbox Items", systemImage: "tray").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Inbox Items", systemImage: "tray")
                 }
-                .buttonStyle(.quiet).tint(Theme.brand)
+                .buttonStyle(.tally(.secondary))
             }
         }
     }
 
     private func actionButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+            Label(title, systemImage: systemImage)
         }
-        .buttonStyle(.quiet)
-        .tint(Theme.brand)
+        .buttonStyle(.tally(.secondary))
     }
 
     private var closeActions: some View {
         let allowed = model.allowedDeclarations
-        return VStack(spacing: 10) {
+        return VStack(spacing: 12) {
             if allowed.contains(.allRecorded) {
                 Button { confirm(.allRecorded) } label: {
-                    Text("Everything Is Recorded").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                    Text("Everything Is Recorded")
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
             if allowed.contains(.noSpending) {
                 Button { pendingDeclaration = .noSpending } label: {
-                    Text("No Spending").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text("No Spending")
                 }
-                .buttonStyle(.quiet).tint(Theme.brand)
+                .buttonStyle(.tally(.secondary))
             }
             if allowed.contains(.noActivity) {
                 Button { pendingDeclaration = .noActivity } label: {
-                    Text("No Financial Activity").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                    Text("No Financial Activity")
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
             Text("Closing a day is your own confirmation. It doesn't verify anything with your bank, and you can still change records afterwards.")
                 .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
@@ -488,19 +486,19 @@ struct CatchUpDayContent: View {
     @ViewBuilder
     private var sessionButtons: some View {
         if let session {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 if model.summary?.state.isOutstanding == true {
                     Button { session.skip() } label: {
-                        Text(session.isSkipped ? "Keep Skipped" : "Skip for Now").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                        Text(session.isSkipped ? "Keep Skipped" : "Skip for Now")
                     }
-                    .buttonStyle(.quiet)
+                    .buttonStyle(.tally(.secondary))
                     .accessibilityHint("Leaves this day open and moves on. You can come back to it.")
                 }
                 if model.justConfirmed == nil, session.nextDay != nil {
                     Button { session.next() } label: {
-                        Text("Next Day").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Next Day")
                     }
-                    .buttonStyle(.quiet)
+                    .buttonStyle(.tally(.secondary))
                     .accessibilityHint("Moves to the next day without changing this one.")
                 }
             }
@@ -529,7 +527,7 @@ struct CatchUpCompletionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spacing) {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     Image(systemName: completion.isFullyReviewed ? "checkmark.seal.fill" : "flag.checkered")
                         .font(.system(size: 52)).foregroundStyle(Theme.brand)
                         .accessibilityHidden(true)
@@ -569,14 +567,14 @@ struct CatchUpCompletionView: View {
 
                 if let onReviewSkipped {
                     Button(action: onReviewSkipped) {
-                        Text("Review Skipped Days").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Review Skipped Days")
                     }
-                    .buttonStyle(.quiet).tint(Theme.brand)
+                    .buttonStyle(.tally(.secondary))
                 }
                 Button(action: onDone) {
-                    Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
+                    Text("Done")
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
             .padding()
         }

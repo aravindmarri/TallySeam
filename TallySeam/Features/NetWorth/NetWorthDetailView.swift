@@ -71,9 +71,9 @@ struct NetWorthDetailView: View {
     }
 
     private func total(_ o: NetWorthOverview, _ text: NetWorthText) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Tracked Net Worth").font(.subheadline.weight(.medium)).opacity(0.9)
-                .padding(.trailing, 36)
+                .padding(.trailing, 40)
             Text(o.isEmpty ? "Not added yet" : text.money(o.netWorthMinorUnits))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
                 .amountLine()
@@ -88,7 +88,7 @@ struct NetWorthDetailView: View {
         .accessibilityIdentifier("netWorth.total")
         .overlay(alignment: .topTrailing) {
             if !o.isEmpty {
-                PrivacyEyeButton(subject: "Net worth", isHidden: $isHidden, tint: .white).padding(6)
+                PrivacyEyeButton(subject: "Net worth", isHidden: $isHidden, tint: .white).padding(8)
                     .accessibilityIdentifier("netWorth.hide")
             }
         }

@@ -143,7 +143,7 @@ struct ReceiptScannerView: View {
             Text("Reading receipt…").font(.subheadline)
         }
         .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .background(.regularMaterial, in: .tally(Radius.card))
         .accessibilityElement(children: .combine)
     }
 
@@ -190,7 +190,7 @@ struct ReceiptThumbnail: View {
         }
         .frame(width: size, height: size)
         .background(Theme.surfaceSelected)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(.tally(Radius.small))
         .accessibilityHidden(true)
         .task(id: relativePath) {
             // Read and decode off the main actor, at thumbnail size (3x the point size) instead of the full image.

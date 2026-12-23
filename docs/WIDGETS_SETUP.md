@@ -16,7 +16,7 @@ before it can be signed (App IDs, the App Group, profiles) is in [APPLE_SETUP_RE
 | Add Expense, Add Income | Quick Add. Nothing is saved until the person saves it |
 | Scan Receipt | The Import tab with the camera |
 | Review Today | Daily Tally for today |
-| Open Financial Inbox | The Financial Inbox |
+| Financial Inbox | The Financial Inbox |
 | Daily Allowance | The allowance |
 
 The person finds all of it in **Settings > Widgets**: the switch for amounts, previews drawn by the widgets' own code,

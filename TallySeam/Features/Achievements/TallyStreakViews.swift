@@ -6,7 +6,7 @@ struct TallyStreakCompactCard: View {
 
     var body: some View {
         NavigationLink { TallyStreakOverviewView() } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label("Consistency", systemImage: "flame").font(.headline)
                     Spacer()
@@ -87,7 +87,7 @@ struct TallyStreakOverviewView: View {
 
     private func current(_ s: TallyStreakSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "flame.fill").foregroundStyle(Theme.coral).accessibilityHidden(true)
                 Text(s.currentStreakText).font(.title2.weight(.bold))
             }
@@ -217,7 +217,7 @@ struct TallyLongTermProgressView: View {
     }
 
     private func path(_ s: TallyStreakSummary, _ snapshot: TallyAchievementSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Reviewed days").font(.headline).accessibilityAddTraits(.isHeader)
             Text(s.lifetimeReviewedDays == 1 ? "1 calendar day reviewed so far." : "\(s.lifetimeReviewedDays) calendar days reviewed so far.")
                 .font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -248,7 +248,7 @@ struct TallyLongTermProgressView: View {
     }
 
     private func months(_ s: TallyStreakSummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("By month").font(.headline).accessibilityAddTraits(.isHeader)
             if s.monthHistory.isEmpty {
                 Text("Review a day to start.").font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -299,7 +299,7 @@ struct TallyAchievementHomeRow: View {
     var body: some View {
         NavigationLink { TallyAchievementsView() } label: {
             let isLarge = dynamicTypeSize.isAccessibilitySize
-            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 if let f = featured {
                     TallyMedalView(artwork: f.definition.artwork, state: f.medalState, size: isLarge ? 56 : 32)

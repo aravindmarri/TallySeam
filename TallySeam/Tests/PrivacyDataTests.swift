@@ -96,6 +96,55 @@ final class AppLockTests: XCTestCase {
         let allowed = await lock.confirmChange()
         XCTAssertTrue(allowed)
     }
+
+    /// No settings yet is a new installation; settings that can't be read are not.
+    func testANewInstallationIsNotTheSameAsUnreadableSettings() throws {
+        struct Unreadable: Error {}
+        XCTAssertEqual(AppLockPreference { nil }, .off)
+        XCTAssertEqual(AppLockPreference { throw Unreadable() }, .unreadable)
+        let settings = AppSettings()
+        XCTAssertEqual(AppLockPreference { settings }, .off)
+        settings.requireBiometricUnlock = true
+        XCTAssertEqual(AppLockPreference { settings }, .on)
+    }
+
+    func testUnreadableSettingsKeepTallySeamClosed() async {
+        let auth = FakeAuthenticator()
+        let lock = AppLockController(preference: .unreadable, authenticator: auth)
+        XCTAssertTrue(lock.isLocked)
+        await lock.unlock()
+        XCTAssertTrue(lock.isLocked, "Face ID can't tell whether the lock is on")
+        XCTAssertEqual(auth.prompts, 0)
+        // Also without a passcode: nothing says that the lock is off.
+        XCTAssertTrue(AppLockController(preference: .unreadable, authenticator: FakeAuthenticator(available: false)).isLocked)
+    }
+
+    func testReadingTheSettingsAgainRecovers() async {
+        let auth = FakeAuthenticator()
+        let lock = AppLockController(preference: .unreadable, authenticator: auth)
+        lock.follow(.off)
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertFalse(lock.isPreferenceUnreadable)
+        lock.follow(.unreadable)
+        XCTAssertTrue(lock.isLocked, "it closes again as TallySeam leaves the screen")
+        lock.follow(.on)
+        XCTAssertTrue(lock.isLocked, "the lock was on after all")
+        await lock.unlock()
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertEqual(auth.prompts, 1)
+        // Someone who removed the passcode isn't shut out of their own records.
+        let noPasscode = AppLockController(preference: .unreadable, authenticator: FakeAuthenticator(available: false))
+        noPasscode.follow(.on)
+        XCTAssertFalse(noPasscode.isLocked)
+    }
+
+    func testAnOrdinaryLockIsNeverOpenedByReadingTheSettings() {
+        let lock = AppLockController(isEnabled: true, authenticator: FakeAuthenticator())
+        lock.follow(.off)
+        XCTAssertTrue(lock.isLocked)
+        lock.follow(.on)
+        XCTAssertTrue(lock.isLocked)
+    }
 }
 
 // MARK: - Backup, restore and deletion (in-memory SwiftData)

@@ -18,6 +18,11 @@ struct BudgetsView: View {
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
+    /// A total or an allowance from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger, _budgets.fetchError)
+    }
+
     var body: some View {
         Group {
             if budgets.isEmpty {
@@ -34,6 +39,7 @@ struct BudgetsView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Budgets")
         .toolbar {
             Button { editing = .new(currencyCode: currency) } label: { Image(systemName: "plus") }
@@ -145,7 +151,7 @@ struct BudgetProgressRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             AdaptiveRow {
                 Text(name).foregroundStyle(Theme.textPrimary)
             } trailing: {

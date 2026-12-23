@@ -108,10 +108,10 @@ struct MonthlyCashFlowChart: View {
     @ViewBuilder
     private var selection: some View {
         if let f = selectedFlow {
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            let shape = RoundedRectangle.tally(Radius.field)
             Text(selectionText(f))
                 .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .background(Theme.elevated, in: shape)
                 .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }

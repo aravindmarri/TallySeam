@@ -84,8 +84,8 @@ final class WidgetsUITests: XCTestCase {
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.01))
             .press(forDuration: 0.1, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)))
         settle(2)
-        try tapFirst(["Edit Controls", "Edit", "Add"], on: board, step: "Control Center's plus button")
-        try tapFirst(["Add a Control", "Add Controls"], on: board, step: "Add a Control")
+        try tapFirst(["Add Controls", "Edit Controls", "Edit", "Add"], on: board, step: "Control Center's plus button")
+        try tapFirst(["Add a Control"], on: board, step: "Add a Control")
         let search = board.searchFields.firstMatch
         guard search.waitForExistence(timeout: 10) else { throw skipped("The search field of the controls gallery", on: board) }
         search.tap()
@@ -253,7 +253,9 @@ final class WidgetsUITests: XCTestCase {
         search.tap()
         search.typeText("TallySeam")
         settle(3)
-        let result = board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "TallySeam", "TallySeam")).firstMatch
+        // Behind the gallery are the icons of TallySeam and of the program that runs these tests.
+        let result = board.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND identifier != %@ AND NOT label CONTAINS %@", "TallySeam", "TallySeam", "UITests")).firstMatch
         guard result.waitForExistence(timeout: 10) else { throw skipped("TallySeam in the widget gallery", on: board) }
         result.tap()
         settle(2)

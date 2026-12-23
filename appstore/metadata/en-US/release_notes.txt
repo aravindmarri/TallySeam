@@ -1,3 +1,7 @@
+- A new Getting Started that sets up only what you choose: your name, goals, budget, reminders and privacy.
+- Reminders for when your next bank or card statement may be ready, estimated on your iPhone.
+- Put your name on the family snapshots and achievements you share, if you like.
+- Home puts first what you want help with.
 - A calmer look, and Home by month or year.
 - Hide income or net worth on screen.
 - Home Screen and Lock Screen widgets, and Control Center buttons on iOS 18 or later.

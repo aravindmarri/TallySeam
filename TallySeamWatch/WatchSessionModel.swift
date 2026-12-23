@@ -29,14 +29,17 @@ final class WatchSessionModel: NSObject {
         case notSaved
     }
 
-    private(set) var glance: TallyGlance?
+    var glance: TallyGlance? { keeper.glance }
     private(set) var outbox = WatchOutbox()
     /// The currency TallySeam uses on the iPhone.
     private(set) var phoneCurrency: String?
     /// False only once iOS and watchOS have said that TallySeam isn't on the iPhone.
     private(set) var isPhoneAppInstalled = true
 
-    private let store: TallyGlanceStore
+    /// The glance and its copy for the complications.
+    private var keeper: WatchGlanceKeeper
+    /// Trying again after the copy couldn't be written or removed.
+    @ObservationIgnored private var retrying: Task<Void, Never>?
     private let outboxStore: WatchOutboxStore
     /// False while the file can't be read (before the watch's first unlock). It must not be written over then.
     private var outboxIsLoaded = false
@@ -47,21 +50,19 @@ final class WatchSessionModel: NSObject {
 
     init(store: TallyGlanceStore = TallyGlanceStore(),
          outboxStore: WatchOutboxStore = WatchOutboxStore(folder: URL.applicationSupportDirectory.appending(path: "Outbox"))) {
-        self.store = store
+        keeper = WatchGlanceKeeper(store: store)
         self.outboxStore = outboxStore
         isLive = true
         super.init()
-        glance = store.read()
         loadOutbox()
     }
 
     #if DEBUG
     init(demoGlance: TallyGlance?, outbox: WatchOutbox, currency: String) {
-        store = TallyGlanceStore(folder: nil)
+        keeper = WatchGlanceKeeper(demo: demoGlance)
         outboxStore = WatchOutboxStore(folder: FileManager.default.temporaryDirectory)
         isLive = false
         super.init()
-        glance = demoGlance
         self.outbox = outbox
         phoneCurrency = currency
     }
@@ -82,6 +83,7 @@ final class WatchSessionModel: NSObject {
 
     /// TallySeam came to the front: what's still here is tried again.
     func resume() {
+        settleGlance()
         loadOutbox()
         deliver()
     }
@@ -189,19 +191,35 @@ final class WatchSessionModel: NSObject {
             let left = Set(outbox.items.map(\.id))
             cancelTransfers { had.contains($0) && !left.contains($0) }
         }
-        if erase {
-            self.glance = nil
-            phoneCurrency = nil
-            store.delete()
-        } else if let glance {
-            phoneCurrency = currency
-            guard glance != self.glance else { return }
-            self.glance = glance
-            _ = try? store.write(glance)
-        } else {
+        // Neither: a message without a glance changes nothing that is shown.
+        guard erase || glance != nil else { return }
+        phoneCurrency = erase ? nil : currency
+        if keeper.receive(erase ? nil : glance) { WidgetCenter.shared.reloadAllTimelines() }
+        retryGlanceIfNeeded()
+    }
+
+    /// Writes or removes the complications' copy when that failed before, and has them drawn again.
+    private func settleGlance() {
+        if keeper.retry() { WidgetCenter.shared.reloadAllTimelines() }
+        retryGlanceIfNeeded()
+    }
+
+    /// A few tries while TallySeam runs. After them the next message, or the next time it is opened, tries again.
+    private func retryGlanceIfNeeded() {
+        guard keeper.isUnsaved else {
+            retrying?.cancel()
+            retrying = nil
             return
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        guard isLive, retrying == nil else { return }
+        retrying = Task { [weak self] in
+            for seconds in [2, 10, 30] {
+                guard (try? await Task.sleep(for: .seconds(seconds))) != nil, let self else { return }
+                if self.keeper.retry() { WidgetCenter.shared.reloadAllTimelines() }
+                if !self.keeper.isUnsaved { break }
+            }
+            self?.retrying = nil
+        }
     }
 
     fileprivate func activated(phoneAppInstalled: Bool) {

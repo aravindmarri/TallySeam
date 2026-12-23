@@ -40,14 +40,13 @@ struct TallyCelebrationView: View {
             withMotion(.achievement) { revealed = true }
             focused = true
         }
-        .buttonBorderShape(.roundedRectangle(radius: 14))
         .achievementShare($sharing)
         .sensoryFeedback(.impact(weight: .light), trigger: revealed) { _, new in new && haptics }
     }
 
     private var card: some View {
         let definitions = digest.definitions
-        return VStack(spacing: 14) {
+        return VStack(spacing: 16) {
             if let first = definitions.first {
                 TallyMedalView(artwork: first.artwork, state: .earned, size: 120)
                     .scaleEffect(reduceMotion || revealed ? 1 : 0.8)
@@ -67,27 +66,22 @@ struct TallyCelebrationView: View {
             if let share {
                 Button { sharing = share } label: {
                     Label("Share Achievement", systemImage: "square.and.arrow.up")
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
-                        .foregroundStyle(Theme.brandText)
-                        .background(Theme.surfaceSelected, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(PressFeedbackStyle())
+                .buttonStyle(.tally(.secondary))
                 .accessibilityIdentifier("celebration.share")
             }
             Button(action: onContinue) {
-                Text("Continue").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text("Continue")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
-            .foregroundStyle(Theme.onBrand)
+            .buttonStyle(.tally(.primary))
             if let onSeeAll {
                 Button("See Achievements", action: onSeeAll).font(.subheadline).frame(minHeight: 44)
             }
         }
         .padding(24)
         .frame(maxWidth: 420)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay { SeamStitch(color: Theme.coral.opacity(0.8), inset: 6, cornerRadius: 24).allowsHitTesting(false) }
+        .background(Theme.surface, in: .tally(Radius.sheet))
+        .overlay { SeamStitch(color: Theme.panelStitch, cornerRadius: Radius.sheet) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

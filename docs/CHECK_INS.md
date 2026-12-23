@@ -15,15 +15,16 @@ The first kind in this order that has something useful to say is shown. If none 
 |---|---|---|---|
 | 1 | The day is ending with records to review | From 6 PM, and no reminder covers today | Daily Check-In |
 | 2 | Monthly review | Last month has at least 5 entries on 3 days, and its review hasn't been opened | Monthly Review |
-| 3 | Financial Inbox | Something has waited since before today | Financial Inbox Reminders |
-| 4 | Records changed after a review | A day in the last week needs another look | Daily Check-In |
-| 5 | Catch-up | Home would offer it, and yesterday is open too | Catch-Up Suggestions |
-| 6 | Weekly review | The first 3 days of the week; last week has at least 3 entries on 2 days | Weekly Review |
-| 7 | Monthly balance check-in | The balance check-in Home uses is due | Monthly Balance Check-In |
-| 8 | The day itself | From 11 AM, today isn't reviewed, and no reminder covers today | Daily Check-In |
-| 9 | A convenient reminder time | A time is clear and Smart Timing is off | None: No Thanks turns it off for good |
+| 3 | An expected statement | Its day and the usual delay have passed, for an account whose reminders are on | Statement Reminders |
+| 4 | Financial Inbox | Something has waited since before today | Financial Inbox Reminders |
+| 5 | Records changed after a review | A day in the last week needs another look | Daily Check-In |
+| 6 | Catch-up | Home would offer it, and yesterday is open too | Catch-Up Suggestions |
+| 7 | Weekly review | The first 3 days of the week; last week has at least 3 entries on 2 days | Weekly Review |
+| 8 | Monthly balance check-in | The balance check-in Home uses is due | Monthly Balance Check-In |
+| 9 | The day itself | From 11 AM, today isn't reviewed, and no reminder covers today | Daily Check-In |
+| 10 | A convenient reminder time | A time is clear and Smart Timing is off | None: No Thanks turns it off for good |
 
-After an ordinary daily check-in in the last three days, 9 comes before 8. Otherwise it would never get a turn.
+After an ordinary daily check-in in the last three days, 10 comes before 9. Otherwise it would never get a turn.
 
 "Today isn't reviewed" uses `DailyReviewRepository`, the inbox uses `FinancialInboxService`, catch-up uses
 `TallyCatchUpService.homeSuggestion`, balances use `TallyCatchUpLoader.checkInDue`, and the reviews use
@@ -66,7 +67,9 @@ as dismissed.
 `DailyReminderPlanner` keeps what it had: one-off local notifications for the next seven days, identifiers
 `daily-tally.YYYY-MM-DD`, replaced and never added to, none for a reviewed day. The identifier may end in what the
 reminder is about (`.monthlyReview`, `.inbox`), so a tap opens that screen, after the app lock. "Remind Me Later" adds
-one for today, ending in `.later`. At most 8 are pending, and bill reminders at most 56, within the 64 iOS allows. Bill
+one for today, ending in `.later`. Reminders about an expected
+statement ([PERSONALIZATION.md](PERSONALIZATION.md)) take the place of that day's reminder, or come alone when the daily one is
+off. At most 10 are pending, and bill reminders at most 54, within the 64 iOS allows. Bill
 reminders are separate: they are never moved, merged or cancelled here.
 
 - **Fixed Time** is the time the person picked. It is kept exactly, also in quiet hours, and also when a check-in was

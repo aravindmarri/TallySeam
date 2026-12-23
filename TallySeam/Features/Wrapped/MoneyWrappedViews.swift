@@ -63,6 +63,11 @@ struct MoneyWrappedView: View {
             now: .now, calendar: calendar)
     }
 
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         let input = self.input
         BrandList {
@@ -90,6 +95,7 @@ struct MoneyWrappedView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Money Wrapped")
         .fullScreenCover(item: $playing) { ReviewStoryView(period: $0.period) }
     }
@@ -266,10 +272,10 @@ struct WrappedSlideView: View {
                 appeared = true
                 shown = slide.amount ?? 0
             } else {
-                withAnimation(.spring(duration: 0.6)) { appeared = true }
+                withMotion(.achievement) { appeared = true }
                 if let amount = slide.amount {
                     shown = 0
-                    withAnimation(.easeOut(duration: 1.2)) { shown = amount }
+                    withMotion(.story) { shown = amount }
                 }
             }
         }
@@ -330,7 +336,7 @@ struct WrappedSlideView: View {
             }
         }
         .padding(16)
-        .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .background(.black.opacity(0.22), in: .tally(Radius.card))
     }
 
     private func bar(_ share: Double) -> some View {
@@ -343,18 +349,13 @@ struct WrappedSlideView: View {
 
     private func shareButton(_ title: String) -> some View {
         Button(action: share) {
-            Label(title, systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity, minHeight: 36)
-                .foregroundStyle(Self.shareInk)
+            Label(title, systemImage: "square.and.arrow.up")
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
-        .tint(Theme.cream)
+        .buttonStyle(.tally(.onPanel))
         .padding(.top, 8)
         .accessibilityIdentifier("story.share")
     }
 
-    /// The story is always dark, where the brand colour is a pale green: on a pale button it would hardly show.
-    private static let shareInk = Color(red: 14 / 255, green: 54 / 255, blue: 46 / 255)
 }
 
 /// Stitched seam lines drifting across the forest green of Home's summary. Original to TallySeam; still when `animated` is
@@ -397,7 +398,8 @@ struct WrappedShareView: View {
     @Environment(\.dismiss) private var dismiss
     let story: WrappedStory
     let calendar: Calendar
-    @State private var options = MoneyWrappedService.ShareOptions()
+    @State private var options = MoneyWrappedService.ShareOptions(name: SharingName().value)
+    @State private var name = SharingName()
 
     private var title: String { MoneyWrappedService.title(story, calendar: calendar) }
     private var lines: [String] {
@@ -408,9 +410,9 @@ struct WrappedShareView: View {
         NavigationStack {
             BrandForm {
                 Section {
-                    WrappedShareCardView(title: title, lines: lines)
+                    WrappedShareCardView(title: title, lines: lines, attribution: SharingAttribution.sharedBy(options.name))
                         .frame(height: 420)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(.tally(Radius.panel))
                         .listRowInsets(EdgeInsets())
                 } footer: {
                     Text("This is exactly what you'll share. Merchants, notes, accounts and transactions are never on it.")
@@ -418,8 +420,10 @@ struct WrappedShareView: View {
                 Section("Add to the Card") {
                     Toggle("Amounts", isOn: $options.includeAmounts)
                     Toggle("Top Category", isOn: $options.includeTopCategory)
+                    SharingNameRows(name: $name)
                 }
             }
+            .onChange(of: name) { _, new in options.name = new.value }
             .navigationTitle("Share a Card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -437,7 +441,7 @@ struct WrappedShareView: View {
 
     @MainActor
     private func render() -> Image? {
-        let renderer = ImageRenderer(content: WrappedShareCardView(title: title, lines: lines).frame(width: 360, height: 450))
+        let renderer = ImageRenderer(content: WrappedShareCardView(title: title, lines: lines, attribution: SharingAttribution.sharedBy(options.name)).frame(width: 360, height: 450))
         renderer.scale = 3
         return renderer.uiImage.map { Image(uiImage: $0) }
     }
@@ -446,6 +450,7 @@ struct WrappedShareView: View {
 struct WrappedShareCardView: View {
     let title: String
     let lines: [String]
+    var attribution: String?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -460,6 +465,9 @@ struct WrappedShareCardView: View {
                         .foregroundStyle(.white)
                 }
                 Spacer(minLength: 6)
+                if let attribution {
+                    Text(attribution).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.75)
+                }
                 Text("Kept with TallySeam, offline and private").font(.caption).foregroundStyle(.white.opacity(0.75))
             }
             .padding(24)

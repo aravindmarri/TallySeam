@@ -14,6 +14,11 @@ struct ReportsView: View {
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
+    /// A total or an allowance from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -62,6 +67,7 @@ struct ReportsView: View {
                 }
             }
             .brandScreen()
+            .unavailable(when: cannotRead)
             .navigationTitle("Reports")
         }
     }
@@ -84,7 +90,7 @@ struct ReportsView: View {
 
     private func summaryCard(_ s: ReportSnapshot) -> some View {
         let lastDay = s.range.end.addingTimeInterval(-1)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             Text("\(s.range.start.formatted(date: .abbreviated, time: .omitted)) – \(lastDay.formatted(date: .abbreviated, time: .omitted))")
                 .font(.caption).foregroundStyle(Theme.textSecondary)
             row("Income", s.summary.incomeMinorUnits, Theme.income)
@@ -123,12 +129,12 @@ struct ReportsView: View {
         section("Top Merchants") {
             if s.topMerchants.isEmpty { emptyLine("No merchants in this period.") }
             else {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     ForEach(Array(s.topMerchants.enumerated()), id: \.element.id) { i, m in
                         HStack {
                             Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.textSecondary).frame(width: 18)
                             VStack(alignment: .leading) {
-                                Text(m.name).lineLimit(1)
+                                Text(m.name).titleLine()
                                 Text("\(m.count) transaction\(m.count == 1 ? "" : "s")").font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
@@ -149,7 +155,7 @@ struct ReportsView: View {
 
     private func comparisonSection(_ c: PeriodComparison) -> some View {
         section("This Month vs. Last Month") {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 comparisonRow("Income", current: c.current.incomeMinorUnits, previous: c.previous.incomeMinorUnits,
                               change: c.incomeChange, higherIsGood: true)
                 comparisonRow("Expenses", current: c.current.expenseMinorUnits, previous: c.previous.expenseMinorUnits,
@@ -160,7 +166,7 @@ struct ReportsView: View {
 
     private func yearToDateSection(_ s: PeriodSummary) -> some View {
         section("Year to Date") {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 row("Income", s.incomeMinorUnits, Theme.income)
                 row("Expenses", s.expenseMinorUnits, Theme.expense)
                 row("Net cash flow", s.netCashFlowMinorUnits, Theme.textPrimary)

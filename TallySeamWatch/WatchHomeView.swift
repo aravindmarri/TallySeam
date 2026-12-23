@@ -86,8 +86,9 @@ struct WatchAllowanceCard: View {
                 WatchSeam().padding(.vertical, 2)
                 Text(words.detail).font(.caption2).foregroundStyle(WatchTheme.secondary)
             } else {
-                Text("No daily allowance yet").font(.headline).foregroundStyle(WatchTheme.text)
-                Text("Set an overall monthly budget on your iPhone.").font(.caption2).foregroundStyle(WatchTheme.secondary)
+                let words = WatchNoAllowanceWords(glance)
+                Text(words.headline).font(.headline).foregroundStyle(WatchTheme.text).fixedSize(horizontal: false, vertical: true)
+                Text(words.detail).font(.caption2).foregroundStyle(WatchTheme.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .watchCard(isHero: true)
@@ -97,7 +98,7 @@ struct WatchAllowanceCard: View {
     }
 
     private var spoken: String {
-        guard let allowance = glance.allowance else { return "Daily Allowance. Set an overall monthly budget on your iPhone." }
+        guard let allowance = glance.allowance else { return WatchNoAllowanceWords(glance).spoken }
         return WatchAllowanceWords(allowance).spoken
     }
 }
@@ -122,7 +123,7 @@ struct WatchCaptureButtons: View {
                 Image(systemName: symbol).font(.body.weight(.bold)).foregroundStyle(isIncome ? WatchTheme.income : WatchTheme.expense)
                 Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: WatchTheme.minTap)
         }
         .buttonStyle(WatchActionStyle())
         .accessibilityLabel("Add \(title)")

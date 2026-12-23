@@ -324,31 +324,31 @@ struct LoanHeaderCard: View {
 
     var body: some View {
         let progress = balance.flatMap { LoanMath.progress(original: loan.originalPrincipalMinorUnits, current: $0.principalMinorUnits) }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Label(loan.lender.isEmpty ? loan.kind.title : "\(loan.kind.title) · \(loan.lender)", systemImage: loan.kind.symbol)
-                .font(.subheadline).foregroundStyle(Color.white.opacity(0.9))
+                .font(.subheadline).foregroundStyle(Theme.onPanelSecondary)
             if !loan.status.isOpen {
                 Label(loan.status == .paidOff ? "Paid off. Well done." : "Closed", systemImage: "checkmark.seal.fill")
-                    .font(.title2.weight(.bold)).foregroundStyle(Color.white)
+                    .font(.title2.weight(.bold)).foregroundStyle(Theme.onPanel)
             }
             Text(balance.map { $0.principalMinorUnits.loanMoney(loan.currencyCode) } ?? "No balance yet")
-                .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Color.white)
+                .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Theme.onPanel)
                 .minimumScaleFactor(0.5).lineLimit(1)
             if let b = balance {
                 Text(b.principalPaidSinceReport > 0 || b.otherChangesSinceReport != 0
                      ? "Balance reported \(LoanText.day(b.reportedOn)), with confirmed changes since"
                      : "Balance as of \(LoanText.day(b.reportedOn))")
-                    .font(.caption).foregroundStyle(Color.white.opacity(0.85))
+                    .font(.caption).foregroundStyle(Theme.onPanelSecondary)
             }
             if let progress {
                 ProgressView(value: NSDecimalNumber(decimal: progress).doubleValue)
-                    .tint(Color.white)
+                    .tint(Theme.onPanel)
                     .accessibilityLabel("Repaid")
                     .accessibilityValue(LoanText.percent(progress))
                     .motion(.chart, value: progress)
-                Text("\(LoanText.percent(progress)) of the original amount repaid").font(.caption).foregroundStyle(Color.white.opacity(0.85))
+                Text("\(LoanText.percent(progress)) of the original amount repaid").font(.caption).foregroundStyle(Theme.onPanelSecondary)
             }
-            Text(rateText).font(.caption).foregroundStyle(Color.white.opacity(0.85))
+            Text(rateText).font(.caption).foregroundStyle(Theme.onPanelSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .hero()
@@ -366,7 +366,7 @@ struct LoanPaymentRow: View {
                 Text(LoanText.day(payment.date))
                 if payment.payment.kind != .regular {
                     Text(payment.payment.kind.title).font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Capsule().fill(Theme.brand.opacity(0.15)))
                 }
                 Spacer()
@@ -392,7 +392,7 @@ struct PrincipalInterestBar: View {
 
     var body: some View {
         let total = Double(max(1, principal.addingClamped(interest).addingClamped(other)))
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             GeometryReader { geo in
                 HStack(spacing: 2) {
                     Rectangle().fill(Theme.brand).frame(width: geo.size.width * Double(principal) / total)

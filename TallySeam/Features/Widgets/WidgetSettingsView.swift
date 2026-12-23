@@ -195,7 +195,7 @@ private struct NumberedSteps: View {
                 Text("\(index + 1)")
                     .font(.footnote.weight(.bold).monospacedDigit())
                     .foregroundStyle(Theme.brandText)
-                    .padding(6)
+                    .padding(8)
                     .background(Theme.surfaceSelected, in: Circle())
                 Text(step).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }

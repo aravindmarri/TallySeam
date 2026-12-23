@@ -147,22 +147,22 @@ struct BottomActionBar<Primary: View, Secondary: View>: View {
                 primary
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.s) {
                         secondary.fixedSize()
                         primary.lineLimit(1)
                     }
-                    VStack(spacing: 8) {
+                    VStack(spacing: Space.s) {
                         primary
-                        HStack(spacing: 10) { secondary }
+                        HStack(spacing: Space.s) { secondary }
                     }
                 }
             }
         }
         .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.top, Space.xs)
+        .padding(.bottom, Space.xxs)
         .frame(maxWidth: .infinity)
-        .background(.bar)
+        .bottomActionBackground()
         // The bar sits above the keyboard: past this size it would leave no room for the form. Held down, each button
         // shows its label large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -176,17 +176,11 @@ struct SaveButtonLabel: View {
     var isWorking = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        HStack(spacing: 8) {
-            if isWorking { ProgressView().tint(Theme.onBrand) }
-            Text(title).font(.headline).multilineTextAlignment(.center)
+        HStack(spacing: Space.xs) {
+            if isWorking { ProgressView() }
+            Text(title)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 50)
-        .foregroundStyle(isActive ? Theme.onBrand : Theme.brandText)
-        .background(isActive ? Theme.brand : Theme.surfaceSelected, in: shape)
-        .contentShape(shape)
+        .tallyButtonSurface(.primary, isActive: isActive)
     }
 }
 
@@ -196,50 +190,11 @@ struct SecondaryActionLabel: View {
     let systemImage: String
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         Group {
             if let title { Label(title, systemImage: systemImage) } else { Image(systemName: systemImage) }
         }
-        .font(.headline)
-        .padding(.horizontal, 12)
-        .frame(minWidth: 50, minHeight: 50)
-        .foregroundStyle(Theme.brandText)
-        .background(Theme.surfaceSelected, in: shape)
-        .contentShape(shape)
+        .tallyButtonSurface(.secondary)
     }
-}
-
-/// A secondary button: green words on a pale green fill with an outline. The system's bordered style puts the same green
-/// on a darker tint, which is under 4.5:1 in dark mode.
-struct QuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Quiet(configuration: configuration) }
-
-    private struct Quiet: View {
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.controlSize) private var controlSize
-        let configuration: Configuration
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            configuration.label
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .padding(.vertical, controlSize == .large ? 12 : 4)
-                .frame(minHeight: Theme.minTapTarget)
-                .foregroundStyle(configuration.role == .destructive ? Theme.destructive : Theme.brandText)
-                .background(Theme.surfaceSelected, in: shape)
-                .overlay { shape.strokeBorder(Theme.controlBorder, lineWidth: 1) }
-                .contentShape(shape)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-                .motion(.press, value: configuration.isPressed)
-        }
-    }
-}
-
-extension ButtonStyle where Self == QuietButtonStyle {
-    static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
 
 /// A card's title with its symbol. The symbol goes at the accessibility text sizes, where it would take the room the
@@ -278,8 +233,8 @@ private struct ResultPanel: ViewModifier {
             content.padding(24)
             ScrollView { content.padding(24) }
         }
-        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.divider).allowsHitTesting(false) }
+        .background(Theme.elevated, in: .tally(Radius.sheet))
+        .overlay { RoundedRectangle.tally(Radius.sheet).strokeBorder(Theme.divider).allowsHitTesting(false) }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.25).ignoresSafeArea())
@@ -289,6 +244,22 @@ private struct ResultPanel: ViewModifier {
     }
 }
 
+/// What a review shows once it is finished, in place of its form. It fills the screen, and scrolls when the text is too
+/// large for it. VoiceOver moves to it, so what became of the form is spoken.
+private struct ResultScreen: ViewModifier {
+    func body(content: Content) -> some View {
+        ViewThatFits(in: .vertical) {
+            content.padding(24)
+            ScrollView { content.padding(24) }
+        }
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
+    }
+}
+
 extension View {
     func resultPanel() -> some View { modifier(ResultPanel()) }
+    func resultScreen() -> some View { modifier(ResultScreen()) }
 }

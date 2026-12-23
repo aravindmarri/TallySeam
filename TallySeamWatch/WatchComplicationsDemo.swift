@@ -39,7 +39,7 @@ struct WatchComplicationsDemo: View {
 private extension View {
     func shape(height: CGFloat) -> some View {
         padding(8).frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-            .background(WatchTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(WatchTheme.surface, in: WatchTheme.shape)
     }
 }
 #endif

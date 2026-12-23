@@ -18,6 +18,7 @@ struct TallySeamApp: App {
         // Before any screen: iOS may start TallySeam in the background only to hand over a payment noted on Apple Watch.
         Self.startWatchLink()
         PrivacyShield.hideAmountsInBackground()
+        PrivacyShield.followApp()
         ScreenEntryPoints.install()
         // Deletes expired diagnostic records even when diagnostics are off. Off the main thread.
         Task.detached(priority: .utility) { DiagnosticsService.shared.performLaunchMaintenance() }
@@ -59,6 +60,20 @@ struct TallySeamApp: App {
         return try AppContainer.live()
     }
 
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if ComponentGallery.isRequested, ScreenshotDemo.isRequested {
+            NavigationStack { ComponentGallery() }
+                .preferredColorScheme(ProcessInfo.processInfo.arguments.contains(ScreenshotDemo.darkArgument) ? .dark : .light)
+        } else {
+            RootTabView()
+        }
+        #else
+        RootTabView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             // The animation only covers the app: everything below is created and shown at once, inside
@@ -66,7 +81,7 @@ struct TallySeamApp: App {
             LaunchSplashHost(isPresented: $showsLaunchAnimation, slowStart: slowStart) {
                 switch launch {
                 case .success(let container):
-                    LockGate { RootTabView() }
+                    LockGate { root }
                         .tint(Theme.brand)
                         .environment(container)
                         .modelContainer(container.persistence.container)

@@ -9,7 +9,7 @@ enum OnboardingMode: String, Identifiable, Sendable {
 
 /// Where the guide leads when it closes.
 enum OnboardingOutcome: Sendable {
-    case dashboard, addExpense
+    case dashboard, addExpense, importStatement, addBill
 }
 
 /// Whether the guide was finished or skipped. Kept in UserDefaults like the app's other preferences,
