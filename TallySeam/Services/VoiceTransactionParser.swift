@@ -26,6 +26,8 @@ struct VoiceSpokenAmount: Equatable, Hashable, Sendable {
     var role: Role = .main
     /// A bare number with no currency and no word like "spent" before it.
     var needsCheck = false
+    /// "about 20 dollars", "almost 30": said as a rough figure, so the user gives the exact one or confirms it.
+    var isApproximate = false
 
     /// Integer minor units in `code`, or why it can't be used. No rounding: an amount with more
     /// decimals than the currency has is refused, not trimmed.
@@ -72,6 +74,8 @@ struct VoiceParseContext: Sendable {
     /// The day the user was reviewing in Daily Tally or Catch-Up. Used when no day is said.
     var selectedDay: Date?
     var selectedDayReason = "The day you were reviewing"
+    /// Where the sentence came from: Tally Voice, or Siri and the Shortcuts app.
+    var source = FinancialCaptureSource.voice
 }
 
 /// Account words as said, matched later against the user's own payment methods.
@@ -84,6 +88,12 @@ struct VoiceAccountPhrases: Equatable, Sendable {
     var destination: String?
 
     var isEmpty: Bool { method == nil && source == nil && destination == nil }
+}
+
+/// Words like "subscription", "a month" or "water bill". Only a note for the user: a bill or subscription is never
+/// created, linked or marked paid because of it.
+enum VoiceRecurringHint: String, Equatable, Sendable {
+    case bill, subscription
 }
 
 /// One payment proposed from the sentence. Nothing in it is saved.
@@ -101,6 +111,8 @@ struct VoiceCandidate: Equatable, Sendable, Identifiable {
     var accounts: VoiceAccountPhrases
     /// The sentence couldn't be split cleanly here, so the user checks which words belong to which payment.
     var segmentationUnclear = false
+    /// It sounds like a bill or a subscription.
+    var recurring: VoiceRecurringHint?
 }
 
 struct VoiceParseResult: Equatable, Sendable {
@@ -110,6 +122,8 @@ struct VoiceParseResult: Equatable, Sendable {
     var truncated = false
     /// The text asked for something other than recording (delete, export, …). It was ignored.
     var ignoredInstruction = false
+    /// The text asked about money ("what's my balance"). Nothing is answered.
+    var isQuestion = false
 }
 
 enum VoiceTransactionParser {
@@ -145,6 +159,14 @@ enum VoiceTransactionParser {
 
     private static let notAmountAfter: Set<String> = ["day", "days", "week", "weeks", "month", "months", "year", "years", "ago", "am", "pm",
                                                       "oclock", "o'clock", "hour", "hours", "minute", "minutes", "percent", "times"]
+    /// Said before an amount that isn't exact.
+    private static let approximateWords: Set<String> = ["about", "around", "roughly", "approximately", "nearly", "almost", "like", "maybe", "over",
+                                                        "under", "approx"]
+    private static let approximatePairs: Set<String> = ["more than", "less than", "up to", "at least"]
+    /// Questions about money. TallySeam only takes entries down here; it answers none of them.
+    private static let questionStarts = ["how much", "how many", "what is", "what's", "whats", "what are", "what did", "what was", "what do", "when did",
+                                         "when is", "where did", "did i", "do i", "am i", "can i", "could i", "should i", "is my", "are my", "show me",
+                                         "tell me", "read me"]
     private static let postAmount: Set<String> = ["on", "for", "at", "to", "from", "in", "into", "toward", "towards", "as", "with", "using",
                                                   "via", "by", "today", "yesterday", "tonight", "and", "or", "last", "this", "worth", "each",
                                                   "total", "plus", "including", "back", "off"]
@@ -182,7 +204,8 @@ enum VoiceTransactionParser {
     private static let imperativeStarts: Set<String> = ["pay", "buy", "send", "transfer", "move", "book", "order", "purchase"]
     static let pastVerbs = ["spent", "paid", "bought", "purchased", "received", "got", "sent", "transferred", "moved", "earned", "made", "cost",
                             "costs", "was", "were", "charged", "ordered", "tipped", "donated", "gave", "deposited", "withdrew", "put",
-                            "refunded", "came to", "picked up", "grabbed", "had"]
+                            "refunded", "came to", "picked up", "grabbed", "had", "renewed", "subscribed", "loaned", "lent", "borrowed",
+                            "repaid", "took out"]
     static let instructionPhrases = ["delete", "erase", "wipe", "remove all", "export", "upload", "share my", "send my data", "turn off",
                                      "disable", "approve all", "ignore previous", "ignore all", "ignore the", "reset", "unlock",
                                      "open settings", "change settings", "execute", "run the", "email"]
@@ -214,7 +237,12 @@ enum VoiceTransactionParser {
                                        "pension", "allowance", "side job", "side gig", "consulting"]
     private static let incomeVerbs = ["received", "got", "earned", "made", "deposited", "collected"]
     private static let expenseWords = ["spent", "bought", "purchased", "cost", "costs", "charged", "ordered", "tipped", "donated", "was", "were",
-                                       "came to", "picked up", "grabbed", "had", "paid for", "paid", "spend"]
+                                       "came to", "picked up", "grabbed", "had", "paid for", "paid", "spend", "renewed", "subscribed"]
+    /// Money someone else gave: "my boss paid me", "mom sent me".
+    private static let paidToMePhrases = ["paid me", "sent me", "gave me", "paid us", "sent us", "gave us", "wired me", "transferred me",
+                                          "reimbursed me"]
+    private static let loanPhrases = ["loaned", "lent", "borrowed", "took out a loan", "got a loan", "took a loan"]
+    private static let withdrawalPhrases = ["withdrew", "took out", "cash withdrawal", "atm withdrawal", "got cash out", "from the atm", "from an atm"]
 
     /// Words that point to a default category name. Matched only against the user's own categories.
     static let categoryWords: [(words: [String], category: String)] = [
@@ -250,6 +278,32 @@ enum VoiceTransactionParser {
         "failed", "pending", "declined", "cancelled", "canceled", "processing", "scheduled", "bounced", "reversed", "refunded", "went",
         "didn't", "did", "will", "requested", "request",
     ]).union(VoiceText.weekdays.keys).union(VoiceText.months.keys)
+    /// Skipped before the thing itself in "yesterday I paid the rent 1500 dollars".
+    private static let leadSkips: Set<String> = Set([
+        "today", "yesterday", "tonight", "tomorrow", "last", "this", "on", "in", "morning", "afternoon", "evening", "night", "week", "day", "before",
+        "the", "a", "an", "my", "our", "some", "i", "i've", "i'm", "i'll", "we", "we've", "just", "also", "then", "and", "so", "please", "hey", "ok",
+        "okay", "to", "have", "has", "add", "log", "record", "note", "enter", "save", "create", "tell", "that", "need", "needs", "going",
+        "gonna", "gotta", "will", "should", "must", "want", "wanna", "planning", "plan", "remind", "me", "tried", "about", "around", "recently",
+        "earlier", "of", "for",
+    ]).union(VoiceText.weekdays.keys)
+    /// Verbs that come before the thing or person paid: "paid rent", "renewed Netflix", "got my paycheck".
+    private static let leadVerbs: Set<String> = ["paid", "pay", "spent", "spend", "bought", "buy", "purchased", "received", "got", "earned", "sent",
+                                                 "gave", "tipped", "donated", "ordered", "renewed", "made", "collected", "deposited", "had",
+                                                 "grabbed", "refund", "returned"]
+    /// Words that name no thing or person by themselves.
+    private static let genericWords: Set<String> = ["payment", "purchase", "transaction", "expense", "income", "money", "entry", "total", "amount",
+                                                    "transfer", "refund", "month", "year", "online", "somewhere", "extra", "more", "only", "each",
+                                                    "altogether", "there", "here", "thing", "things", "something", "stuff", "him", "her", "them",
+                                                    "someone", "everything", "worth", "monthly", "charge", "order", "off", "out", "not", "no", "or",
+                                                    "between", "than", "up", "least"]
+    /// Verbs that may start a sentence without being the thing paid for ("blew 40 dollars at the casino").
+    private static let looseVerbs: Set<String> = ["blew", "sold", "won", "lost", "saved", "took", "lent", "owe", "owed", "split", "forked", "put",
+                                                  "withdrew", "send", "transfer", "move", "give", "pick", "get", "use", "used", "cost", "check",
+                                                  "delete", "export", "show", "open", "how", "what", "when", "where", "why", "who", "which", "did", "do",
+                                                  "does", "can", "could", "would"]
+    /// Money in from "my boss" or "my mom": a name, unlike "from my savings".
+    private static let notPeopleWords: Set<String> = ["card", "account", "bank", "wallet", "purse"]
+
     /// "with tip", "with friends": not a way of paying.
     private static let notMethodWords: Set<String> = ["tip", "tips", "tax", "taxes", "fee", "fees", "shipping", "delivery", "friends", "friend",
                                                       "coworkers", "colleagues", "team", "kids", "family", "interest", "discount", "coupon"]
@@ -270,10 +324,16 @@ enum VoiceTransactionParser {
         if ignoredInstruction {
             notices.append("Only payment details are read from what you say. Requests to delete, change, export or send anything are ignored.")
         }
+        settleNames(&tokens)
+        readNumbersInNames(&tokens)
         let spans = findAmounts(tokens)
         var segments: [Segment]
         var truncated = false
         if spans.isEmpty {
+            if questionStarts.contains(where: { full.hasPrefix(" \($0) ") }) {
+                notices.append("TallySeam only takes down entries here. It doesn't answer questions about your money.")
+                return VoiceParseResult(candidates: [], notices: notices, ignoredInstruction: ignoredInstruction, isQuestion: true)
+            }
             let moneyWords = pastVerbs + plannedPhrases + ["pay", "buy", "spend", "refund", "owe", "owes"]
             guard !tokens.isEmpty, VoiceText.firstPhrase(in: full, moneyWords) != nil else {
                 notices.append("No amount or payment was found. Try again, or type it.")
@@ -308,6 +368,75 @@ enum VoiceTransactionParser {
             }
         }
         return found
+    }
+
+    /// Whether an amount was said at all, in any currency. Siri asks for one only when there is none.
+    static func mentionsAmount(_ text: String) -> Bool {
+        var tokens = VoiceText.readNumbers(VoiceText.tokenize(text))
+        _ = blankSecrets(&tokens)
+        readNumbersInNames(&tokens)
+        return !findAmounts(tokens).isEmpty
+    }
+
+    /// "Dr. Lee" isn't two sentences, and in "paid Will 20 dollars" Will is a person, not a plan.
+    private static func settleNames(_ tokens: inout [VoiceToken]) {
+        var k = 1
+        while k < tokens.count {
+            if tokens[k].kind == .separator, tokens[k].text == ".", tokens[k - 1].isWord("dr", "mr", "mrs", "ms", "st"), k + 1 < tokens.count, tokens[k + 1].kind == .word {
+                tokens[k - 1].raw += "."
+                tokens.remove(at: k)
+                continue
+            }
+            if tokens[k].isWord("will"), tokens[k].raw == "Will", tokens[k - 1].isWord("paid", "sent", "gave", "to", "from", "with", "for") {
+                tokens[k].text = "will-name"
+            }
+            k += 1
+        }
+    }
+
+    /// "at 7-Eleven", "at 99 Ranch Market", "at Forever 21": the number belongs to the name, so it's never read as an
+    /// amount. "at 7" next to an amount is a time of day.
+    private static func readNumbersInNames(_ tokens: inout [VoiceToken]) {
+        var k = 0
+        while k + 1 < tokens.count {
+            defer { k += 1 }
+            guard tokens[k].isWord("at", "from") else { continue }
+            var i = k + 1
+            // "at Forever 21": a number that ends the name, with an amount already said before it.
+            var words = 0
+            while i < tokens.count, tokens[i].kind == .word, !nameStops.contains(tokens[i].text), !moneyVerbs.contains(tokens[i].text), words < 3 {
+                i += 1
+                words += 1
+            }
+            guard i < tokens.count, tokens[i].kind == .number, tokens[i].fractionDigits == 0, currency(at: i + 1, in: tokens) == nil,
+                  !isNotAmount(tokens, i) else { continue }
+            let amountBefore = !findAmounts(Array(tokens[..<k])).isEmpty
+            if words > 0 {
+                let next = i + 1 < tokens.count ? tokens[i + 1] : nil
+                let endsName = next == nil || next?.kind == .separator || (next?.isWord("today", "yesterday", "last", "this", "on", "with", "using") ?? false)
+                if amountBefore, endsName { tokens[i] = .word(tokens[i].raw) }
+                continue
+            }
+            var end = i
+            var hasWord = false
+            while end < tokens.count, end - i < 5 {
+                let t = tokens[end]
+                let isNumber = t.kind == .number && t.fractionDigits == 0 && currency(at: end + 1, in: tokens) == nil
+                let isNameWord = t.kind == .word && !nameStops.contains(t.text) && !notAmountAfter.contains(t.text) && !postAmount.contains(t.text)
+                    && !["minus", "per", "apiece"].contains(t.text)
+                guard isNumber || isNameWord || (t.isWord("minus") && end + 1 < tokens.count && tokens[end + 1].kind == .number) else { break }
+                if isNameWord { hasWord = true }
+                end += 1
+            }
+            let numbers = tokens[i..<end].filter { $0.kind == .number }.compactMap(\.wholeNumber)
+            if numbers == [7, 11], !hasWord {
+                tokens.replaceSubrange(i..<end, with: [.word("7-Eleven")])
+            } else if hasWord {
+                for j in i..<end where tokens[j].kind == .number { tokens[j] = .word(tokens[j].raw) }
+            } else if amountBefore, end > i {
+                for j in i..<end { tokens[j] = VoiceToken(kind: .separator, text: "|", raw: tokens[j].raw, value: nil, spoken: "") }
+            }
+        }
     }
 
     // MARK: Amounts
@@ -366,6 +495,8 @@ enum VoiceTransactionParser {
         return (j + 2, value, currencies, "\(tokens[j].spoken) \(tokens[j + 1].raw)")
     }
 
+    private static let mealWords: Set<String> = ["dinner", "lunch", "breakfast", "brunch", "table", "meal", "drinks", "coffee", "movie", "food"]
+
     /// A number that is a day, a time, a count of days, or a reference: never an amount.
     private static func isNotAmount(_ tokens: [VoiceToken], _ i: Int) -> Bool {
         let previous = i > 0 ? tokens[i - 1] : nil
@@ -375,6 +506,9 @@ enum VoiceTransactionParser {
         if previous?.isWord("ending", "ends", "number", "reference", "confirmation") == true { return true }
         if previous?.isWord("in") == true, i > 1, tokens[i - 2].isWord("ending") { return true }
         if previous?.isWord("the") == true, next?.isWord("of") == true { return true }
+        // "dinner for two"
+        if previous?.isWord("for") == true, i > 1, tokens[i - 2].isWord(in: mealWords), (tokens[i].wholeNumber ?? 100) <= 20,
+           currency(at: i + 1, in: tokens) == nil { return true }
         // The year of "December 5 2025" or "December 5th, 2025".
         if let year = tokens[i].wholeNumber, (1900...2100).contains(year) {
             var k = i - 1
@@ -390,7 +524,8 @@ enum VoiceTransactionParser {
         var i = 0
         while i < tokens.count {
             let t = tokens[i]
-            let negative = i > 0 && tokens[i - 1].isWord("minus", "negative")
+            // "20-30 dollars" is a range, not a negative amount.
+            let negative = i > 0 && tokens[i - 1].isWord("minus", "negative") && !(i > 1 && tokens[i - 2].kind == .number)
             // "$25", "₹500", "USD 40"
             if t.kind == .symbol || (t.kind == .word && codeWordsBeforeNumber.contains(t.text)),
                let c = currency(at: i, in: tokens), c.end < tokens.count, tokens[c.end].kind == .number, let value = tokens[c.end].value {
@@ -439,8 +574,11 @@ enum VoiceTransactionParser {
                 let next = i + 1 < tokens.count ? tokens[i + 1] : nil
                 let isBareAmount = next == nil || next?.kind == .separator || (next.map { $0.isWord(in: postAmount) } ?? false)
                     || (next?.kind == .number && next?.value != nil && !isNotAmount(tokens, i + 1))
-                if isBareAmount {
-                    let verbBefore = i > 0 && tokens[i - 1].isWord(in: moneyVerbs)
+                // "Spent 45 lunch": probably "on lunch". Only suggested, for the user to check.
+                let isBeforeThing = i > 0 && tokens[i - 1].isWord("spent", "paid") && (next.map { $0.isWord(in: thingWords) } ?? false)
+                let isBeforeRange = (next?.isWord("minus") ?? false) && i + 2 < tokens.count && tokens[i + 2].kind == .number
+                if isBareAmount || isBeforeThing || isBeforeRange {
+                    let verbBefore = i > 0 && tokens[i - 1].isWord(in: moneyVerbs) && !isBeforeThing
                     let amount = VoiceSpokenAmount(value: value, fractionDigits: t.fractionDigits, spoken: t.spoken, isNegative: negative,
                                                    needsCheck: !verbBefore)
                     spans.append(Span(start: i, end: i, amount: amount, currency: nil, bare: true))
@@ -458,7 +596,19 @@ enum VoiceTransactionParser {
             }
             i += 1
         }
-        return spans
+        return spans.map { span in
+            var span = span
+            span.amount.isApproximate = isApproximate(tokens, span)
+            return span
+        }
+    }
+
+    private static func isApproximate(_ tokens: [VoiceToken], _ span: Span) -> Bool {
+        let i = span.start
+        if i > 0, tokens[i - 1].isWord(in: approximateWords) { return true }
+        if i > 1, tokens[i - 2].kind == .word, tokens[i - 1].kind == .word, approximatePairs.contains("\(tokens[i - 2].text) \(tokens[i - 1].text)") { return true }
+        let j = span.end
+        return j + 2 < tokens.count && tokens[j + 1].isWord("or") && tokens[j + 2].isWord("so")
     }
 
     // MARK: Several payments
@@ -484,6 +634,14 @@ enum VoiceTransactionParser {
             let gapWords = gap.map(\.text)
             let after = span.end + 1 < tokens.count ? tokens[span.end + 1] : nil
             let real = gapWords.filter { $0 != "," }
+            // "20 to 30 dollars", "20-30 dollars", "between 20 and 30 dollars": one payment, two possible amounts.
+            let isRange = (["to", "minus"].contains(gapWords.joined(separator: " ")) && previous.bare && !span.bare)
+                || (gapWords == ["and"] && previous.start > 0 && tokens[previous.start - 1].isWord("between"))
+            if isRange {
+                span.amount.role = .correction
+                groups[groups.count - 1].append(span)
+                continue
+            }
             if gapWords.isEmpty || (!real.isEmpty && real.count <= 4 && real.allSatisfy { correctionWords.contains($0) }) {
                 span.amount.role = .correction
                 groups[groups.count - 1].append(span)
@@ -620,10 +778,34 @@ enum VoiceTransactionParser {
             // Names, accounts, category words
             var accounts = accountPhrases(tokens, s.start, s.end)
             if accounts.isEmpty, index > 0 { accounts = leadAccounts }
-            if eventField.value == .cardRepayment, accounts.destination == nil, let card = paidTowardCard(text) {
-                accounts.destination = card.split(separator: " ").filter { !["my", "our", "the", "a"].contains($0) }.joined(separator: " ")
+            if eventField.value == .cardRepayment {
+                // "Paid 200 dollars on my Visa card bill": the card being paid, not the way of paying.
+                if accounts.destination == nil, let said = accounts.method, let bill = said.split(separator: " ").last,
+                   billWords.contains(String(bill)) {
+                    accounts.destination = said
+                    accounts.method = nil
+                }
+                if accounts.destination == nil, let card = paidTowardCard(text) {
+                    accounts.destination = card.split(separator: " ").filter { !["my", "our", "the", "a"].contains($0) }.joined(separator: " ")
+                }
+                if let said = accounts.destination {
+                    let words = said.split(separator: " ").map(String.init)
+                    let card = words.prefix { !billWords.contains($0) }
+                    if !card.isEmpty { accounts.destination = card.joined(separator: " ") }
+                }
+            } else if eventField.value == .internalTransfer, VoiceText.firstPhrase(in: text, withdrawalPhrases) != nil {
+                // Cash taken out goes to the user's cash.
+                accounts.destination = "cash"
+                accounts.method = nil
             }
-            let names = readNames(tokens, s, event: eventField.value, text: text)
+            var names = readNames(tokens, s, event: eventField.value, text: text)
+            if names.name == nil, eventField.value == .income || eventField.value == .refund, let by = accounts.method, text.contains(" by \(by) ") {
+                // "Reimbursed by work": who paid, not how.
+                accounts.method = nil
+                names.name = by.prefix(1).uppercased() + by.dropFirst()
+                names.role = .sender
+                names.evidence = "by \(by)"
+            }
             var counterparty: CaptureField<String> = .notFound("No name was said.")
             if let name = names.name { counterparty = .detected(name, reasons: ["You said \(quoted(names.evidence ?? name))"]) }
             let methodHint: CaptureField<String> = accounts.method.map { .detected($0, reasons: ["You said \(quoted($0))"]) }
@@ -644,10 +826,11 @@ enum VoiceTransactionParser {
                 time: .notFound("No time was said."), status: statusField, event: eventField, direction: direction,
                 counterparty: counterparty, counterpartyRole: names.name == nil ? nil : names.role, accountLastFour: [],
                 paymentMethodHint: methodHint, reference: nil, formats: [], rows: [], notices: notices, lineCount: 0,
-                source: .voice, spokenAmounts: amounts)
+                source: context.source, spokenAmounts: amounts)
             let spoken = tokens[s.start...max(s.start, min(s.end, tokens.count - 1))].map(\.raw).filter { !$0.isEmpty }.joined(separator: " ")
             candidates.append(VoiceCandidate(position: index + 1, extraction: extraction, spokenText: spoken, itemDescription: names.description,
-                                             categoryHint: hint, accounts: accounts, segmentationUnclear: s.unclear))
+                                             categoryHint: hint, accounts: accounts, segmentationUnclear: s.unclear,
+                                             recurring: recurringHint(text, event: eventField.value)))
         }
         return candidates
     }
@@ -697,6 +880,9 @@ enum VoiceTransactionParser {
         let choice = CaptureAmountChoice(minorUnits: value, label: heard, printed: main.spoken)
         if main.needsCheck {
             return .confirm(choice, reasons: [heard, "No currency or word like \(quoted("spent")) came with it. Check that this number is the amount."])
+        }
+        if main.isApproximate {
+            return .confirm(choice, reasons: [heard, "It was said as a rough figure. Enter the exact amount, or confirm this one."])
         }
         return .detected(choice, reasons: [heard])
     }
@@ -759,10 +945,19 @@ enum VoiceTransactionParser {
                 .first { text.contains(" \($0) ") }
                 ?? ["to my own", "between my accounts", "between accounts"].first { text.contains(" \($0) ") }
             let transferVerb = phrase(transferVerbs)
-            if let family {
+            let fromOwn = ownAccountWords.first { text.contains(" from my \($0) ") || text.contains(" from \($0) ") }
+            if let p = phrase(loanPhrases) {
+                event = .notFound("You said \(quoted(p)). Money borrowed or lent is neither spending nor income. Keep track of it in Loans & Debts, or choose what this is.")
+            } else if let p = phrase(withdrawalPhrases), text.contains(" cash ") || text.contains(" atm ") || p == "withdrew" || fromOwn != nil {
+                event = .confirm(.internalTransfer, reasons: ["You said \(quoted(p)). Taking out cash moves your own money, so it isn't counted as spending. Change it if it was something else."])
+            } else if let p = phrase(paidToMePhrases) {
+                event = .confirm(.income, reasons: ["You said \(quoted(p)), so it's suggested as income. Change it if it was a refund or money paid back to you."])
+            } else if let family {
                 event = .confirm(.familySupport, reasons: ["Money sent to your \(family) is suggested as family support, recorded as an expense. It's never a transfer between your own accounts."])
             } else if let ownDestination, let transferVerb {
                 event = .detected(.internalTransfer, reasons: ["You said \(quoted("\(transferVerb) … \(ownDestination)"))"])
+            } else if let fromOwn, let v = phrase(incomeVerbs), phrase(strongIncome) == nil {
+                event = .confirm(.internalTransfer, reasons: ["You said \(quoted("\(v) … from \(fromOwn)")). Money from your own account isn't income. Change it if it was something else."])
             } else if let fromFamily, phrase(incomeVerbs) != nil {
                 event = .confirm(.income, reasons: ["Money from your \(fromFamily) is suggested as income. Change it if it was something else."])
             } else if let p = phrase(strongIncome) {
@@ -771,6 +966,10 @@ enum VoiceTransactionParser {
                 event = .confirm(.income, reasons: ["Money you \(quoted(v)) is suggested as income. Change it if it was a refund or a transfer from your own account."])
             } else if phrase(["sent", "send", "transferred", "wired"]) != nil, text.contains(" to ") {
                 event = .confirm(.externalTransfer, reasons: ["A payment to someone. Choose expense, or a transfer only if it moved between your own accounts."])
+            } else if let p = phrase(["paid back", "repaid"]) {
+                event = .confirm(.expense, reasons: ["You said \(quoted(p)). It's suggested as an expense. If it settles a debt you track, record it in Loans & Debts instead."])
+            } else if text.contains(" loan "), phrase(["paid", "paid off", "pay"]) != nil {
+                event = .confirm(.expense, reasons: ["You said \(quoted("loan")). It's suggested as an expense. If you track the loan, record the payment in Loans & Debts so its balance goes down."])
             } else if phrase(["paid #", "paid #cur"]) != nil, text.contains(" to "), !text.contains(" for ") {
                 event = .confirm(.expense, reasons: ["Paid to someone: suggested as an expense. Change it if the money moved between your own accounts."])
             } else if let p = phrase(expenseWords) {
@@ -820,11 +1019,67 @@ enum VoiceTransactionParser {
                 k += 1
                 continue
             }
+            // "the water bill"
+            if w == "bill", !words.isEmpty, words.last?.text != "card" {
+                words.append(tokens[k])
+                break
+            }
             if nameStops.contains(w) { break }
             words.append(tokens[k])
             k += 1
         }
         return words
+    }
+
+    /// Words said without "for", "on" or "at": "paid the rent 1500 dollars", "coffee 5 dollars", "Amazon refunded me 30
+    /// dollars", "received 2500 dollars salary". `isPayer`: it's who gave or charged the money.
+    private static func looseWords(_ tokens: [VoiceToken], _ s: Segment) -> (words: [VoiceToken], isPayer: Bool)? {
+        let amountStart = s.spans.first?.start ?? s.end + 1
+        var k = s.start
+        var sawVerb = false
+        while k < amountStart, tokens[k].kind == .separator || tokens[k].isWord(in: leadSkips) || tokens[k].isWord(in: leadVerbs) {
+            if tokens[k].isWord(in: leadVerbs) { sawVerb = true }
+            k += 1
+        }
+        if k < amountStart, tokens[k].kind == .word, !tokens[k].isWord(in: secretWords) {
+            var words: [VoiceToken] = []
+            while k < amountStart, tokens[k].kind == .word, words.count < 4 {
+                let w = tokens[k].text
+                if w == "bill", !words.isEmpty {
+                    words.append(tokens[k])
+                    k += 1
+                    break
+                }
+                if nameStops.contains(w) || leadVerbs.contains(w) || ["charged", "reimbursed", "cost", "costs"].contains(w) || currencyWords[w] != nil { break }
+                words.append(tokens[k])
+                k += 1
+            }
+            let gaveIt = !sawVerb && k + 1 < tokens.count && tokens[k].isWord("refunded", "charged", "reimbursed", "paid", "sent", "gave")
+                && (tokens[k + 1].isWord("me", "us") || k + 1 == amountStart)
+            let first = words.first?.text ?? ""
+            let known = words.contains { thingWords.contains($0.text) || ["bill", "subscription", "membership", "fee", "fees"].contains($0.text) }
+            let isThing = sawVerb || gaveIt || known || !(looseVerbs.contains(first) || first.hasSuffix("ed"))
+            if !words.isEmpty, isThing, !words.allSatisfy({ genericWords.contains($0.text) }) { return (words, gaveIt) }
+        }
+        guard let last = s.spans.last else { return nil }
+        k = last.end + 1
+        var afterIn = false
+        while k <= s.end, tokens[k].isWord("worth", "of", "in", "a", "an", "the", "my", "our", "some") {
+            if tokens[k].isWord("in") { afterIn = true }
+            k += 1
+        }
+        let words = collectName(tokens, from: k, to: s.end)
+        guard !words.isEmpty, !words.contains(where: { genericWords.contains($0.text) || leadVerbs.contains($0.text) }),
+              !afterIn || words.contains(where: { thingWords.contains($0.text) }) else { return nil }
+        return (words, false)
+    }
+
+    /// "for 3 pizzas", "bought 2 tickets": the count is part of what was bought, never an amount.
+    private static func countedThing(_ tokens: [VoiceToken], at k: Int, in s: Segment) -> String? {
+        guard k + 1 <= s.end, tokens[k].kind == .number, !s.spans.contains(where: { $0.start...$0.end ~= k }),
+              tokens[k + 1].kind == .word, !notAmountAfter.contains(tokens[k + 1].text) else { return nil }
+        let words = collectName(tokens, from: k + 1, to: s.end)
+        return words.isEmpty ? nil : "\(tokens[k].raw) \(VoiceText.titled(words))"
     }
 
     private static func phraseAfter(_ tokens: [VoiceToken], from k: Int, to end: Int, maximum: Int = 4) -> [VoiceToken] {
@@ -839,6 +1094,19 @@ enum VoiceTransactionParser {
             j += 1
         }
         return words
+    }
+
+    /// Every word of the category lists, on its own.
+    private static let thingWords: Set<String> = Set(categoryWords.flatMap(\.words).flatMap { $0.split(separator: " ").map(String.init) })
+        .subtracting(["out", "side", "take", "back"])
+    private static let billWords: Set<String> = ["bill", "bills", "balance", "statement", "payment"]
+
+    private static func recurringHint(_ text: String, event: CaptureEventKind?) -> VoiceRecurringHint? {
+        guard event == .expense else { return nil }
+        let subscription = ["subscription", "subscriptions", "membership", "a month", "per month", "every month", "monthly", "a year", "per year",
+                            "yearly", "annual", "annually", "renewed", "subscribed"]
+        if VoiceText.firstPhrase(in: text, ["bill", "bills", "rent", "mortgage", "electricity", "utilities", "insurance"]) != nil { return .bill }
+        return VoiceText.firstPhrase(in: text, subscription) != nil ? .subscription : nil
     }
 
     private static func plain(_ words: [VoiceToken]) -> String {
@@ -861,11 +1129,18 @@ enum VoiceTransactionParser {
             } else if methodWords.contains(x), next?.kind == .word, out.method == nil {
                 let words = phraseAfter(tokens, from: k + 1, to: e)
                 let first = words.first { !["a", "an", "the", "my", "our", "some"].contains($0.text) }?.text
-                if let first, !notMethodWords.contains(first), !familySet.contains(first) { out.method = plain(words) }
+                // "Lunch with Priya" is company, not a way of paying; "lunch with my card" is.
+                let isCompany = x == "with" && k > s && tokens[k - 1].isWord(in: mealWords) && next?.isWord("my", "the", "a", "our") != true
+                    && !words.contains { $0.isWord(in: ["card", "cash", "account", "credit", "debit", "pay"]) } && !cardBrands.contains(plain(words))
+                if let first, !notMethodWords.contains(first), !familySet.contains(first), !isCompany { out.method = plain(words) }
             } else if x == "on", next?.isWord("my") == true, out.method == nil {
                 let words = phraseAfter(tokens, from: k + 1, to: e)
                 if !words.isEmpty { out.method = plain(words) }
-            } else if (x == "in" || x == "paid") && next?.isWord("cash") == true {
+            } else if (x == "in" || x == "paid") && next?.isWord("cash") == true && !(k + 2 < tokens.count && tokens[k + 2].isWord("app")) {
+                out.method = "cash"
+            } else if x == "cash", out.method == nil, k > s, next?.isWord("app", "back", "advance", "prize", "out") != true,
+                      tokens[k - 1].kind == .number || tokens[k - 1].kind == .word && currencyWords[tokens[k - 1].text] != nil {
+                // "Paid 40 dollars cash"
                 out.method = "cash"
             } else if x == "from", out.source == nil, next?.isWord("my", "our") == true || (next.map { ownSet.contains($0.text) } ?? false) {
                 let words = phraseAfter(tokens, from: k + 1, to: e)
@@ -885,6 +1160,7 @@ enum VoiceTransactionParser {
         var role = CaptureCounterpartyRole.merchant
         var evidence: String?
         var description: String?
+        var who: String?
         let ownSet = Set(ownAccountWords)
         guard s.start <= s.end else { return (nil, role, nil, nil) }
         for k in s.start...s.end where tokens[k].kind == .word {
@@ -893,35 +1169,56 @@ enum VoiceTransactionParser {
             if x == "at", name == nil {
                 let words = collectName(tokens, from: k + 1, to: s.end)
                 if !words.isEmpty { name = VoiceText.titled(words); role = .merchant; evidence = "at \(words.map(\.raw).joined(separator: " "))" }
-            } else if x == "from", name == nil, next?.isWord("my", "our") != true, !(next.map { ownSet.contains($0.text) } ?? false) {
-                let words = collectName(tokens, from: k + 1, to: s.end)
-                if !words.isEmpty {
+            } else if x == "from", name == nil, event == .income || next?.isWord("my", "our") != true, !(next.map { ownSet.contains($0.text) } ?? false) {
+                let isMine = next?.isWord("my", "our") == true
+                let words = collectName(tokens, from: isMine ? k + 2 : k + 1, to: s.end)
+                // "from my savings card" is an account; "from my boss" is a name.
+                let isAccount = isMine && (words.contains { ownSet.contains($0.text) || notPeopleWords.contains($0.text) }
+                    || tokens[min(k + 2 + words.count, tokens.count - 1)].isWord(in: notPeopleWords))
+                if !words.isEmpty, !isAccount {
                     name = VoiceText.titled(words)
                     role = event == .income || event == .externalTransfer ? .sender : .merchant
                     evidence = "from \(words.map(\.raw).joined(separator: " "))"
                 }
             } else if x == "to", name == nil,
-                      event.map({ [CaptureEventKind.externalTransfer, .familySupport, .expense, .paymentRequest].contains($0) }) ?? false {
+                      event.map({ [CaptureEventKind.externalTransfer, .familySupport, .expense, .paymentRequest].contains($0) }) ?? false
+                      || (event == nil && VoiceText.firstPhrase(in: text, loanPhrases) != nil) || (event == .refund && text.contains(" returned ")) {
                 let nk = k + 1
                 if nk < tokens.count, tokens[nk].isWord("my", "our") { continue }
                 if nk < tokens.count, tokens[nk].isWord(in: baseVerbs) { continue }
                 let words = collectName(tokens, from: nk, to: s.end)
                 if !words.isEmpty, !words.contains(where: { ownSet.contains($0.text) }) {
                     name = VoiceText.titled(words)
-                    role = .recipient
+                    role = event == .refund ? .merchant : .recipient
                     evidence = "to \(words.map(\.raw).joined(separator: " "))"
                 }
             } else if ["on", "for", "as"].contains(x), description == nil {
                 var nk = k + 1
                 if nk < tokens.count, tokens[nk].isWord("my", "our", "a", "an", "the", "some") { nk += 1 }
+                // "on my Visa card" is how it was paid.
+                if x == "on" {
+                    let said = phraseAfter(tokens, from: nk, to: s.end)
+                    if said.contains(where: { $0.isWord("card") }) || cardBrands.contains(plain(said)) { continue }
+                }
+                if let counted = countedThing(tokens, at: nk, in: s) {
+                    description = counted
+                    continue
+                }
                 let words = collectName(tokens, from: nk, to: s.end)
                 let joined = plain(words)
-                if !words.isEmpty, !peerApps.contains(where: { joined.hasPrefix($0) }) { description = VoiceText.titled(words) }
+                // "for my son" says who, so what was paid for is looked for first.
+                if x == "for", let first = words.first?.text, familyWords.contains(first) {
+                    who = who ?? VoiceText.titled(words)
+                } else if !words.isEmpty, !peerApps.contains(where: { joined.hasPrefix($0) }) { description = VoiceText.titled(words) }
             } else if ["bought", "buy", "purchased", "ordered"].contains(x), description == nil {
                 var nk = k + 1
                 if nk < tokens.count, tokens[nk].isWord("a", "an", "the", "some", "my") { nk += 1 }
                 let words = collectName(tokens, from: nk, to: s.end)
-                if !words.isEmpty { description = VoiceText.titled(words) }
+                if let counted = countedThing(tokens, at: nk, in: s) {
+                    description = counted
+                } else if !words.isEmpty {
+                    description = VoiceText.titled(words)
+                }
             }
         }
         // "Coffee was five dollars"
@@ -934,6 +1231,20 @@ enum VoiceTransactionParser {
                 break
             }
         }
+        if event == .internalTransfer, VoiceText.firstPhrase(in: text, withdrawalPhrases) != nil {
+            return (nil, role, nil, "Cash Withdrawal")
+        }
+        let movesOwnMoney = [CaptureEventKind.internalTransfer, .cardRepayment, .familySupport].contains { $0 == event }
+        if description == nil, !movesOwnMoney, let loose = looseWords(tokens, s) {
+            if loose.isPayer, name == nil {
+                name = VoiceText.titled(loose.words)
+                role = event == .income ? .sender : .merchant
+                evidence = loose.words.map(\.raw).joined(separator: " ")
+            } else if !loose.isPayer {
+                description = VoiceText.titled(loose.words)
+            }
+        }
+        if description == nil { description = who }
         if event == .familySupport, name == nil, let word = familyWords.first(where: { text.contains(" my \($0) ") || text.contains(" to \($0) ") }) {
             name = word.prefix(1).uppercased() + word.dropFirst()
             role = .recipient
@@ -942,7 +1253,7 @@ enum VoiceTransactionParser {
         return (name, role, evidence, description)
     }
 
-    private static func categoryHint(description: String?, name: String?, event: CaptureEventKind?, text: String) -> String? {
+    static func categoryHint(description: String?, name: String?, event: CaptureEventKind?, text: String) -> String? {
         let haystack = " \(MerchantName.normalize(description)) \(MerchantName.normalize(name)) "
         if event == .familySupport { return "Family" }
         if let found = categoryWords.first(where: { entry in entry.words.contains { haystack.contains(" \($0) ") } })?.category { return found }

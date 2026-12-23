@@ -10,10 +10,12 @@ annotations and the script exits 1. It checks:
 2. Screenshots in appstore/screenshots/en-US/iPhone-6.9 (1320x2868) and iPhone-6.3 (1206x2622):
    PNG, no alpha, 1 to 10 per size. Missing or empty folders are allowed, with a notice, except
    with --release (run before submitting), where they are errors.
-3. The privacy manifest TallySeam/Resources/PrivacyInfo.xcprivacy: no tracking, no collected data,
-   and an approved reason for every required-reason API that the app's own code uses.
-4. Export compliance: ITSAppUsesNonExemptEncryption stays NO, there are no Swift packages, and the
-   app imports no crypto library other than Apple's. If this check fails, redo the export
+3. The privacy manifests, one for each signed part (the app, the widgets, the Share extension, the
+   Apple Watch app and its complications): no tracking, no collected data, and an approved reason
+   for every required-reason API that the code compiled into that part uses. The embedded parts may
+   declare nothing they do not use.
+4. Export compliance: ITSAppUsesNonExemptEncryption stays NO, there are no Swift packages, and no
+   part imports a crypto library other than Apple's. If this check fails, redo the export
    compliance analysis before changing it.
 5. The public website in site/: required pages, no scripts, no outside resources, working
    relative links, and the privacy and support pages say what they must.
@@ -236,6 +238,17 @@ def check_screenshots(root: Path, release: bool = False) -> tuple[list[str], lis
 # ---------------------------------------------------------------------------
 
 MANIFEST = Path("TallySeam/Resources/PrivacyInfo.xcprivacy")
+# Each signed part: its manifest and every folder compiled into it (the sources in project.yml;
+# tools/tests/test_ci_products.py compares the two). The app comes first.
+PARTS = {
+    "TallySeam": (MANIFEST, ("TallySeam", "Shared", "SharedUI", "SharedIntents", "SharedImport")),
+    "TallySeamWidgets": (Path("TallySeamWidgets/PrivacyInfo.xcprivacy"),
+                         ("TallySeamWidgets", "Shared", "SharedUI", "SharedIntents")),
+    "TallySeamShare": (Path("TallySeamShare/PrivacyInfo.xcprivacy"), ("TallySeamShare", "SharedImport")),
+    "TallySeamWatch": (Path("TallySeamWatch/PrivacyInfo.xcprivacy"), ("TallySeamWatch", "Shared", "SharedUI")),
+    "TallySeamWatchWidgets": (Path("TallySeamWatchWidgets/PrivacyInfo.xcprivacy"),
+                              ("TallySeamWatchWidgets", "Shared", "SharedUI")),
+}
 CATEGORY_PREFIX = "NSPrivacyAccessedAPICategory"
 # Every reason code Apple defines per category (to catch typos in the manifest).
 ALL_REASONS = {
@@ -245,7 +258,7 @@ ALL_REASONS = {
     "SystemBootTime": {"35F9.1", "8FFB.1", "3D61.1"},
     "ActiveKeyboards": {"3EC4.1", "54BD.1"},
 }
-# Reasons that fit this app's own code (no App Group, no MDM, not an SDK).
+# Reasons that fit this app's own code (no MDM, not an SDK).
 APP_REASONS = {
     "UserDefaults": {"CA92.1"},
     "DiskSpace": {"E174.1", "85F4.1", "7D9E.1", "B728.1"},
@@ -263,6 +276,13 @@ API_PATTERNS = {
     "SystemBootTime": re.compile(r"\b(?:systemUptime|mach_absolute_time)\b"),
     "ActiveKeyboards": re.compile(r"\bactiveInputModes\b"),
 }
+
+
+# Defaults shared through an App Group (a suite named by "group.…" or by a constant with "group" in its name) have a
+# reason of their own.
+GROUP_DEFAULTS = re.compile(r'\bUserDefaults\s*\(\s*suiteName\s*:\s*(?:"group\.|[\w.]*[gG]roup)')
+GROUP_DEFAULTS_REASON = "1C8F.1"
+OWN_DEFAULTS = re.compile(r"\bUserDefaults\s*(?:\.\s*standard\b|\(\s*\))|@AppStorage\b")
 
 
 def strip_comments_and_strings(src: str) -> str:
@@ -354,16 +374,22 @@ def _scan_string(src: str, i: int) -> tuple[str, int]:
     return '""' + "".join(kept), j
 
 
+def swift_files(root: Path, folders: tuple[str, ...]) -> list[Path]:
+    """The Swift files in these folders, without the unit tests."""
+    tests = root / "TallySeam" / "Tests"
+    return [p for folder in folders for p in sorted((root / folder).rglob("*.swift")) if tests not in p.parents]
+
+
 def app_swift_files(root: Path) -> list[Path]:
-    app = root / "TallySeam"
-    tests = app / "Tests"
-    return sorted(p for p in app.rglob("*.swift") if tests not in p.parents)
+    """Every Swift file that is compiled into the app or one of its embedded parts."""
+    folders = dict.fromkeys(folder for _, sources in PARTS.values() for folder in sources)
+    return swift_files(root, tuple(folders))
 
 
-def used_api_categories(root: Path) -> dict[str, str]:
-    """Category -> first place it is used, for non-test app code."""
+def used_api_categories(root: Path, folders: tuple[str, ...]) -> dict[str, str]:
+    """Category -> first place it is used, for non-test code in these folders."""
     used: dict[str, str] = {}
-    for path in app_swift_files(root):
+    for path in swift_files(root, folders):
         code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
         for category, pattern in API_PATTERNS.items():
             if category in used:
@@ -375,11 +401,38 @@ def used_api_categories(root: Path) -> dict[str, str]:
     return used
 
 
-def check_privacy_manifest(root: Path) -> tuple[list[str], list[str]]:
+def fitting_reasons(root: Path, folders: tuple[str, ...], category: str) -> set[str]:
+    """The reasons that fit how these folders use the category. Every use must be covered, so for
+    UserDefaults each kind (the part's own defaults, and defaults shared through an App Group) counts."""
+    if category != "UserDefaults":
+        return APP_REASONS[category]
+    texts = [p.read_text(encoding="utf-8") for p in swift_files(root, folders)]
+    code = "\n".join(strip_comments_and_strings(text) for text in texts)
+    if not any(GROUP_DEFAULTS.search(text) for text in texts):
+        return APP_REASONS[category]
+    return {GROUP_DEFAULTS_REASON} | (APP_REASONS[category] if OWN_DEFAULTS.search(code) else set())
+
+
+def check_privacy_manifests(root: Path) -> tuple[list[str], list[str]]:
     problems: list[str] = []
     notices: list[str] = []
-    path = root / MANIFEST
-    label = MANIFEST.as_posix()
+    for part in PARTS:
+        # An embedded part that is not in the repository yet has nothing to declare.
+        if part != "TallySeam" and not any((root / part).glob("*.swift")):
+            continue
+        p, n = check_privacy_manifest(root, part)
+        problems += p
+        notices += n
+    return problems, notices
+
+
+def check_privacy_manifest(root: Path, part: str = "TallySeam") -> tuple[list[str], list[str]]:
+    problems: list[str] = []
+    notices: list[str] = []
+    manifest_path, folders = PARTS[part]
+    who = "the app" if part == "TallySeam" else part
+    path = root / manifest_path
+    label = manifest_path.as_posix()
     if not path.is_file():
         return [f"{label} is missing"], notices
     try:
@@ -418,16 +471,21 @@ def check_privacy_manifest(root: Path) -> tuple[list[str], list[str]]:
             if reason not in ALL_REASONS[category]:
                 problems.append(f"{label}: '{reason}' is not a reason Apple defines for {category}")
         declared.setdefault(category, set()).update(str(r) for r in reasons)
-    used = used_api_categories(root)
+    used = used_api_categories(root, folders)
     for category, where in sorted(used.items()):
+        reasons = fitting_reasons(root, folders, category)
+        every = category == "UserDefaults" and len(reasons) > 1
+        wanted = ("all of " if every else "one of ") + ", ".join(sorted(reasons))
         if category not in declared:
-            problems.append(f"{label}: the app uses a {category} API at {where} but the manifest does not declare "
-                            f"it; add one of {', '.join(sorted(APP_REASONS[category]))}")
-        elif not declared[category] & APP_REASONS[category]:
-            problems.append(f"{label}: {category} is used at {where}; declare one of "
-                            f"{', '.join(sorted(APP_REASONS[category]))}")
+            problems.append(f"{label}: {who} uses a {category} API at {where} but the manifest does not declare "
+                            f"it; add {wanted}")
+        elif not (reasons <= declared[category] if every else declared[category] & reasons):
+            problems.append(f"{label}: {category} is used at {where}; declare {wanted}")
     for category in sorted(set(declared) - set(used)):
-        notices.append(f"{label}: {category} is declared but no use was found in app code (harmless)")
+        if part == "TallySeam":
+            notices.append(f"{label}: {category} is declared but no use was found in app code (harmless)")
+        else:
+            problems.append(f"{label}: {category} is declared but {part} does not use it; remove it")
     return problems, notices
 
 
@@ -627,7 +685,7 @@ def run(root: Path, site_only: bool = False, release: bool = False) -> tuple[lis
     problems: list[str] = []
     notices: list[str] = []
     if not site_only:
-        for p, n in (check_metadata(root), check_screenshots(root, release), check_privacy_manifest(root)):
+        for p, n in (check_metadata(root), check_screenshots(root, release), check_privacy_manifests(root)):
             problems += p
             notices += n
         problems += check_export_compliance(root)
@@ -653,7 +711,7 @@ def main(argv: list[str]) -> int:
     if problems:
         print(f"{len(problems)} problem(s)")
         return 1
-    print("Checked the website." if args.site_only else "Checked metadata, screenshots, privacy manifest, "
+    print("Checked the website." if args.site_only else "Checked metadata, screenshots, privacy manifests, "
           "export compliance and the website.")
     print("OK")
     return 0

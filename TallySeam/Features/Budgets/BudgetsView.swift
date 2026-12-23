@@ -21,7 +21,7 @@ struct BudgetsView: View {
     var body: some View {
         Group {
             if budgets.isEmpty {
-                List {
+                BrandList {
                     Section {
                         EmptyStateView(title: "No Budgets", systemImage: "gauge.with.dots.needle.33percent",
                                        message: "Set a monthly limit overall or per category to track progress.",
@@ -56,11 +56,11 @@ struct BudgetsView: View {
         }
         let names = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
         let paused = budgets.filter { !$0.isActive }
-        return List {
+        return BrandList {
             Section { monthSelector }
             Section(month == Calendar.current.monthRange(containing: .now).start ? "This Month" : month.formatted(.dateTime.month(.wide).year())) {
                 if progress.isEmpty {
-                    Text("No active budgets apply to this month.").foregroundStyle(.secondary)
+                    Text("No active budgets apply to this month.").foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(progress) { p in
                     // Plain style: the row keeps its own colours instead of the button tint, which made the
@@ -83,7 +83,7 @@ struct BudgetsView: View {
             }
             Section {
                 Text("Progress counts expenses minus refunds in each budget's currency. Transfers, card repayments and unpaid bills are not counted.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -108,22 +108,8 @@ struct BudgetsView: View {
     }
 
     private var monthSelector: some View {
-        HStack {
-            Button { month = Calendar.current.addingMonths(-1, to: month) } label: {
-                Image(systemName: "chevron.left")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Previous month")
-            Spacer()
-            Text(month, format: .dateTime.month(.wide).year()).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
-            Spacer()
-            Button { month = Calendar.current.addingMonths(1, to: month) } label: {
-                Image(systemName: "chevron.right")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Next month")
+        PeriodStepper(title: month.formatted(.dateTime.month(.wide).year())) { delta in
+            withMotion(.content) { month = Calendar.current.addingMonths(delta, to: month) }
         }
         .buttonStyle(.borderless)
     }
@@ -144,9 +130,9 @@ struct BudgetProgressRow: View {
 
     private var tint: Color {
         switch progress.status {
-        case .onTrack: .green
-        case .nearLimit: .orange
-        case .over: .red
+        case .onTrack: Theme.success
+        case .nearLimit: Theme.warning
+        case .over: Theme.destructive
         }
     }
 
@@ -161,14 +147,15 @@ struct BudgetProgressRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             AdaptiveRow {
-                Text(name).foregroundStyle(.primary)
+                Text(name).foregroundStyle(Theme.textPrimary)
             } trailing: {
-                Text(remainingText).font(.subheadline).foregroundStyle(progress.status == .over ? Theme.expense : Color.secondary)
+                Text(remainingText).font(.subheadline).foregroundStyle(progress.status == .over ? Theme.expense : Theme.textSecondary)
                     .amountLine()
             }
             ProgressView(value: min(progress.fraction, 1)).tint(tint)
+                .motion(.chart, value: progress.fraction)
             Text("\(CurrencyMath.format(max(progress.spentMinorUnits, 0), currencyCode: code)) of \(CurrencyMath.format(progress.budget.amountMinorUnits, currencyCode: code))")
-                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
@@ -212,7 +199,7 @@ struct BudgetEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("Applies to", selection: $draft.categoryId) {
                         Text("All Spending").tag(UUID?.none)

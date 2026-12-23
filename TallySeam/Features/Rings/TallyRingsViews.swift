@@ -32,10 +32,10 @@ struct TallyRingActionButton: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(recommendation.title).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
-                Text(recommendation.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(recommendation.detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .padding(12)
         .frame(minHeight: 44)
@@ -64,13 +64,13 @@ struct TallyRingsDetailView: View {
                     VStack(spacing: 14) {
                         TallyRingsGraphic(snapshot: snapshot, size: 180)
                         Text("Progress on recurring reviews, not a score. The three rings are never added together.")
-                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .card()
                     if let today, !week.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("This week").font(.headline)
+                            Text("This week").font(.headline).accessibilityAddTraits(.isHeader)
                             DailyWeekStrip(days: week, today: today) { app.presentDailyReview($0) }
                         }
                         .card()
@@ -81,7 +81,7 @@ struct TallyRingsDetailView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     TallyRingLegendRow(progress: ring, showsChevron: true)
                                     Text(TallyRingsText.period(ring.period, calendar: app.finance.calendar))
-                                        .font(.caption2).foregroundStyle(.secondary).padding(.leading, 32)
+                                        .font(.caption2).foregroundStyle(Theme.textSecondary).padding(.leading, 32)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -110,9 +110,9 @@ struct TallyRingsDetailView: View {
 
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Daily review, recent weeks").font(.headline)
+            Text("Daily review, recent weeks").font(.headline).accessibilityAddTraits(.isHeader)
             if history.isEmpty {
-                Text("Weeks appear here once you've reviewed a day.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Weeks appear here once you've reviewed a day.").font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             ForEach(history) { week in
                 HStack {
@@ -120,12 +120,12 @@ struct TallyRingsDetailView: View {
                         .font(.subheadline)
                     Spacer()
                     Text(week.countedDays == 0 ? "Before you started" : "\(week.reviewedDays) of \(week.countedDays) days")
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
             Text("Only Daily Tally reviews have a history. Statement and balance rings show where things stand today, because past states aren't stored.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .card()
     }
@@ -194,7 +194,7 @@ struct TallyRingDetailView: View {
         VStack(spacing: 10) {
             TallySingleRing(progress: ring)
             Text(ring.availability.reason ?? ring.summary).font(.headline).multilineTextAlignment(.center)
-            Text(TallyRingsText.period(ring.period, calendar: app.finance.calendar)).font(.caption).foregroundStyle(.secondary)
+            Text(TallyRingsText.period(ring.period, calendar: app.finance.calendar)).font(.caption).foregroundStyle(Theme.textSecondary)
             if ring.isComplete {
                 Label(kind.completionMessage, systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(kind.tint)
             } else if let reason = ring.reopenedReason {
@@ -215,7 +215,7 @@ struct TallyRingDetailView: View {
             .tint(Theme.brand)
             .onChange(of: storedGoal) { model.updateGoal(TallyRingsPreferences.goal(fromStored: storedGoal)) }
             Text("Your own target. Reaching it fills the ring, but the count above always shows exactly which days were reviewed.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .card()
     }
@@ -232,19 +232,19 @@ struct TallyRingDetailView: View {
     private func statementList(_ input: TallyRingsInput) -> some View {
         let items = TallyRingsLoader.statementStatuses(input)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Recent statements").font(.headline)
-            if items.isEmpty { Text("None from the last 90 days.").font(.subheadline).foregroundStyle(.secondary) }
+            Text("Recent statements").font(.headline).accessibilityAddTraits(.isHeader)
+            if items.isEmpty { Text("None from the last 90 days.").font(.subheadline).foregroundStyle(Theme.textSecondary) }
             ForEach(items) { row in
                 NavigationLink { StatementDetailView(statementId: row.statement.id) } label: {
                     HStack {
                         Image(systemName: row.status == .reconciled ? "checkmark.seal.fill" : "circle.dashed")
-                            .foregroundStyle(row.status == .reconciled ? kind.tint : Color.secondary).accessibilityHidden(true)
+                            .foregroundStyle(row.status == .reconciled ? kind.tint : Theme.textSecondary).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.statement.displayName).font(.subheadline)
-                            Text(row.status.title).font(.caption).foregroundStyle(.secondary)
+                            Text(row.status.title).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -258,10 +258,10 @@ struct TallyRingDetailView: View {
 
     private func explanation(_ ring: TallyRingProgress) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("How it's counted").font(.headline)
+            Text("How it's counted").font(.headline).accessibilityAddTraits(.isHeader)
             Text(ring.explanation).font(.subheadline)
             Text("Rings show progress on reviews you choose to do. They don't measure your finances, aren't a credit score, and can only see what's in TallySeam.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
         .card()
     }
@@ -280,7 +280,7 @@ struct TallyRingsInfoSheet: View {
                     item(.statementReconciliation, "Recent imported statements that are fully reconciled: every line decided, at least one tied to your records, nothing linked to a deleted transaction, and the balance proven. If you don't import statements, this ring is simply not used.")
                     item(.balanceReview, "Whether this month's balance check-in is recorded for each currency you track. It's the total you enter yourself, not a balance per account.")
                     Text("Rings don't look at how much you earn, spend, owe or save, so spending more or less never changes them. They aren't a score, aren't added together, and are separate from Tally Confidence. Everything is worked out on this iPhone.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 .padding()
             }
@@ -293,10 +293,10 @@ struct TallyRingsInfoSheet: View {
 
     private func item(_ kind: TallyRingKind, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: kind.systemImage).foregroundStyle(kind.tint).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: kind.systemImage).foregroundStyle(kind.tint).frame(minWidth: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title).font(.headline)
-                Text(text).font(.subheadline).foregroundStyle(.secondary)
+                Text(text).font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)

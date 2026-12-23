@@ -11,26 +11,28 @@ struct NetWorthDetailView: View {
     @Query private var settings: [AppSettings]
     @FullLedger private var ledger
     @State private var showCheckIn = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var correctedMonth: NetWorthOverview.Month?
+    @AppStorage(DisplayPrivacy.hideNetWorthKey) private var isHidden = false
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
     var body: some View {
         let o = NetWorthOverview.make(snapshots: snapshots.map(\.balances), holdings: investments.map(\.holding), ledger: ledger,
                                       currencyCode: currency, now: .now, calendar: app.finance.calendar)
-        List {
+        let text = NetWorthText(overview: o, isHidden: isHidden)
+        BrandList {
             Section {
-                total(o)
+                total(o, text)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
             Section {
-                ForEach(o.assets) { row($0, cardsAreLoans: false) }
-                LabeledContent("Total assets") { amount(o.assetsMinorUnits) }.fontWeight(.semibold)
+                ForEach(o.assets) { row($0, text, cardsAreLoans: false) }
+                totalRow("Total assets", o.assetsMinorUnits, text)
             } header: { Text("Assets") }
             Section {
-                ForEach(o.liabilities) { row($0, cardsAreLoans: o.statement.cardLoansMinorUnits > 0) }
-                LabeledContent("Total liabilities") { amount(o.liabilitiesMinorUnits) }.fontWeight(.semibold)
+                ForEach(o.liabilities) { row($0, text, cardsAreLoans: o.statement.cardLoansMinorUnits > 0) }
+                totalRow("Total liabilities", o.liabilitiesMinorUnits, text)
             } header: { Text("Liabilities") }
             Section {
                 Button { showCheckIn = true } label: {
@@ -43,7 +45,7 @@ struct NetWorthDetailView: View {
                     ForEach(o.gaps, id: \.self) { Label($0, systemImage: "info.circle").font(.subheadline) }
                 }
             }
-            history(o)
+            history(o, text)
             Section("How This Is Worked Out") {
                 Text("Net worth is everything you have minus everything you owe, in \(currency).")
                 Text("Cash, bank and card balances are the ones from your latest monthly check-in. Transactions you add later don't change them.")
@@ -52,74 +54,73 @@ struct NetWorthDetailView: View {
                 Text("Loans, money borrowed and money you lent come from Loans & Debts. Card debt is counted once. Splits and other currencies aren't included.")
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.textSecondary)
         }
         .brandScreen()
         .navigationTitle("Net Worth")
         .navigationBarTitleDisplayMode(.inline)
+        // Room under the last row, so it can be scrolled clear of the tab bar.
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .sheet(isPresented: $showCheckIn) { MonthlyCheckInView() }
+        .sheet(item: $correctedMonth) { MonthlyCheckInView(pastMonth: $0.month) }
     }
 
-    private func money(_ minor: Int64) -> String { CurrencyMath.format(minor, currencyCode: currency) }
-
-    /// An amount in a row. It shrinks instead of breaking across lines, so a number is never split.
-    private func amount(_ minor: Int64) -> some View {
-        Text(money(minor)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+    private func totalRow(_ title: String, _ minor: Int64, _ text: NetWorthText) -> some View {
+        AmountRow(label: title, amount: text.money(minor), spokenAmount: text.spoken(minor), labelStyle: Theme.textPrimary)
+            .font(.headline)
     }
 
-    private func total(_ o: NetWorthOverview) -> some View {
+    private func total(_ o: NetWorthOverview, _ text: NetWorthText) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Tracked Net Worth").font(.subheadline.weight(.medium)).opacity(0.9)
-            Text(o.isEmpty ? "Not added yet" : money(o.netWorthMinorUnits))
+                .padding(.trailing, 36)
+            Text(o.isEmpty ? "Not added yet" : text.money(o.netWorthMinorUnits))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
                 .amountLine()
-            if let date = o.lastCheckIn {
-                Text("Balances updated \(date.formatted(date: .abbreviated, time: .omitted))").font(.caption).opacity(0.9)
-            }
+                .amountTransition()
+                .motion(.value, value: o.netWorthMinorUnits)
+            if let updated = text.updated { Text(updated).font(.footnote).opacity(0.9) }
         }
         .hero()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(["Tracked Net Worth", o.isEmpty ? "Not added yet" : text.spoken(o.netWorthMinorUnits), text.updated]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier("netWorth.total")
-    }
-
-    private func signed(_ minor: Int64) -> String {
-        (minor > 0 ? "+" : minor < 0 ? "−" : "") + money(minor.magnitudeClamped)
+        .overlay(alignment: .topTrailing) {
+            if !o.isEmpty {
+                PrivacyEyeButton(subject: "Net worth", isHidden: $isHidden, tint: .white).padding(6)
+                    .accessibilityIdentifier("netWorth.hide")
+            }
+        }
     }
 
     @ViewBuilder
-    private func row(_ line: NetWorthOverview.Line, cardsAreLoans: Bool) -> some View {
+    private func row(_ line: NetWorthOverview.Line, _ text: NetWorthText, cardsAreLoans: Bool) -> some View {
         switch line.component {
         case .cash, .bank, .cards:
             // A card tracked as a loan is kept with the loans; every other balance here is what the check-in says.
             if line.component == .cards, cardsAreLoans {
-                NavigationLink { LoansDashboardView() } label: { label(line) }
+                NavigationLink { LoansDashboardView() } label: { label(line, text) }
             } else {
-                Button { showCheckIn = true } label: { label(line) }
-                    .foregroundStyle(.primary)
+                Button { showCheckIn = true } label: { label(line, text) }
+                    .foregroundStyle(Theme.textPrimary)
                     .accessibilityHint("Opens the monthly check-in")
             }
         case .investments:
-            NavigationLink { InvestmentsView() } label: { label(line) }
+            NavigationLink { InvestmentsView() } label: { label(line, text) }
         case .loans:
-            NavigationLink { LoansDashboardView() } label: { label(line) }
+            NavigationLink { LoansDashboardView() } label: { label(line, text) }
         case .owedToYou, .borrowed:
-            NavigationLink { PersonalLendingView() } label: { label(line) }
+            NavigationLink { PersonalLendingView() } label: { label(line, text) }
         }
     }
 
-    private func label(_ line: NetWorthOverview.Line) -> some View {
-        LabeledContent {
-            if let minor = line.minorUnits {
-                amount(minor).foregroundStyle(.primary)
-            } else {
-                Text([.owedToYou, .loans, .borrowed].contains(line.component) ? "None added" : "Not added").foregroundStyle(.secondary)
-            }
-        } label: {
-            Label { Text(line.component.title) } icon: { Image(systemName: line.component.symbol).foregroundStyle(Theme.brand) }
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("netWorth.\(line.component.rawValue)")
+    private func label(_ line: NetWorthOverview.Line, _ text: NetWorthText) -> some View {
+        AmountRow(label: line.component.title, amount: text.amount(line), systemImage: line.component.symbol,
+                  spokenAmount: text.spokenAmount(line),
+                  amountStyle: line.minorUnits == nil ? Theme.textSecondary : Theme.textPrimary, labelStyle: Theme.textPrimary)
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("netWorth.\(line.component.rawValue)")
     }
 
     private func checkInText(_ o: NetWorthOverview) -> String {
@@ -134,38 +135,44 @@ struct NetWorthDetailView: View {
     }
 
     @ViewBuilder
-    private func history(_ o: NetWorthOverview) -> some View {
+    private func history(_ o: NetWorthOverview, _ text: NetWorthText) -> some View {
         if !o.history.isEmpty {
             Section {
-                if o.history.count > 1 {
+                if isHidden {
+                    // A line shows how much changed even without a scale, so there is no chart at all.
+                    Label("Amounts are hidden", systemImage: "eye.slash").foregroundStyle(Theme.textSecondary)
+                } else if o.history.count > 1 {
                     Chart(o.history) { m in
                         LineMark(x: .value("Month", m.date, unit: .month), y: .value("Net worth", CurrencyMath.plotValue(m.netWorthMinorUnits, currencyCode: currency)))
                             .interpolationMethod(.monotone)
                             .accessibilityHidden(true)
                         PointMark(x: .value("Month", m.date, unit: .month), y: .value("Net worth", CurrencyMath.plotValue(m.netWorthMinorUnits, currencyCode: currency)))
                             .accessibilityLabel(m.date.formatted(.dateTime.month(.wide).year()))
-                            .accessibilityValue(money(m.netWorthMinorUnits))
+                            .accessibilityValue(text.spoken(m.netWorthMinorUnits))
                     }
                     .foregroundStyle(Theme.brand)
                     .chartXAxis { AxisMarks(values: axisDates(o.history)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
-                    .frame(height: 180)
+                    .chartFrame(height: 180)
                     .padding(.vertical, 8)
                 }
                 // Kept with the check-ins it compares, away from the total, which also counts loans and debts.
-                if let change = o.latestChange {
-                    LabeledContent("\(change.from.date.formatted(.dateTime.month(.wide))) to \(change.to.date.formatted(.dateTime.month(.wide)))") {
-                        Text(signed(change.minorUnits)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                    }
-                    .fontWeight(.semibold)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Change from \(change.from.date.formatted(.dateTime.month(.wide))) to \(change.to.date.formatted(.dateTime.month(.wide))), \(signed(change.minorUnits))")
+                if let change = o.latestChange, let title = text.changeTitle {
+                    AmountRow(label: title, amount: text.signed(change.minorUnits), spokenAmount: text.spokenSigned(change.minorUnits),
+                              labelStyle: Theme.textPrimary)
+                        .fontWeight(.semibold)
+                        .accessibilityLabel("Change from \(title)")
                 }
                 ForEach(o.history.suffix(12).reversed()) { m in
-                    LabeledContent(m.date.formatted(.dateTime.month(.wide).year())) { amount(m.netWorthMinorUnits) }
-                        .accessibilityElement(children: .combine)
+                    Button { correctedMonth = m } label: {
+                        AmountRow(label: m.date.formatted(.dateTime.month(.wide).year()), amount: text.money(m.netWorthMinorUnits),
+                                  spokenAmount: text.spoken(m.netWorthMinorUnits))
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityHint("Corrects or deletes this check-in")
                 }
             } header: { Text(o.recorded.isEmpty ? "Monthly Check-Ins" : "Monthly Check-Ins, Before Loans and Debts") } footer: {
-                Text("Cash, bank, investments and cards as you reported them each month. Loans and money lent or borrowed are only in today's total, so past months are never changed.")
+                Text("Cash, bank, investments and cards as you reported them each month. Tap a month to correct or delete it. Loans and money lent or borrowed are only in today's total, so past months are never changed.")
             }
         }
     }

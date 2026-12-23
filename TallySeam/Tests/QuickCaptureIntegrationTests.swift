@@ -435,6 +435,23 @@ final class QuickCaptureIntegrationTests: XCTestCase {
         return Double(d.components.seconds) * 1_000 + Double(d.components.attoseconds) / 1e15
     }
 
+    func testRecentEntriesKeepOneOrderEvenForTheSameMoment() throws {
+        let s = try makeStore()
+        // Forty moments for 600 records, so that the time they were made and the id decide too.
+        let records = syntheticRecords(600, s: s).enumerated().map { i, r in
+            var r = r
+            r.transactionDate = now.addingTimeInterval(Double(-(i % 40) * 3_600))
+            r.createdAt = now.addingTimeInterval(Double(-(i % 7) * 60))
+            return r
+        }
+        let expected = records.sorted { ($1.transactionDate, $1.createdAt, $1.id.uuidString) < ($0.transactionDate, $0.createdAt, $0.id.uuidString) }
+        for shown in [records, records.reversed()] {
+            let suggestions = QuickCaptureSuggestions(records: shown, categories: [], methods: [], now: now, calendar: cal)
+            XCTAssertFalse(suggestions.recent.isEmpty)
+            XCTAssertEqual(suggestions.recent.map(\.id), expected.prefix(suggestions.recent.count).map(\.id))
+        }
+    }
+
     func testSuggestionAndKeystrokePerformance1k10k50k() throws {
         let s = try makeStore()
         let categories = try s.persistence.context.fetch(FetchDescriptor<SpendingCategory>()).map { CategoryOption(id: $0.id, name: $0.name, kind: $0.kind) }

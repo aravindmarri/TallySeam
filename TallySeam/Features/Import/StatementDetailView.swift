@@ -73,7 +73,7 @@ struct StatementDetailView: View {
             // Once per update: with a long statement and many saved ones, looking through every match for every line
             // stopped the screen for seconds.
             let suggestions = StatementSuggestions(matches, lineIds: Set(lines.map(\.id)))
-            List {
+            BrandList {
                 progressSection(statement)
                 StatementBalanceSection(report: StatementBalanceValidator.validate(app.statements.balanceInput(statement, lines: lines)),
                                         currencyCode: statement.currencyCode)
@@ -90,7 +90,7 @@ struct StatementDetailView: View {
                         Button { reviewing = ReviewRoute(id: line.id) } label: {
                             StatementMatchRow(line: line, match: suggestions.primary(line.id), alternatives: suggestions.alternatives(line.id), transactionsById: byId)
                         }
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.textPrimary)
                     }
                 } header: {
                     Text("Lines (\(lines.count))")
@@ -132,6 +132,7 @@ struct StatementDetailView: View {
             ProgressView(value: lines.isEmpty ? 0 : Double(done) / Double(lines.count)) {
                 Text("\(done) of \(lines.count) lines reviewed")
             }
+            .motion(.chart, value: done)
             LabeledContent("Confirmed", value: "\(lines.filter { $0.status == .matched }.count)")
             LabeledContent("Added as new", value: "\(lines.filter { $0.status == .created }.count)")
             LabeledContent("Skipped", value: "\(lines.filter { $0.status == .skipped }.count)")
@@ -140,7 +141,7 @@ struct StatementDetailView: View {
             }
             switch s.reconciliationStatus {
             case .reconciled:
-                Label("Reconciled: every line reviewed and the balance verified", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Reconciled: every line reviewed and the balance verified", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
             case .incomplete:
                 Label("Every line is reviewed, but the balance isn't proven yet. See the balance check.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.warning)
@@ -186,7 +187,7 @@ struct StatementDetailView: View {
                     VStack(alignment: .leading) {
                         Text(t.merchant ?? t.title)
                         Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted) + " · " + t.transactionType.displayName)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit()
@@ -280,7 +281,7 @@ struct StatementMatchRow: View {
                     Text(line.originalDescription).lineLimit(2)
                     Text(line.transactionDate.formatted(date: .abbreviated, time: .omitted) + " · " + line.kind.displayName
                          + (line.isPending ? " · Pending" : ""))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
                 Text((line.direction == .moneyIn ? "+" : "−") + CurrencyMath.format(line.amountMinorUnits, currencyCode: line.currencyCode))
@@ -291,37 +292,37 @@ struct StatementMatchRow: View {
                 let name = t.map { $0.merchant ?? $0.title } ?? ""
                 Label(line.status == .matched ? "Confirmed: \(name)" : (line.status == .created ? "Added: \(name)" : "Skipped"),
                       systemImage: line.status == .skipped ? "forward.fill" : "checkmark.seal.fill")
-                    .font(.caption).foregroundStyle(line.status == .skipped ? Color.secondary : Color.green)
+                    .font(.caption).foregroundStyle(line.status == .skipped ? Theme.textSecondary : Theme.success)
             } else if let match, let t = transactionsById[match.transactionId] {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Label(match.isAmbiguous ? "Choose: several close matches" : match.strength.displayName, systemImage: symbol(match))
                             .font(.caption.weight(.semibold)).foregroundStyle(color(match))
                         Spacer()
-                        Text("\(match.score)/100").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text("\(match.score)/100").font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     }
                     HStack(alignment: .firstTextBaseline) {
                         Text("In the app: \(t.merchant ?? t.title)").font(.subheadline).lineLimit(1)
                         Spacer()
                         Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).font(.subheadline.monospacedDigit())
-                            .foregroundStyle(match.amountDifferenceMinorUnits == 0 ? Color.primary : Theme.warning)
+                            .foregroundStyle(match.amountDifferenceMinorUnits == 0 ? Theme.textPrimary : Theme.warning)
                     }
                     Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted))
-                        .font(.caption).foregroundStyle(match.dateDifferenceDays == 0 ? Color.secondary : Theme.warning)
+                        .font(.caption).foregroundStyle(match.dateDifferenceDays == 0 ? Theme.textSecondary : Theme.warning)
                     DisclosureGroup("Why") {
                         ForEach(match.reasons, id: \.self) { Text("• " + $0).font(.caption) }
                         if !alternatives.isEmpty {
                             Text("Other candidates: " + alternatives.compactMap { a in
                                 transactionsById[a.transactionId].map { "\($0.merchant ?? $0.title) (\(a.score))" }
-                            }.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                            }.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     .font(.caption)
                 }
                 .padding(8)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.surfaceSelected, in: RoundedRectangle(cornerRadius: 8))
             } else {
-                Label("Not in the app yet", systemImage: "plus.circle").font(.caption).foregroundStyle(.secondary)
+                Label("Not in the app yet", systemImage: "plus.circle").font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .padding(.vertical, 2)
@@ -340,9 +341,9 @@ struct StatementMatchRow: View {
     private func color(_ m: ReconciliationMatch) -> Color {
         if m.isAmbiguous { return Theme.warning }
         switch m.strength {
-        case .strong: return .green
+        case .strong: return Theme.success
         case .possible: return .blue
-        case .weak: return .secondary
+        case .weak: return Theme.textSecondary
         }
     }
 }
@@ -350,12 +351,24 @@ struct StatementMatchRow: View {
 /// Saved statements, newest first.
 struct SavedStatementsSection: View {
     @Query(sort: \ImportedStatement.importedAt, order: .reverse) private var statements: [ImportedStatement]
+    @Query private var learned: [MerchantAlias]
 
     var body: some View {
-        if !statements.isEmpty {
+        if !statements.isEmpty || !learned.isEmpty {
             Section("Saved Statements") {
-                NavigationLink { ReconciliationOverviewView() } label: {
-                    Label("Reconciliation Overview", systemImage: "checklist")
+                if !statements.isEmpty {
+                    NavigationLink { ReconciliationOverviewView() } label: {
+                        Label("Reconciliation Overview", systemImage: "checklist")
+                    }
+                }
+                // Kept after a statement is deleted, so it has its own way in.
+                if !learned.isEmpty {
+                    NavigationLink { LearnedNamesView() } label: {
+                        LabeledContent { Text("\(learned.count)").foregroundStyle(Theme.textSecondary) } label: {
+                            Label("Learned Names", systemImage: "character.book.closed")
+                        }
+                    }
+                    .accessibilityIdentifier("import.learnedNames")
                 }
                 ForEach(statements.prefix(20)) { s in
                     NavigationLink {
@@ -367,7 +380,7 @@ struct SavedStatementsSection: View {
                                   s.periodEnd.map { "to " + $0.formatted(date: .abbreviated, time: .omitted) },
                                   "imported " + s.importedAt.formatted(date: .abbreviated, time: .omitted)]
                                 .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }

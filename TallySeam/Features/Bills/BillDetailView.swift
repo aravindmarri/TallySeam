@@ -38,7 +38,7 @@ struct BillDetailView: View {
         let terms = allTerms.first?.record
         let payments = transactions.sorted { $0.transactionDate > $1.transactionDate }
         let status = BillSchedule.status(dueDate: bill.nextDueDate, isActive: bill.isActive, now: .now, calendar: .current)
-        return List {
+        return BrandList {
             Section {
                 LabeledContent(kind == .bill ? "Next due" : "Next renewal", value: bill.nextDueDate.formatted(date: .abbreviated, time: .omitted))
                 LabeledContent("Status") {
@@ -53,7 +53,7 @@ struct BillDetailView: View {
                     .map { CurrencyMath.format($0, currencyCode: bill.currencyCode) } ?? "Varies")
                 LabeledContent("Repeats", value: repeatText)
                 if let terms { termsRows(terms) }
-                if let notes = bill.notes { Text(notes).foregroundStyle(.secondary) }
+                if let notes = bill.notes { Text(notes).foregroundStyle(Theme.textSecondary) }
             }
             if bill.isActive {
                 Section {
@@ -107,7 +107,7 @@ struct BillDetailView: View {
     private func paymentsSection(_ payments: [MoneyTransaction]) -> some View {
         Section("Payments") {
             if payments.isEmpty {
-                Text("No payments recorded yet.").foregroundStyle(.secondary)
+                Text("No payments recorded yet.").foregroundStyle(Theme.textSecondary)
             } else {
                 ForEach(payments) { t in
                     NavigationLink { TransactionDetailView(transactionID: t.id) } label: {
@@ -217,7 +217,7 @@ struct BillPaymentView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("Record as", selection: $mode) {
                         ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -228,7 +228,7 @@ struct BillPaymentView: View {
                 Section {
                     Text(bill.recurrenceRule == .once ? "The bill is then finished. Only the payment is counted as spending."
                                                       : "The bill then moves to its next due date. Only the payment is counted as spending.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
             .brandScreen()
@@ -268,9 +268,9 @@ struct BillPaymentView: View {
             }
             HStack {
                 TextField("Amount", text: $amountText).keyboardType(.decimalPad)
-                Text(bill.currencyCode).foregroundStyle(.secondary)
+                Text(bill.currencyCode).foregroundStyle(Theme.textSecondary)
             }
-            DatePicker("Paid on", selection: $date, displayedComponents: .date)
+            DateRow("Paid on", date: $date)
             Picker("Paid with", selection: $paymentMethodId) {
                 Text("Not specified").tag(UUID?.none)
                 ForEach(methods.filter { $0.isActive || $0.id == paymentMethodId }) { (m: PaymentMethod) in
@@ -284,7 +284,7 @@ struct BillPaymentView: View {
     private var existingSection: some View {
         Section {
             if candidates.isEmpty {
-                Text("No unlinked \(bill.currencyCode) expenses within 10 days of the due date.").foregroundStyle(.secondary)
+                Text("No unlinked \(bill.currencyCode) expenses within 10 days of the due date.").foregroundStyle(Theme.textSecondary)
             } else {
                 ForEach(candidates) { r in
                     Button { selectedTransactionId = r.id } label: { candidateRow(r) }
@@ -300,11 +300,11 @@ struct BillPaymentView: View {
     private func candidateRow(_ r: TransactionRecord) -> some View {
         HStack {
             VStack(alignment: .leading) {
-                Text(r.title).foregroundStyle(.primary)
-                Text(r.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                Text(r.title).foregroundStyle(Theme.textPrimary)
+                Text(r.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            Text(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)).monospacedDigit().foregroundStyle(.primary)
+            Text(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)).monospacedDigit().foregroundStyle(Theme.textPrimary)
             if selectedTransactionId == r.id {
                 Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Selected")
             }

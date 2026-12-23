@@ -11,6 +11,8 @@ struct ChartSlice: Identifiable, Hashable {
 
 /// Donut chart of spending share with a legend that doubles as the text alternative.
 struct CategoryChart: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 10
     let slices: [ChartSlice]
     let currencyCode: String
     var maxSlices = 6
@@ -30,7 +32,10 @@ struct CategoryChart: View {
 
     var body: some View {
         let items = displayed
+        // At the accessibility text sizes the total doesn't fit in the ring, so it goes above it.
+        let totalInside = !dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 16) {
+            if !totalInside { totalLabel.frame(maxWidth: .infinity) }
             Chart(items) { s in
                 SectorMark(angle: .value("Amount", CurrencyMath.plotValue(s.minorUnits, currencyCode: currencyCode)),
                            innerRadius: .ratio(0.62), angularInset: 1.5)
@@ -40,30 +45,37 @@ struct CategoryChart: View {
                     .accessibilityValue("\(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)), \(percent(s.minorUnits))")
             }
             .chartBackground { _ in
-                VStack(spacing: 2) {
-                    // Not "Total": categories whose refunds exceed spending aren't slices, so this
-                    // can differ from the period's Expenses figure.
-                    Text(Self.centerTitle).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Text(CurrencyMath.format(total, currencyCode: currencyCode))
-                        .font(.headline.monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-                }
-                .padding(.horizontal, 40)
+                if totalInside { totalLabel.padding(.horizontal, 40) }
             }
             .frame(height: 220)
 
             VStack(spacing: 8) {
                 ForEach(items) { s in
-                    HStack(spacing: 10) {
-                        Circle().fill(Theme.color(s.colorIdentifier)).frame(width: 10, height: 10).accessibilityHidden(true)
-                        Text(s.label).lineLimit(1)
-                        Spacer()
-                        Text(percent(s.minorUnits)).foregroundStyle(.secondary).monospacedDigit()
-                        Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)).monospacedDigit()
+                    AdaptiveRow {
+                        HStack(spacing: 10) {
+                            Circle().fill(Theme.color(s.colorIdentifier)).frame(width: dot, height: dot).accessibilityHidden(true)
+                            Text(s.label).lineLimit(2)
+                        }
+                    } trailing: {
+                        HStack(spacing: 10) {
+                            Text(percent(s.minorUnits)).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                            Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)).monospacedDigit().amountLine()
+                        }
                     }
                     .font(.subheadline)
                     .accessibilityElement(children: .combine)
                 }
             }
+        }
+    }
+
+    private var totalLabel: some View {
+        VStack(spacing: 2) {
+            // Not "Total": categories whose refunds exceed spending aren't slices, so this
+            // can differ from the period's Expenses figure.
+            Text(Self.centerTitle).font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
+            Text(CurrencyMath.format(total, currencyCode: currencyCode))
+                .font(.headline.monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
         }
     }
 
@@ -86,7 +98,7 @@ struct RankedBarChart: View {
                 .cornerRadius(5)
                 .annotation(position: .trailing, alignment: .leading) {
                     Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityLabel(s.label)
                 .accessibilityValue(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode))
@@ -103,21 +115,12 @@ struct ChartDataTable: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            ExpandableSection("Show data", isExpanded: $expanded) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack {
-                        Text(row.label)
-                        Spacer()
-                        Text(row.value).monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .accessibilityElement(children: .combine)
+                    AmountRow(label: row.label, amount: row.value).font(.footnote)
                 }
             }
-            .padding(.top, 6)
-        } label: {
-            Text("Show data").frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .font(.footnote)
     }

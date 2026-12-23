@@ -53,7 +53,7 @@ struct TransactionsView: View {
                         ContentUnavailableView.search(text: filter.searchText)
                     }
                 } else {
-                    List {
+                    BrandList {
                         ForEach(sections(items), id: \.day) { section in
                             Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
                                 ForEach(section.items) { t in
@@ -208,7 +208,7 @@ struct TransactionFilterView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section("Type") {
                     ForEach([TransactionType.expense, .income, .transfer, .adjustment]) { type in
                         Toggle(isOn: Binding(get: { filter.types.contains(type) },

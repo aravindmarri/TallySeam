@@ -165,10 +165,10 @@ extension StatementRepository {
                 if !open { s.status = .unmatched }
             }
         }
-        // Remember the statement spelling for this merchant.
-        let merchant = t.merchant ?? t.title
-        if t.transactionType != .transfer, StatementMerchantNormalizer.similarity(line.normalizedMerchant, StatementMerchantNormalizer.normalize(merchant)) < 1 {
-            try recordAlias(statementDescription: line.originalDescription, merchant: merchant)
+        // Remember the statement spelling for this merchant. A title TallySeam filled in ("Groceries") names no merchant.
+        let merchant = try learnableName(of: t)
+        if t.transactionType != .transfer, let merchant, StatementMerchantNormalizer.similarity(line.normalizedMerchant, StatementMerchantNormalizer.normalize(merchant)) < 1 {
+            try recordAlias(statementDescription: line.originalDescription, merchant: merchant, now: now)
         }
         if let s = try session(for: line) { s.confirmedMatchCount += 1 }
         try updateStatus(statementId: line.statementId)
@@ -547,16 +547,14 @@ extension StatementRepository {
         }?.id
     }
 
-    private func recordAlias(statementDescription: String, merchant: String) throws {
-        let key = StatementMerchantNormalizer.normalize(statementDescription)
-        let target = StatementMerchantNormalizer.normalize(merchant)
-        guard !key.isEmpty, !target.isEmpty, key != target else { return }
-        if let existing = try context.fetch(FetchDescriptor<MerchantAlias>(predicate: #Predicate { $0.aliasKey == key })).first {
-            existing.merchantKey = target
-            existing.confirmations += 1
-        } else {
-            context.insert(MerchantAlias(aliasKey: key, merchantKey: target))
+    /// The merchant a confirmed match teaches, or nil when the transaction doesn't name one.
+    private func learnableName(of t: MoneyTransaction) throws -> String? {
+        if let m = t.merchant?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty { return m }
+        var category: String?
+        if let id = t.categoryId {
+            category = try context.fetch(FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == id })).first?.name
         }
+        return MovementTitle.isFilledIn(t.title, type: t.transactionType, isRefund: t.isRefund, categoryName: category) ? nil : t.title
     }
 
     private func session(for line: StatementTransaction) throws -> ImportSession? {

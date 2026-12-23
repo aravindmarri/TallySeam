@@ -37,7 +37,7 @@ struct StatementLineReviewView: View {
         NavigationStack {
             Group {
                 if let line {
-                    Form {
+                    BrandForm {
                         statementSection(line)
                         switch line.status {
                         case .matched, .created, .skipped: resolvedSections(line, byId: byId)
@@ -76,7 +76,7 @@ struct StatementLineReviewView: View {
     private func openSections(_ l: StatementTransaction, byId: [UUID: MoneyTransaction]) -> some View {
         let suggestions = self.suggestions
         if suggestions.isEmpty {
-            Section { Text("No transaction in the app matches this line yet.").foregroundStyle(.secondary) }
+            Section { Text("No transaction in the app matches this line yet.").foregroundStyle(Theme.textSecondary) }
         }
         ForEach(suggestions) { m in
             if let t = byId[m.transactionId] {
@@ -124,9 +124,9 @@ struct StatementLineReviewView: View {
     private func resolvedSections(_ l: StatementTransaction, byId: [UUID: MoneyTransaction]) -> some View {
         Section {
             switch l.status {
-            case .matched: Label("Confirmed", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-            case .created: Label("Added as a new transaction", systemImage: "plus.circle.fill").foregroundStyle(.green)
-            default: Label("Skipped", systemImage: "forward.fill").foregroundStyle(.secondary)
+            case .matched: Label("Confirmed", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.success)
+            case .created: Label("Added as a new transaction", systemImage: "plus.circle.fill").foregroundStyle(Theme.success)
+            default: Label("Skipped", systemImage: "forward.fill").foregroundStyle(Theme.textSecondary)
             }
             if let id = l.matchedTransactionId, let t = byId[id] {
                 ComparisonRows(line: l, transaction: t, methods: methods, categories: categories)
@@ -143,7 +143,7 @@ struct StatementLineReviewView: View {
                             Text("Link: \(c.originalDescription)").lineLimit(2)
                             Text(c.transactionDate.formatted(date: .abbreviated, time: .omitted) + " · "
                                  + CurrencyMath.format(c.amountMinorUnits, currencyCode: c.currencyCode))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -199,9 +199,9 @@ struct ComparisonRows: View {
 
     private func row(_ label: String, _ a: String, _ b: String, differs: Bool) -> some View {
         GridRow {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Theme.textSecondary)
             Text(a).lineLimit(2)
-            Text(b).lineLimit(2).foregroundStyle(differs ? .orange : .primary)
+            Text(b).lineLimit(2).foregroundStyle(differs ? Theme.warning : Theme.textPrimary)
         }
     }
 }
@@ -241,8 +241,8 @@ struct ChooseTransactionView: View {
     var body: some View {
         let ids = fittingIds ?? []
         let candidates = transactions.filter { ids.contains($0.id) && Self.matchesSearch(search, merchant: $0.merchant, title: $0.title) }
-        List {
-            if fittingIds != nil, candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(.secondary) }
+        BrandList {
+            if fittingIds != nil, candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(Theme.textSecondary) }
             ForEach(candidates) { t in
                 Button {
                     do { try app.statements.confirm(lineId: lineId, transactionId: t.id); dismiss() }
@@ -250,12 +250,12 @@ struct ChooseTransactionView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(t.merchant ?? t.title).foregroundStyle(.primary)
+                            Text(t.merchant ?? t.title).foregroundStyle(Theme.textPrimary)
                             Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted) + " · " + t.transactionType.displayName)
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
-                        Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit().foregroundStyle(.primary)
+                        Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit().foregroundStyle(Theme.textPrimary)
                     }
                 }
             }
@@ -283,7 +283,7 @@ struct NewTransactionFromLineView: View {
     @State private var insight: DescriptionInsight?
 
     var body: some View {
-        Form {
+        BrandForm {
             if let insight, let binding = Binding($decision) {
                 Section {
                     Text(insight.explanation).font(.subheadline)
@@ -404,7 +404,7 @@ struct BulkConfirmView: View {
         // One lookup table for the whole list, not a scan per item.
         let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         NavigationStack {
-            List {
+            BrandList {
                 Section {
                     ForEach(items) { item in
                         if let line = try? app.statements.fetchLine(id: item.lineId), let t = byId[item.transactionId] {
@@ -412,7 +412,7 @@ struct BulkConfirmView: View {
                                 Text(line.originalDescription).lineLimit(1)
                                 Text("→ \(t.merchant ?? t.title), \(t.transactionDate.formatted(date: .abbreviated, time: .omitted)), "
                                      + CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }

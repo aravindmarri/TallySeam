@@ -1,4 +1,4 @@
-TallySeam is a private, offline money tracker for iPhone. Record your income and expenses, scan receipts, import bank and card statements, keep track of loans and bills, and see where your money goes. Your records stay on your iPhone unless you export or share them.
+TallySeam is a private, offline money tracker for iPhone, with widgets and an Apple Watch app. Record your income and expenses, scan receipts, import bank and card statements, keep track of loans and bills, and see where your money goes. Your records stay on your iPhone unless you export or share them.
 
 PRIVATE BY DESIGN
 - Works offline, including in Airplane Mode. TallySeam has no server and sends your records nowhere.
@@ -10,6 +10,8 @@ RECORD YOUR WAY
 - Quick Add for expenses, income and transfers, with a category, payment method, merchant and notes.
 - Say or type a sentence such as "spent 12 dollars on lunch". Speech is recognized on your iPhone and the recording is not kept.
 - Scan a receipt, or pick a photo or payment screenshot. The text is read on your iPhone.
+- Share a receipt, screenshot or statement to TallySeam from Photos, Files or another app.
+- Tell Siri "Add an entry in TallySeam", and check the entry when it opens.
 - Optional: use your own automation in the Shortcuts app to prepare a draft when you pay. Off by default.
 - You review every entry before it is saved.
 
@@ -20,13 +22,18 @@ IMPORT STATEMENTS
 BUDGETS, BILLS AND REPORTS
 - Monthly budgets, a daily allowance worked out from your own budget, and savings goals.
 - Recurring bills and subscriptions, with optional local reminders that are off by default.
-- Charts, monthly summaries and plain-language insights from your own records.
+- Totals, charts and cash flow by month or year, and plain-language insights from your own records.
 - Simple records of investments, shared expenses, exchange rates you enter and money sent abroad.
 
 LOANS AND DEBTS
 - Keep a record of loans you already have, and of money lent to or borrowed from people you know.
 - Record how a payment splits into principal, interest and fees, so principal is not counted as spending.
 - Repayment schedules and extra payment results are estimates from the numbers you enter.
+
+WIDGETS AND APPLE WATCH
+- Home Screen and Lock Screen widgets for your daily allowance and Tally Rings. Control Center buttons on iOS 18 or later.
+- The Apple Watch app shows today's allowance status, your rings and how many entries wait. Note an expense or income on your wrist and finish it on your iPhone. With complications.
+- Widgets and the watch show no amounts until you turn them on.
 
 DAILY HABITS
 - Review your day in a few taps, and find drafts and receipts waiting in the Financial Inbox.
@@ -47,4 +54,4 @@ TallySeam is a personal record-keeping app. It does not connect to banks, move m
 OPEN SOURCE
 The source code is available under the Apache License 2.0. The TallySeam name and icon are reserved.
 
-Requires iOS 17 or later.
+Requires iOS 17 or later. The Apple Watch app requires watchOS 10 or later.

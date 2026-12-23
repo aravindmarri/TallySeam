@@ -47,7 +47,7 @@ struct TransactionDetailView: View {
     private func content(_ t: MoneyTransaction) -> some View {
         let record = t.record
         let category = t.categoryId.flatMap { id in categories.first { $0.id == id } }
-        return List {
+        return BrandList {
             headerSection(t)
             detailsSection(t, category: category)
             if let receiptId = t.receiptId {
@@ -91,7 +91,7 @@ struct TransactionDetailView: View {
                 Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
                     .font(.largeTitle.weight(.semibold).monospacedDigit())
                 Label(typeLabel(t), systemImage: t.transactionType.symbol)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 4)
         }
@@ -154,7 +154,7 @@ struct TransactionDetailView: View {
                 }
             } else {
                 Label("Receipt image unavailable", systemImage: "photo.badge.exclamationmark")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }

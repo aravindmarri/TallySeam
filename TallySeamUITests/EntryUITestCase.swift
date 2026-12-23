@@ -1,0 +1,95 @@
+import XCTest
+
+/// Steps shared by the tests of "Add an Entry", Getting Started and Family Sharing, on a Debug build with synthetic demo
+/// data. The states come from TallySeam/App/ScreenshotDemoEntries.swift.
+class EntryUITestCase: XCTestCase {
+    static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    static let dark = ["--tallyseam-screenshots-dark"]
+
+    override func setUpWithError() throws { continueAfterFailure = true }
+
+    /// `state` nil: the demo on Home.
+    @MainActor
+    func launch(_ state: String?, _ extra: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--tallyseam-screenshots", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            + (state.map { ["--tallyseam-entry=\($0)"] } ?? []) + extra
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Anything whose label contains these words.
+    @MainActor
+    func text(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    @MainActor
+    func gone(_ element: XCUIElement) -> Bool {
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter.wait(for: [left], timeout: 8) == .completed
+    }
+
+    /// Opens a row of Settings and waits for its page.
+    @MainActor
+    func openSettings(_ row: XCUIElement, in app: XCUIApplication, page: String?) -> Bool {
+        let tab = app.tabBars.buttons["Settings"].firstMatch
+        guard tab.waitForExistence(timeout: 90) else { XCTFail("No Settings tab."); return false }
+        settle()
+        tab.tap()
+        settle()
+        guard reach(row, in: app) else { return false }
+        row.tap()
+        guard let page else { return true }
+        let open = app.navigationBars[page].firstMatch.waitForExistence(timeout: 10)
+        XCTAssertTrue(open, page)
+        settle()
+        return open
+    }
+
+    /// Scrolls until the element can be tapped clear of the bars.
+    @MainActor
+    func reach(_ target: XCUIElement, in app: XCUIApplication, margin: CGFloat = 100, down: Bool = false) -> Bool {
+        let height = app.windows.firstMatch.frame.height
+        func clear() -> Bool { target.exists && target.isHittable && target.frame.minY > margin && target.frame.maxY < height - margin + 60 }
+        for _ in 0..<18 where !clear() {
+            let goesDown = target.exists && target.frame.height > 0 ? target.frame.midY < height / 2 : down
+            if goesDown { swipeDown(app) } else { swipeUp(app) }
+        }
+        XCTAssertTrue(target.exists && target.isHittable, "Can't be reached: \(target)")
+        return target.exists && target.isHittable
+    }
+
+    @MainActor
+    func swipeUp(_ app: XCUIApplication) { drag(app, from: 0.68, to: 0.36) }
+
+    @MainActor
+    func swipeDown(_ app: XCUIApplication) { drag(app, from: 0.4, to: 0.68) }
+
+    /// Along the margin, so no control is touched.
+    @MainActor
+    private func drag(_ app: XCUIApplication, from: Double, to: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: to)))
+        settle(0.6)
+    }
+
+    @MainActor
+    func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func settle(_ seconds: TimeInterval = 1) {
+        let wait = XCTestExpectation(description: "settle")
+        _ = XCTWaiter.wait(for: [wait], timeout: seconds)
+    }
+}

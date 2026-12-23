@@ -40,7 +40,7 @@ struct ReportsView: View {
                             LoansEntryCard()
                             if snap.summary.transactionCount == 0 {
                                 Text("No \(currency) transactions in this period.")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
                                     .frame(maxWidth: .infinity).card()
                             } else {
                                 incomeVsExpenses(snap)
@@ -52,11 +52,12 @@ struct ReportsView: View {
                             comparisonSection(snap.monthOverMonth)
                             yearToDateSection(snap.yearToDate)
                             Text("Net cash flow is income minus expenses for the period. It is not your bank balance or net worth. Transfers, including credit-card payments, are not counted. When you confirm what a transaction was for, loan principal, money you lent or borrowed, reimbursements and moves between your own accounts are left out of income and expenses.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(Theme.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal)
                         .padding(.bottom, Theme.spacing)
+                        .motion(.content, value: model.period)
                     }
                 }
             }
@@ -74,8 +75,8 @@ struct ReportsView: View {
             }
             .pickerStyle(.menu)
             if model.period == .custom {
-                DatePicker("From", selection: $model.customStart, displayedComponents: .date)
-                DatePicker("To", selection: $model.customEnd, displayedComponents: .date)
+                DateRow("From", date: $model.customStart)
+                DateRow("To", date: $model.customEnd)
             }
         }
         .card()
@@ -85,14 +86,14 @@ struct ReportsView: View {
         let lastDay = s.range.end.addingTimeInterval(-1)
         return VStack(alignment: .leading, spacing: 10) {
             Text("\(s.range.start.formatted(date: .abbreviated, time: .omitted)) – \(lastDay.formatted(date: .abbreviated, time: .omitted))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.textSecondary)
             row("Income", s.summary.incomeMinorUnits, Theme.income)
             row("Expenses", s.summary.expenseMinorUnits, Theme.expense)
             Divider()
-            row("Net cash flow", s.summary.netCashFlowMinorUnits, .primary).fontWeight(.semibold)
+            row("Net cash flow", s.summary.netCashFlowMinorUnits, Theme.textPrimary).fontWeight(.semibold)
             if s.summary.excludedOtherCurrencyCount > 0 {
                 Text("Not included: \(s.summary.excludedOtherCurrencyCount.counted("transaction")) in other currencies.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
         .card()
@@ -125,10 +126,10 @@ struct ReportsView: View {
                 VStack(spacing: 10) {
                     ForEach(Array(s.topMerchants.enumerated()), id: \.element.id) { i, m in
                         HStack {
-                            Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18)
+                            Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.textSecondary).frame(width: 18)
                             VStack(alignment: .leading) {
                                 Text(m.name).lineLimit(1)
-                                Text("\(m.count) transaction\(m.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                                Text("\(m.count) transaction\(m.count == 1 ? "" : "s")").font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             Text(CurrencyMath.format(m.minorUnits, currencyCode: currency)).monospacedDigit()
@@ -162,13 +163,9 @@ struct ReportsView: View {
             VStack(spacing: 10) {
                 row("Income", s.incomeMinorUnits, Theme.income)
                 row("Expenses", s.expenseMinorUnits, Theme.expense)
-                row("Net cash flow", s.netCashFlowMinorUnits, .primary)
+                row("Net cash flow", s.netCashFlowMinorUnits, Theme.textPrimary)
                 if let ratio = s.expenseToIncomeRatio {
-                    HStack {
-                        Text("Spent of income")
-                        Spacer()
-                        Text(ratio.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
-                    }
+                    AmountRow(label: "Spent of income", amount: ratio.formatted(.percent.precision(.fractionLength(0))), labelStyle: Theme.textPrimary)
                 }
             }
         }
@@ -185,16 +182,11 @@ struct ReportsView: View {
     }
 
     private func emptyLine(_ text: String) -> some View {
-        Text(text).font(.subheadline).foregroundStyle(.secondary)
+        Text(text).font(.subheadline).foregroundStyle(Theme.textSecondary)
     }
 
     private func row(_ label: String, _ minor: Int64, _ tint: Color) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            Text(CurrencyMath.format(minor, currencyCode: currency)).monospacedDigit().foregroundStyle(tint)
-        }
-        .accessibilityElement(children: .combine)
+        AmountRow(label: label, amount: CurrencyMath.format(minor, currencyCode: currency), amountStyle: tint, labelStyle: Theme.textPrimary)
     }
 
     private func comparisonRow(_ label: String, current: Int64, previous: Int64, change: Decimal?, higherIsGood: Bool) -> some View {
@@ -204,14 +196,14 @@ struct ReportsView: View {
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                Text("Last month \(CurrencyMath.format(previous, currencyCode: currency))").font(.caption).foregroundStyle(.secondary)
+                Text("Last month \(CurrencyMath.format(previous, currencyCode: currency))").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(CurrencyMath.format(current, currencyCode: currency)).monospacedDigit()
                 Label(changeText, systemImage: isUp ? "arrow.up.right" : "arrow.down.right")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(good == nil ? Color.secondary : (good! ? Theme.income : Theme.expense))
+                    .foregroundStyle(good == nil ? Theme.textSecondary : (good! ? Theme.income : Theme.expense))
                     .labelStyle(.titleAndIcon)
             }
         }

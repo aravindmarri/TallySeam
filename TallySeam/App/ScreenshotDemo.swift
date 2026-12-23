@@ -16,19 +16,30 @@ enum ScreenshotDemo {
     /// App Store screenshots, so their figures stay as they were.
     static let moneyArgument = "--tallyseam-screenshots-money"
 
+    /// With the demo argument: keep the hidden amounts of the launch before.
+    static let keepPrivacyArgument = "--tallyseam-screenshots-keep-privacy"
+
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
     @MainActor
-    static func makeContainer(now: Date = .now) throws -> AppContainer {
+    static func makeContainer(now: Date = .now, engagement: DemoEngagement? = .requested, widgets: DemoWidgets? = .requested,
+                              share: DemoShare? = .requested, entry: DemoEntry? = .requested) throws -> AppContainer {
         let persistence = try PersistenceService(inMemory: true)
         try persistence.seedDefaultsIfNeeded()
         let settings = try persistence.settings()
         settings.preferredCurrencyCode = "USD"
-        settings.requireBiometricUnlock = false
+        let calendar = Calendar.current
+        settings.requireBiometricUnlock = engagement == .locked || widgets == .locked || entry?.isLocked == true
+        if let day = engagement?.firstDayOfWeek(now, calendar: calendar) { settings.firstDayOfWeek = day }
         settings.preferredAppearance = ProcessInfo.processInfo.arguments.contains(darkArgument) ? .dark : .light
         try persistence.context.save()
+
+        // Every demo launch starts with amounts shown, unless a test checks that hiding them is remembered.
+        if !ProcessInfo.processInfo.arguments.contains(keepPrivacyArgument) { DisplayPrivacy().reset() }
+
+        DemoWidgets.choose(widgets)
 
         let receiptsFolder = FileManager.default.temporaryDirectory
             .appending(path: "TallySeamScreenshots", directoryHint: .isDirectory)
@@ -39,21 +50,36 @@ enum ScreenshotDemo {
         achievementPreferences.setCelebrationsEnabled(false)
         let container = AppContainer(persistence: persistence,
                                      receiptStorage: ReceiptStorageService(rootURL: receiptsFolder),
+                                     authenticator: engagement?.authenticator ?? widgets?.authenticator ?? entry?.authenticator
+                                         ?? LocalDeviceAuthenticator(),
                                      onboardingStore: OnboardingStore(defaults: defaults),
-                                     notificationScheduler: SilentNotificationScheduler(),
-                                     achievementPreferences: achievementPreferences)
-        let data = ScreenshotDemoData(app: container, calendar: container.finance.calendar, now: now)
+                                     notificationScheduler: engagement?.scheduler ?? SilentNotificationScheduler(),
+                                     reminderDefaults: DemoEngagement.defaults(for: engagement, now: now, calendar: calendar),
+                                     achievementPreferences: achievementPreferences,
+                                     shareHandover: DemoShare.handover(share, now: now, calendar: calendar))
+        let shownAt = engagement?.shownAt(now, calendar: calendar) ?? now
+        let data = ScreenshotDemoData(app: container, calendar: container.finance.calendar, now: shownAt, engagement: engagement)
         try data.insertAll()
+        if ScreenshotDemoYear.isRequested { try ScreenshotDemoYear(app: container, calendar: container.finance.calendar, now: shownAt).insert() }
+        try widgets?.changeRecords(in: container)
+        if let engagement {
+            try engagement.addRecords(to: container, now: shownAt, calendar: calendar)
+            container.engagement.clock = { shownAt }
+        }
+        try DemoRecords.requested?.addRecords(to: container, now: now, calendar: container.finance.calendar)
         container.onboarding = nil
         container.selectedTab = .home
+        if let entry { Task { try await entry.run(now: now, calendar: calendar) } }
         return container
     }
 }
 
 /// Never asks for notification permission and never schedules anything.
 struct SilentNotificationScheduler: NotificationScheduling {
-    func authorization() async -> ReminderAuthorization { .notDetermined }
-    func requestAuthorization() async -> Bool { false }
+    /// What the settings show: allowed, or never asked.
+    var isAllowed = false
+    func authorization() async -> ReminderAuthorization { isAllowed ? .allowed : .notDetermined }
+    func requestAuthorization() async -> Bool { isAllowed }
     func pendingIdentifiers() async -> [String] { [] }
     func removePending(_ identifiers: [String]) async {}
     func deliveredIdentifiers() async -> [String] { [] }
@@ -114,6 +140,8 @@ private struct ScreenshotDemoData {
     let app: AppContainer
     let calendar: Calendar
     let now: Date
+    /// A state of Smart Check-Ins that needs a few records more or less.
+    var engagement: DemoEngagement?
 
     private var context: ModelContext { app.persistence.context }
     private var today: Date { calendar.startOfDay(for: now) }
@@ -161,7 +189,7 @@ private struct ScreenshotDemoData {
     /// one never stops the demo.
     private func insertMomentum() {
         let todayKey = DayKey(now, calendar: calendar)
-        for daysAgo in [1, 2, 3, 5, 6] {
+        for daysAgo in engagement?.reviewedDaysAgo(now, calendar: calendar) ?? [1, 2, 3, 5, 6] {
             let day = todayKey.adding(days: -daysAgo)
             if (try? app.dailyReviews.confirm(.allRecorded, day: day, today: todayKey, calendar: calendar, now: now)) == nil {
                 _ = try? app.dailyReviews.confirm(.noSpending, day: day, today: todayKey, calendar: calendar, now: now)
@@ -253,7 +281,7 @@ private struct ScreenshotDemoData {
         let investments: [Int64] = [1_850_000, 1_792_000, 1_738_500]
         let debt: [Int64] = [64_000, 61_250, 58_840]
         var snapshots: [MonthlySnapshot] = []
-        for monthsAgo in 0..<3 {
+        for monthsAgo in 0..<3 where monthsAgo > 0 || engagement?.skipsThisMonthsBalances != true {
             let recorded: Date = min(date(day: 1, monthsAgo: monthsAgo, hour: 9) ?? now, now)
             snapshots.append(MonthlySnapshot(month: SnapshotMonth.key(for: recorded, calendar: calendar), currencyCode: "USD",
                                              cashMinorUnits: cash[monthsAgo], bankMinorUnits: bank[monthsAgo],
@@ -268,7 +296,7 @@ private struct ScreenshotDemoData {
     private func makeTransactions(categoryIds: [String: UUID], methods: DemoMethods, bills: DemoBills) -> [TransactionRecord] {
         var records: [TransactionRecord] = []
         let start = firstDay
-        let end = now
+        let end = engagement?.leavesTodayEmpty == true ? today.addingTimeInterval(-1) : now
 
         func add(_ when: Date?, _ amount: Int64, title: String, merchant: String? = nil, type: TransactionType,
                  category: String? = nil, method: DemoMethodKind, bill: RecurringBill? = nil, isRefund: Bool = false,
@@ -316,6 +344,9 @@ private struct ScreenshotDemoData {
             method: .checking)
         add(date(day: 19, monthsAgo: 1, hour: 14), 2_499, title: "Return", merchant: "Maple Home Goods", type: .expense,
             category: "Shopping", method: .credit, isRefund: true)
+        if engagement?.addsLunchToday == true {
+            add(date(daysAgo: 0, hour: 12), 1_450, title: "Lunch", merchant: "Noodle House", type: .expense, category: "Restaurants", method: .credit)
+        }
 
         // Everyday purchases, counted back from today so the current month always has recent spending.
         let maxDaysAgo: Int = calendar.dateComponents([.day], from: start, to: today).day ?? 90

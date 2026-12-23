@@ -61,7 +61,7 @@ struct SavingsGoalsView: View {
         let progress = goals.map { SavingsPlanService.progress($0.record, contributions: records, now: .now, calendar: calendar) }
         let active = progress.filter { $0.goal.archivedAt == nil }
         let archived = progress.filter { $0.goal.archivedAt != nil }
-        List {
+        BrandList {
             if goals.isEmpty {
                 Section {
                     ContentUnavailableView {
@@ -100,7 +100,7 @@ struct SavingsGoalsView: View {
             }
             Section {
                 Text("Goals record what you put aside. They aren't transactions and don't change your income, spending or budgets. Record money moved to a savings account as a transfer, as usual.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
         .brandScreen()
@@ -123,7 +123,7 @@ struct SavingsGoalsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Emergency Fund", systemImage: "shield.lefthalf.filled").font(.headline)
                         Text("You spent \(s.averageMonthlySpendingMinorUnits.money(s.currencyCode)) a month on average over the last \(s.monthsUsed) months. Three months of that is \(s.threeMonthsMinorUnits.money(s.currencyCode)); six months is \(s.sixMonthsMinorUnits.money(s.currencyCode)).")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                     Button("Start an Emergency Fund") {
@@ -155,7 +155,7 @@ struct GoalRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(progress.goal.title).font(.headline)
                 Text("\(progress.savedMinorUnits.money(code)) of \(progress.goal.targetMinorUnits.money(code))")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             if progress.isReached {
@@ -200,17 +200,20 @@ struct GoalDetailView: View {
 
     private func content(_ p: GoalProgress) -> some View {
         let code = p.goal.currencyCode
-        return List {
+        return BrandList {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(p.goal.kind.title).font(.subheadline).foregroundStyle(.secondary)
+                    Text(p.goal.kind.title).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     Text(p.savedMinorUnits.money(code))
                         .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
-                        .contentTransition(.numericText())
+                        .amountLine()
+                        .amountTransition()
+                        .motion(.value, value: p.savedMinorUnits)
                     ProgressView(value: p.fraction).tint(p.isReached ? Theme.income : Theme.brand)
+                        .motion(.chart, value: p.fraction)
                     Text(p.isReached ? "Target of \(p.goal.targetMinorUnits.money(code)) reached"
                          : "\(p.remainingMinorUnits.money(code)) to go of \(p.goal.targetMinorUnits.money(code))")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
@@ -218,7 +221,7 @@ struct GoalDetailView: View {
                     Button { adding = .add(goalId: p.id, currencyCode: code) } label: { Label("Add Money", systemImage: "plus.circle.fill") }
                         .buttonStyle(.borderedProminent)
                     Button { adding = .withdraw(goalId: p.id, currencyCode: code) } label: { Label("Take Out", systemImage: "minus.circle") }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.quiet)
                         .disabled(p.savedMinorUnits == 0)
                 }
                 .tint(Theme.brand)
@@ -243,7 +246,7 @@ struct GoalDetailView: View {
             }
             Section {
                 if contributions.isEmpty {
-                    Text("Nothing recorded yet.").foregroundStyle(.secondary)
+                    Text("Nothing recorded yet.").foregroundStyle(Theme.textSecondary)
                 }
                 ForEach(contributions) { c in
                     LabeledContent {
@@ -253,7 +256,7 @@ struct GoalDetailView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(GoalText.day(c.date, calendar: calendar))
-                            if !c.note.isEmpty { Text(c.note).font(.caption).foregroundStyle(.secondary) }
+                            if !c.note.isEmpty { Text(c.note).font(.caption).foregroundStyle(Theme.textSecondary) }
                         }
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -342,7 +345,7 @@ struct GoalEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField(kind == .emergencyFund ? "Name, such as Emergency fund" : "Name, such as Summer trip", text: $title)
                     Picker("Kind", selection: $kind) {
@@ -356,7 +359,7 @@ struct GoalEditorView: View {
                 Section {
                     Toggle("Target Date", isOn: $hasDate)
                     if hasDate {
-                        DatePicker("Reach By", selection: $date, in: Date.now..., displayedComponents: .date)
+                        DateRow("Reach By", date: $date, in: Date.now...)
                     }
                 }
                 Section("Symbol") {
@@ -366,9 +369,11 @@ struct GoalEditorView: View {
                                 Image(systemName: s)
                                     .frame(width: 36, height: 36)
                                     .background(Circle().fill(symbol == s ? Theme.brand.opacity(0.2) : Color.clear))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(s)
+                            .accessibilityLabel(CategoryEditorView.symbolName(s))
                             .accessibilityAddTraits(symbol == s ? .isSelected : [])
                         }
                     }
@@ -453,10 +458,10 @@ struct ContributionEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     TextField("Amount", text: $amountText).keyboardType(.decimalPad).focused($focused).monospacedDigit()
-                    DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    DateRow("Date", date: $date, in: ...Date.now)
                     TextField("Note (optional)", text: $note)
                 } footer: {
                     Text(isWithdrawal ? "Notes money taken out of this goal, in \(currency)."
@@ -542,15 +547,15 @@ struct CashFlowForecastView: View {
         let f = CashFlowForecastService.forecast(records: records, bills: bills.map(\.forecastInput), goalPlansPerMonthMinorUnits: goalPlans,
                                                  currencyCode: currency, now: .now, calendar: calendar, monthsAhead: months, scenario: scenario,
                                                  loanPaymentsWithReminder: loanPaymentsWithReminder)
-        List {
+        BrandList {
             Section {
                 Label("Projection, not a record", systemImage: "chart.line.uptrend.xyaxis").font(.headline)
                 if f.hasHistory {
                     Text("Based on your average income of \(f.averageIncomeMinorUnits.money(currency)) and everyday spending of \(f.averageEverydaySpendingMinorUnits.money(currency)) a month over the last \(f.basedOnMonths) complete \(f.basedOnMonths == 1 ? "month" : "months"), plus the bills you've set up.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 } else {
                     Text("There's no income or spending recorded in the last three complete months, so only bills are shown.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 Picker("Months", selection: $months) {
                     Text("3 months").tag(3)
@@ -568,7 +573,7 @@ struct CashFlowForecastView: View {
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
                         .foregroundStyle(Theme.brand)
                 }
-                .frame(height: 200)
+                .chartFrame(height: 200)
                 .accessibilityLabel("Projected cash flow")
                 .accessibilityValue(f.months.last.map { "Running total after \(f.months.count) months: \($0.cumulativeMinorUnits.money(currency))" } ?? "")
             } header: {
@@ -598,7 +603,7 @@ struct CashFlowForecastView: View {
                                 .monospacedDigit().foregroundStyle(m.netMinorUnits >= 0 ? Theme.income : Theme.expense)
                         }
                         Text("Income \(m.incomeMinorUnits.money(currency)) · everyday \(m.everydaySpendingMinorUnits.money(currency)) · bills \(m.billsMinorUnits.money(currency))\(m.goalsMinorUnits > 0 ? " · goals \(m.goalsMinorUnits.money(currency))" : "")\(m.oneOffMinorUnits > 0 ? " · one-off \(m.oneOffMinorUnits.money(currency))" : "")")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -608,7 +613,7 @@ struct CashFlowForecastView: View {
                     if f.otherCurrencyBillCount > 0 { Text("\(f.otherCurrencyBillCount) bills in other currencies aren't included.") }
                     if f.billsWithoutAmount > 0 { Text("\(f.billsWithoutAmount) bills without an expected amount aren't included.") }
                 }
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
         .brandScreen()

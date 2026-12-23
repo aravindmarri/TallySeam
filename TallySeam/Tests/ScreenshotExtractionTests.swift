@@ -748,7 +748,8 @@ final class ScreenshotExtractionTests: XCTestCase {
         XCTAssertTrue(FinancialCaptureSource.screenshot.isAvailable)
         XCTAssertTrue(FinancialCaptureSource.voice.isAvailable, "Phase 9 Tally Voice")
         XCTAssertTrue(FinancialCaptureSource.shortcutsPayment.isAvailable, "Phase 10 Tally Tap")
-        for later in [FinancialCaptureSource.siri, .appIntent, .shareSheet, .watch] {
+        XCTAssertTrue(FinancialCaptureSource.siri.isAvailable, "the Add an Entry action")
+        for later in [FinancialCaptureSource.appIntent, .shareSheet, .watch] {
             XCTAssertFalse(later.isAvailable, "\(later) is a later phase")
         }
     }

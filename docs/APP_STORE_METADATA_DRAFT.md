@@ -1,13 +1,17 @@
 # App Store metadata drafts (Momentum)
 
+> **Note, 23 December 2026.** `appstore/metadata/en-US/` and `appstore/review_notes.txt` now describe version 2.3, with Momentum,
+> the widgets, the Apple Watch app, sharing, and Siri and Shortcuts. Use those files. This page keeps the earlier drafts, for
+> their longer wording.
+
 Drafts for the first release that includes Momentum (Phases 1–20). **Not in `appstore/metadata/`** on purpose: the
 shipped files describe the build that was last checked, and `tools/check_app_store.py` validates them. Copy a draft
 into `appstore/metadata/en-US/` only after the release build passes the device tests in
 [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) and [MOMENTUM.md](MOMENTUM.md). Lengths were counted with
 Python; App Store Connect's own count is the one that matters.
 
-Rules followed: no real company names, no claims about features that aren't in the app (widgets and the Apple Watch
-app are not embedded yet, so they are not mentioned), no financial-advice language, and amounts are always described
+Rules followed: no real company names, no claims about features that aren't in the app (the widgets and the Apple Watch app
+became part of it in 2.3, so these drafts don't mention them), no financial-advice language, and amounts are always described
 as calculated from the user's own records.
 
 ## Promotional text (136 of 170 characters)

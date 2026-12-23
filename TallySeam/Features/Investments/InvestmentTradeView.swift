@@ -65,7 +65,7 @@ struct InvestmentTradeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     Picker("Trade", selection: $side) {
                         ForEach(InvestmentTrade.Side.allCases) { Text($0.title).tag($0) }
@@ -143,10 +143,10 @@ struct InvestmentTradeView: View {
                     if after.shareMicros > 0 {
                         LabeledContent("Average cost per share", value: CurrencyMath.format(after.averageCostMinorUnits, currencyCode: tradeCurrency))
                     } else {
-                        Text("Every share is sold, so the holding is removed.").foregroundStyle(.secondary)
+                        Text("Every share is sold, so the holding is removed.").foregroundStyle(Theme.textSecondary)
                     }
                     Text("Your checking and other accounts, spending and income don't change: the money was moved into the investment account earlier.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                 case .failure(let e):
                     Label(e.errorDescription ?? "", systemImage: "exclamationmark.circle").foregroundStyle(Theme.warning)
                 }

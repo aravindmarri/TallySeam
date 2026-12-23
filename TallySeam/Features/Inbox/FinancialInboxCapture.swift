@@ -13,6 +13,8 @@ struct FinancialInboxCapture: Equatable {
         var data: Data
         /// The session file it came from, removed from the list once the receipt is saved.
         var fileId: UUID?
+        /// The shared file it came from (SharedItemsCenter), which leaves the hand-over once the receipt is saved.
+        var sharedId: UUID?
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
 
@@ -68,6 +70,16 @@ struct FinancialInboxCaptureModifier: ViewModifier {
             .sheet(isPresented: presenting(.shortcutsPayment)) {
                 NavigationStack { TallyTapSettingsView(showsDoneButton: true) }
             }
+            // Payments are noted on the watch itself; from the inbox this says how, and whether the watch is connected.
+            .sheet(isPresented: presenting(.watch)) {
+                NavigationStack { AppleWatchSettingsView(showsDoneButton: true) }
+            }
+            // Sharing starts in another app, so from here it is explained, with what is already waiting.
+            .sheet(isPresented: presenting(.shareSheet)) { ShareGuideView() }
+            // Siri and Shortcuts start outside TallySeam, so this explains what to say.
+            .sheet(isPresented: presenting(.appIntent)) {
+                NavigationStack { SiriEntryGuideView(showsDoneButton: true) }
+            }
             .fileImporter(isPresented: presenting(.files), allowedContentTypes: DocumentFormat.importableTypes, allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
@@ -88,7 +100,7 @@ struct FinancialInboxCaptureModifier: ViewModifier {
             .onChange(of: capture.image) { _, request in
                 guard let request else { return }
                 capture.image = nil
-                Task { await process(request.data, fileId: request.fileId) }
+                Task { await process(request.data, fileId: request.fileId, sharedId: request.sharedId) }
             }
             .onChange(of: scanner.isProcessing) { _, busy in capture.isProcessing = busy }
             .sheet(item: $review) { ReceiptReviewView(state: $0) }
@@ -126,20 +138,24 @@ struct FinancialInboxCaptureModifier: ViewModifier {
 
     /// Reads the image on this iPhone, saves it as a pending receipt, then opens the review. If saving
     /// for later fails, the review still opens as a new import so nothing is lost silently.
-    private func process(_ data: Data, fileId: UUID?) async {
+    private func process(_ data: Data, fileId: UUID?, sharedId: UUID? = nil) async {
+        app.isReadingReceipt = true
+        defer { app.isReadingReceipt = false }
         let recent = try? QuickCaptureLoader.load(context: app.persistence.context, limit: 500)
         await scanner.process(imageData: data, currencyCode: currency, recognizer: app.textRecognizer, suggester: app.categorySuggester,
                               categories: recent?.categories.map(\.option) ?? [], history: recent?.records ?? [])
         if let message = scanner.errorMessage {
             scanner.errorMessage = nil
             errorMessage = message
+            if let sharedId { app.sharedItems.failed(sharedId, message) }
             return
         }
         guard var state = scanner.review else { return }
         scanner.review = nil
         do {
-            state.storedReceiptId = try app.receipts.savePending(state.receipt)
+            state.storedReceiptId = try app.receipts.savePending(state.receipt, id: sharedId)
             if let fileId { app.importCenter.remove(fileId) }
+            if let sharedId { app.sharedItems.remove(sharedId) }
         } catch {
             errorMessage = "The receipt couldn't be saved for later. You can still review it and save it now."
         }

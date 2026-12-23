@@ -27,7 +27,7 @@ struct StatementPreviewView: View {
 
     var body: some View {
         let p = preview.wrappedValue
-        Form {
+        BrandForm {
             documentSection(p)
             accountSection
             periodSection
@@ -99,7 +99,7 @@ struct StatementPreviewView: View {
             }
             if !accounts.isEmpty {
                 LabeledContent("Matches account") {
-                    Text(matchingAccountName ?? "None yet").foregroundStyle(.secondary)
+                    Text(matchingAccountName ?? "None yet").foregroundStyle(Theme.textSecondary)
                 }
             }
         } header: {
@@ -214,13 +214,13 @@ struct StatementPreviewView: View {
     private func linesSection(_ p: StatementPreview) -> some View {
         Section("Transactions (\(p.parse.lines.count))") {
             if p.parse.lines.isEmpty {
-                Text("No transaction lines were found.").foregroundStyle(.secondary)
+                Text("No transaction lines were found.").foregroundStyle(Theme.textSecondary)
             }
             ForEach(p.parse.lines) { line in
                 Button { editingLine = .line(line) } label: {
                     StatementLineRow(line: line, currencyCode: p.header.currencyCode)
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.textPrimary)
             }
         }
     }
@@ -230,7 +230,7 @@ struct StatementPreviewView: View {
             ForEach(p.parse.issues) { issue in
                 Button { editingLine = .issue(issue) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(issue.text).font(.callout.monospaced()).lineLimit(2).foregroundStyle(.primary)
+                        Text(issue.text).font(.callout.monospaced()).lineLimit(2).foregroundStyle(Theme.textPrimary)
                         Text("Page \(issue.page), line \(issue.line): \(issue.reason). Tap to enter it by hand.")
                             .font(.caption).foregroundStyle(Theme.warning)
                     }
@@ -274,7 +274,7 @@ struct StatementLineRow: View {
                 Spacer()
                 Text((line.direction == .moneyIn ? "+" : "−") + CurrencyMath.format(line.amountMinorUnits, currencyCode: currencyCode))
                     .monospacedDigit()
-                    .foregroundStyle(line.direction == .moneyIn ? Theme.income : .primary)
+                    .foregroundStyle(line.direction == .moneyIn ? Theme.income : Theme.textPrimary)
             }
             HStack(spacing: 6) {
                 Text(line.transactionDate.formatted(date: .abbreviated, time: .omitted))
@@ -283,7 +283,7 @@ struct StatementLineRow: View {
                 if line.isPending { Text("· Pending").foregroundStyle(Theme.warning) }
                 if line.isEdited { Text("· Edited") }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(Theme.textSecondary)
             if line.confidence < .high, let note = line.note {
                 Text(note).font(.caption).foregroundStyle(Theme.warning)
             }
@@ -300,9 +300,9 @@ struct OptionalDateRow: View {
     var body: some View {
         if let value = date {
             HStack {
-                DatePicker(title, selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
+                DateRow(title, date: Binding(get: { value }, set: { date = $0 }))
                 Button { date = nil } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -353,12 +353,12 @@ struct ExtractedTextView: View {
     let text: DocumentText
 
     var body: some View {
-        List {
+        BrandList {
             ForEach(text.pages, id: \.index) { page in
                 Section("Page \(page.index + 1)" + (page.source == .ocr ? " (OCR)" : "")) {
                     ForEach(Array(page.lines.enumerated()), id: \.offset) { n, line in
                         HStack(alignment: .top) {
-                            Text("\(n + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 28, alignment: .trailing)
+                            Text("\(n + 1)").font(.caption2.monospacedDigit()).foregroundStyle(Theme.textSecondary).frame(width: 28, alignment: .trailing)
                             Text(line).font(.caption.monospaced()).textSelection(.enabled)
                         }
                     }
@@ -422,12 +422,12 @@ struct StatementLineEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 if case .issue(let i) = route {
                     Section("Original line") { Text(i.text).font(.callout.monospaced()) }
                 }
                 Section {
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    DateRow("Date", date: $date)
                     Toggle("Posting date", isOn: $hasPostingDate)
                     if hasPostingDate { DatePicker("Posted", selection: $postingDate, displayedComponents: .date) }
                     TextField("Description", text: $description, axis: .vertical)

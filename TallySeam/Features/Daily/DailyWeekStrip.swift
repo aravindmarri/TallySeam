@@ -2,13 +2,15 @@ import SwiftUI
 
 /// Words for a currency's totals. Each currency on its own line; never added together.
 enum DailyTotalsText {
-    static func compact(_ t: DailyCurrencyTotals) -> String {
+    /// `hidesIncome` leaves the income out: Home shows this line, and income can be hidden there.
+    static func compact(_ t: DailyCurrencyTotals, hidesIncome: Bool = false) -> String {
         var parts: [String] = []
         if t.spentMinorUnits > 0 || t.refundMinorUnits > 0 {
             parts.append("Spent " + CurrencyMath.format(t.netSpentMinorUnits, currencyCode: t.currencyCode))
         }
         if t.incomeMinorUnits > 0 || t.reversalMinorUnits > 0 {
-            parts.append("Income " + CurrencyMath.format(t.netIncomeMinorUnits, currencyCode: t.currencyCode))
+            let income = CurrencyMath.format(t.netIncomeMinorUnits, currencyCode: t.currencyCode)
+            parts.append("Income " + (hidesIncome ? DisplayPrivacy.spokenMask : income))
         }
         if t.transferMinorUnits > 0 {
             parts.append("Moved " + CurrencyMath.format(t.transferMinorUnits, currencyCode: t.currencyCode))
@@ -29,7 +31,7 @@ struct DailyWeekStrip: View {
             ForEach(days) { s in
                 Button { if s.day <= today { open(s.day) } } label: {
                     VStack(spacing: 4) {
-                        Text(weekdayLetter(s.day)).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                        Text(weekdayLetter(s.day)).font(.caption2.weight(.medium)).foregroundStyle(Theme.textSecondary)
                         DailyDayMark(state: s.state, isToday: s.day == today, size: 26)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)

@@ -85,7 +85,7 @@ struct CatchUpWelcomeView: View {
                 .tint(Theme.brand)
                 .accessibilityLabel("Session progress")
                 .accessibilityValue("\(progress.reviewed) of \(progress.selectedDays) days reviewed")
-            Text(progress.summary).font(.caption).foregroundStyle(.secondary)
+            Text(progress.summary).font(.caption).foregroundStyle(Theme.textSecondary)
             Button {
                 app.catchUp.resume()
                 path = [.session]
@@ -101,20 +101,20 @@ struct CatchUpWelcomeView: View {
     private func header(_ o: CatchUpSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(o.headline).font(.largeTitle.weight(.bold))
-            Text(o.message).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(o.message).font(.body).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func summary(_ o: CatchUpSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What's waiting").font(.headline)
+            Text("What's waiting").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(o.tasks) { task in
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: task.systemImage).foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
+                    Image(systemName: task.systemImage).foregroundStyle(Theme.brand).frame(minWidth: 24).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(task.title).font(.subheadline.weight(.semibold))
-                        Text(task.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(task.detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -122,7 +122,7 @@ struct CatchUpWelcomeView: View {
             if o.inbox.undated > 0 {
                 Text(o.inbox.undated == 1 ? "1 inbox item has no date, so it isn't tied to any day."
                      : "\(o.inbox.undated) inbox items have no date, so they aren't tied to any day.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .card()
@@ -130,7 +130,7 @@ struct CatchUpWelcomeView: View {
 
     private func recommendations(_ o: CatchUpSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Suggested next steps").font(.headline)
+            Text("Suggested next steps").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(o.recommendations) { r in
                 CatchUpRecommendationRow(recommendation: r, calendar: calendar) { perform($0) }
             }
@@ -140,7 +140,7 @@ struct CatchUpWelcomeView: View {
 
     private func paths(_ o: CatchUpSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Ways to catch up").font(.headline)
+            Text("Ways to catch up").font(.headline).accessibilityAddTraits(.isHeader)
             pathButton("Import a Statement", detail: "Pick a bank or card statement. It's read on this iPhone, and you finish importing it in your Financial Inbox.",
                        systemImage: "doc.badge.plus") { capture.start(.files) }
             if app.importCenter.isReading || o.inbox.files > 0 {
@@ -172,7 +172,7 @@ struct CatchUpWelcomeView: View {
             if let start = o.trackingStart {
                 Text("Catch-up starts from \(CatchUpText.dayTitle(start.day, calendar: calendar)).").font(.subheadline)
                 Text(start.explanation + " Only the last \(TallyCatchUpConfig().suggestionWindowDays) days are suggested; you can choose older days yourself.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Catch-up starts once you've recorded or reviewed something.").font(.subheadline)
             }
@@ -188,13 +188,13 @@ struct CatchUpWelcomeView: View {
 
     private func pathLabel(_ title: String, detail: String, systemImage: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: systemImage).font(.title3).foregroundStyle(Theme.brand).frame(width: 28).accessibilityHidden(true)
+            Image(systemName: systemImage).font(.title3).foregroundStyle(Theme.brand).frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .padding(.vertical, 6)
         .frame(minHeight: 44)
@@ -238,16 +238,16 @@ struct CatchUpRecommendationRow: View {
 
     private var label: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: recommendation.systemImage).foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: recommendation.systemImage).foregroundStyle(Theme.brand).frame(minWidth: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(recommendation.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.brand)
                 if case .reviewDays(let range) = recommendation.action {
                     Text(CatchUpText.rangeTitle(range, calendar: calendar)).font(.caption.weight(.medium))
                 }
-                Text(recommendation.reason).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(recommendation.reason).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .padding(10)
         .frame(minHeight: 44)
@@ -265,19 +265,19 @@ struct CatchUpStatementCoverageCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Imported statements for these days").font(.headline)
+            Text("Imported statements for these days").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(coverage) { c in
                 NavigationLink { StatementDetailView(statementId: c.statement.id) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: FinancialInboxSource.statement.systemImage).foregroundStyle(Theme.brand).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.statement.displayName).font(.subheadline.weight(.semibold))
-                            Text(CatchUpText.lines(c.lines)).font(.caption).foregroundStyle(.secondary)
+                            Text(CatchUpText.lines(c.lines)).font(.caption).foregroundStyle(Theme.textSecondary)
                             Text(c.statement.hasOpenWork ? "Still needs a look before it's reconciled." : "Nothing left to decide on it.")
-                                .font(.caption).foregroundStyle(c.statement.hasOpenWork ? Theme.warning : .secondary)
+                                .font(.caption).foregroundStyle(c.statement.hasOpenWork ? Theme.warning : Theme.textSecondary)
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -286,7 +286,7 @@ struct CatchUpStatementCoverageCard: View {
                 .buttonStyle(.plain)
             }
             Text("A statement covers one account. Cash, other cards and pending payments may not be on it, so a day isn't complete just because it appears here.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .card()
     }
@@ -340,10 +340,10 @@ struct CatchUpRangePicker: View {
     }
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Text("TallySeam shows each day's records and you decide. Days aren't marked reviewed for you, and an empty day is never counted as a day without spending.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             Section {
                 ForEach(presets) { preset in
@@ -361,8 +361,8 @@ struct CatchUpRangePicker: View {
                 if presets.isEmpty { Text("Catch-up counts from today, so there are no earlier days in a quick range. Choose a custom range below.") }
             }
             Section {
-                DatePicker("From", selection: $customFrom, in: ...Date.now, displayedComponents: .date)
-                DatePicker("Through", selection: $customThrough, in: ...Date.now, displayedComponents: .date)
+                DateRow("From", date: $customFrom, in: ...Date.now)
+                DateRow("Through", date: $customThrough, in: ...Date.now)
                 if let range = customRange {
                     LabeledContent(CatchUpText.rangeTitle(range, calendar: calendar)) {
                         Text(customOpen.map(openText) ?? "…")
@@ -429,9 +429,9 @@ struct CatchUpStartDaySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
-                    DatePicker("Start from", selection: $chosen, in: ...Date.now, displayedComponents: .date)
+                    DateRow("Start from", date: $chosen, in: ...Date.now)
                 } footer: {
                     Text("Days before this aren't suggested for catch-up. They aren't marked reviewed, nothing is deleted, and you can still review them any time.")
                 }

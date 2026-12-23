@@ -48,8 +48,12 @@ final class InvestmentRepository {
         try logger.measure(.investmentSave) { try context.saveOrRollBack() }
     }
 
+    /// Records what one share is worth now. Only the price and its date change: the shares, purchase price and cost stay
+    /// as they are, past check-ins aren't touched, and no transaction is created. Entering the same price again confirms
+    /// it, so the date still moves. A price that is refused, or a save that fails, leaves the holding as it was.
     func updatePrice(_ i: Investment, currentPriceMinorUnits: Int64, now: Date = .now) throws {
-        guard currentPriceMinorUnits >= 0 else { throw InvestmentError.invalidPrice }
+        // The same limits a backup checks, so a price that is saved can always be restored.
+        guard (0...CurrencyMath.maximumMinorUnits).contains(currentPriceMinorUnits) else { throw InvestmentError.invalidPrice }
         i.currentPriceMinorUnits = currentPriceMinorUnits
         i.priceUpdatedAt = now
         try logger.measure(.investmentSave) { try context.saveOrRollBack() }
@@ -81,9 +85,10 @@ final class InvestmentRepository {
         return s
     }
 
-    func deleteSnapshot(_ s: MonthlySnapshot) throws {
-        context.delete(s)
-        try context.saveOrRollBack()
+    /// Deletes one month's check-in in a currency. Holdings, transactions and every other month stay as they are.
+    func deleteSnapshot(month: Int, currencyCode: String) throws {
+        for s in try context.fetch(FetchDescriptor<MonthlySnapshot>()) where s.month == month && s.currencyCode == currencyCode { context.delete(s) }
+        try logger.measure(.checkInSave) { try context.saveOrRollBack() }
     }
 
     /// Records a purchase or sale made with money already in an investment account (Quick Add). Only the holding

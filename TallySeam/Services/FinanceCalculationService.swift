@@ -167,26 +167,44 @@ struct FinanceCalculationService: Sendable {
     /// Income and expenses for `count` consecutive calendar months ending with the month containing `date`, oldest first.
     func monthlyFlows(_ records: [TransactionRecord], endingWith date: Date, count: Int, currencyCode: String) -> [MonthlyFlow] {
         let lastStart = calendar.monthRange(containing: date).start
-        return (0..<max(0, count)).reversed().map { offset in
-            let range = calendar.monthRange(containing: calendar.addingMonths(-offset, to: lastStart))
-            let s = summary(of: records, in: range, currencyCode: currencyCode)
-            return MonthlyFlow(monthStart: range.start, incomeMinorUnits: s.incomeMinorUnits, expenseMinorUnits: s.expenseMinorUnits)
-        }
+        let months = (0..<max(0, count)).reversed().map { calendar.monthRange(containing: calendar.addingMonths(-$0, to: lastStart)) }
+        return flows(records, in: months.map { (month: $0.start, counted: $0) }, currencyCode: currencyCode)
     }
 
     /// Monthly flows covering an arbitrary range (every month the range touches), oldest first.
     func monthlyFlows(_ records: [TransactionRecord], in range: DateRange, currencyCode: String) -> [MonthlyFlow] {
         guard range.end > range.start else { return [] }
-        let first = calendar.monthRange(containing: range.start).start
-        let lastInstant = range.end.addingTimeInterval(-1)
-        let months = (calendar.dateComponents([.month], from: first, to: calendar.monthRange(containing: lastInstant).start).month ?? 0) + 1
-        return monthlyFlows(records, endingWith: lastInstant, count: months, currencyCode: currencyCode).map { flow in
-            // Clip the first/last month to the requested range so totals match the range summary.
-            let monthRange = calendar.monthRange(containing: flow.monthStart)
-            let clipped = DateRange(start: max(monthRange.start, range.start), end: min(monthRange.end, range.end))
-            let s = summary(of: records, in: clipped, currencyCode: currencyCode)
-            return MonthlyFlow(monthStart: flow.monthStart, incomeMinorUnits: s.incomeMinorUnits, expenseMinorUnits: s.expenseMinorUnits)
+        // The first and the last month are clipped to the requested range so totals match the range summary.
+        let months = calendar.months(in: range).map { month in
+            (month: month.start, counted: DateRange(start: max(month.start, range.start), end: min(month.end, range.end)))
         }
+        return flows(records, in: months, currencyCode: currencyCode)
+    }
+
+    /// The flows of several months in one pass over the records, by the same rules as `summary`. The months are in
+    /// order and don't overlap.
+    private func flows(_ records: [TransactionRecord], in months: [(month: Date, counted: DateRange)], currencyCode: String) -> [MonthlyFlow] {
+        var flows = months.map { MonthlyFlow(monthStart: $0.month, incomeMinorUnits: 0, expenseMinorUnits: 0) }
+        let ranges = months.map(\.counted)
+        for r in records where r.currencyCode == currencyCode && (r.transactionType == .income || r.transactionType == .expense) {
+            guard let i = Self.index(of: r.reportingDate(in: calendar), in: ranges) else { continue }
+            if r.transactionType == .income {
+                flows[i].incomeMinorUnits = flows[i].incomeMinorUnits.addingClamped(r.clampedSignedMinorUnits)
+            } else {
+                flows[i].expenseMinorUnits = flows[i].expenseMinorUnits.addingClamped(r.clampedSignedMinorUnits)
+            }
+        }
+        return flows
+    }
+
+    /// Which of `ranges` holds a date, or nil. The ranges are in order and don't overlap.
+    static func index(of date: Date, in ranges: [DateRange]) -> Int? {
+        var low = 0, high = ranges.count
+        while low < high {
+            let middle = (low + high) / 2
+            if ranges[middle].end <= date { low = middle + 1 } else { high = middle }
+        }
+        return low < ranges.count && ranges[low].contains(date) ? low : nil
     }
 
     /// The month containing `date` compared with the month before it.

@@ -459,7 +459,7 @@ final class TallyCatchUpTests: XCTestCase {
 
     func testEveryTaskAndStepHasWordsAndAnIcon() {
         var inbox = CatchUpInboxCounts()
-        inbox.receipts = 1; inbox.drafts = 1; inbox.files = 1; inbox.duplicates = 1; inbox.statements = 1
+        inbox.receipts = 1; inbox.drafts = 1; inbox.files = 1; inbox.duplicates = 1; inbox.statements = 1; inbox.sharedFiles = 1
         let r = range(key(12, 1), key(12, 9))
         let snap = TallyCatchUpService.snapshot(input(range: r, days: days(key(12, 1), key(12, 9), overrides: [key(12, 2): .needsAnotherReview(.allRecorded, .changed)]),
                                                      inbox: inbox, checkIn: "Due."))

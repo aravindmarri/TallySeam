@@ -1,4 +1,4 @@
-# Known limitations in 2.2.2
+# Known limitations in 2.3
 
 None loses data. Where the person could be surprised, the app says so.
 
@@ -19,14 +19,40 @@ None loses data. Where the person could be surprised, the app says so.
 - Net worth uses cash and bank balances from the latest check-in. Blank balances are saved as 0, after saying so.
 - Daily Tally shows what was recorded, so money lent appears there as spent; reports don't count it.
 - Finish Later does not keep "Counts in" another month. Set it again when finishing.
+- There is no yearly budget. Home's year adds up the monthly limits.
+- A holding's price is what was typed last, with its date. TallySeam never looks prices up.
+- Check Records compares records with each other. It can't know whether a balance matches the lender's, and it corrects nothing
+  itself.
 
 ## App
 
 - **With the app lock on, leaving TallySeam clears an entry that isn't saved.** The setting says so. Finish Later keeps it.
 - Closing TallySeam in the middle of an entry loses that entry.
 - After a flight, days follow the new time zone once TallySeam has been closed and opened again. Stored times are right.
-- Currency, appearance, app lock and reminder settings are not in a backup.
-- iPhone only, portrait. Widgets and the Apple Watch app are written but not included.
+- Currency, appearance, the first day of the week, Month or Year on Home, app lock, hidden amounts, reminder, Smart Check-Ins,
+  widget and Apple Watch settings are not in a backup.
+- The daily reminder is planned for a week at a time. Without opening TallySeam for a week, it stops.
+- A reminder can't know what happened after TallySeam was last open, so its words stay general.
+- iPhone only, portrait. The Apple Watch app needs the iPhone app.
+
+## Widgets, Apple Watch, sharing and Siri
+
+- **Nothing here has been tried on a physical iPhone or Apple Watch.** What only a device can show is in section 28 of
+  [DEVICE_ACCEPTANCE_TESTS.md](../DEVICE_ACCEPTANCE_TESTS.md).
+- Widgets and the watch know what TallySeam last told them. They move on by themselves for two days after TallySeam was last
+  open, then ask to open it. iOS decides when a widget is drawn again.
+- Widgets and the watch hide amounts while Hide Income, Hide Net Worth or the background choice is on, even with their own
+  Show Amounts switch on. A watch that is out of reach learns of it when it is back.
+- Control Center buttons need iOS 18. On iOS 17 the shortcuts do the same.
+- A share extension can't open its app. After sharing, the person opens TallySeam.
+- Shared files are images, PDF, CSV and text. Excel, OFX and ZIP files aren't offered. A file that isn't reviewed is deleted after
+  7 days.
+- Siri takes two steps, because a phrase can't hold free text. Siri's own speech recognition belongs to Apple and may use the
+  internet.
+- An entry said to Siri is forgotten when TallySeam isn't unlocked within five minutes.
+- A payment noted on the watch reaches the inbox only when TallySeam is opened and unlocked on the iPhone. It waits up to 7 days on
+  the watch and then up to 30 days on the iPhone.
+- The watch notes an amount, expense or income, and a few words. Category and account are added on the iPhone.
 
 ## Size
 

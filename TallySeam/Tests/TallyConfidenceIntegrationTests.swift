@@ -161,7 +161,7 @@ final class TallyConfidenceIntegrationTests: XCTestCase {
         let input = TallyConfidenceInput(period: march, today: today, calendar: cal, currencyCode: "USD", transactions: [], statementLines: [],
                                          statements: [], accounts: [], hasPaymentMethods: false, pendingReceiptCount: 0, latestCheckIn: nil)
         func key(_ generation: Int) -> TallyConfidenceModel.Key {
-            .init(generation: generation, periodStart: march.start, currencyCode: "USD", day: cal.startOfDay(for: today), transactionCount: 0, lineCount: 0)
+            .init(generation: generation, period: march, currencyCode: "USD", day: cal.startOfDay(for: today), transactionCount: 0, lineCount: 0)
         }
         model.refresh(key: key(0)) { builds += 1; return input }
         model.refresh(key: key(0)) { builds += 1; return input }

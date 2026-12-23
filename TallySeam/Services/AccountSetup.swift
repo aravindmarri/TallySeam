@@ -51,16 +51,19 @@ enum AccountSetupError: Error, Equatable, LocalizedError {
 }
 
 enum AccountSetup {
+    /// Two names are the same when only capitals or the spaces around them differ.
+    static func nameKey(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
     /// The items that will actually be created: trimmed, without empty names, without duplicates
     /// (case-insensitive) of each other or of existing payment methods. Throws if a last-four is
     /// filled in but isn't exactly four digits, so a pasted card number is never stored.
     static func itemsToCreate(_ items: [AccountSetupItem], existingNames: [String]) throws -> [AccountSetupItem] {
-        var seen = Set(existingNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var seen = Set(existingNames.map(nameKey))
         var result: [AccountSetupItem] = []
         for var item in items {
             item.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
             item.lastFour = item.lastFour.trimmingCharacters(in: .whitespaces)
-            guard !item.name.isEmpty, seen.insert(item.name.lowercased()).inserted else { continue }
+            guard !item.name.isEmpty, seen.insert(nameKey(item.name)).inserted else { continue }
             if !item.lastFour.isEmpty, PaymentMethod.sanitizedLastFour(item.lastFour) == nil {
                 throw AccountSetupError.invalidLastFour(name: item.name)
             }

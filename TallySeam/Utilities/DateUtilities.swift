@@ -33,6 +33,28 @@ extension Calendar {
         return DateRange(start: start, end: end)
     }
 
+    /// The year holding `date`, January to December. Calendars whose months are the Gregorian ones (Buddhist, Japanese)
+    /// use the Gregorian year, so a year is never cut short where an era begins; others use their own.
+    func yearRange(containing date: Date) -> DateRange {
+        let gregorian = forStoredYears
+        let years = gregorian.monthRange(containing: date) == monthRange(containing: date) ? gregorian : self
+        if let i = years.dateInterval(of: .year, for: date) { return DateRange(start: i.start, end: i.end) }
+        let start = startOfDay(for: date)
+        return DateRange(start: start, end: self.date(byAdding: .year, value: 1, to: start) ?? start)
+    }
+
+    /// The calendar months a range touches, first to last.
+    func months(in range: DateRange) -> [DateRange] {
+        var months: [DateRange] = []
+        var month = monthRange(containing: range.start)
+        while month.start < range.end {
+            months.append(month)
+            guard month.end > month.start else { break }
+            month = monthRange(containing: month.end)
+        }
+        return months
+    }
+
     func dayRange(containing date: Date) -> DateRange {
         if let i = dateInterval(of: .day, for: date) { return DateRange(start: i.start, end: i.end) }
         let start = startOfDay(for: date)

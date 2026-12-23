@@ -87,10 +87,11 @@ struct CatchUpSessionView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(CatchUpText.rangeTitle(session.range, calendar: calendar)).font(.subheadline.weight(.semibold))
             ProgressView(value: p.fractionReviewed).tint(Theme.brand)
+                .motion(.chart, value: p.fractionReviewed)
             HStack {
-                Text(p.summary).font(.caption).foregroundStyle(.secondary)
+                Text(p.summary).font(.caption).foregroundStyle(Theme.textSecondary)
                 Spacer()
-                Text("\(p.reviewed) of \(p.selectedDays) reviewed").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(p.reviewed) of \(p.selectedDays) reviewed").font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -118,7 +119,7 @@ struct CatchUpSessionView: View {
 
     private var daysSheet: some View {
         NavigationStack {
-            List {
+            BrandList {
                 if let session = app.catchUp.session {
                     ForEach(workspace.sessionDays.filter { $0.state != .future }) { d in
                         Button {
@@ -130,7 +131,7 @@ struct CatchUpSessionView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(DailyTallyWording.longDate(d.day, calendar: calendar)).font(.subheadline)
                                     Text(session.isSkipped(d.day) && d.state.isOutstanding ? "Skipped for now" : d.state.title)
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(Theme.textSecondary)
                                 }
                                 Spacer()
                                 if d.day == session.currentDay { Image(systemName: "location.fill").foregroundStyle(Theme.brand).accessibilityHidden(true) }
@@ -233,7 +234,6 @@ struct CatchUpStandaloneDayView: View {
 /// `DailyReviewModel`, `DailyReviewRules` and the repository, so the rules are the same everywhere.
 struct CatchUpDayContent: View {
     @Environment(AppContainer.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var settings: [AppSettings]
     let day: DayKey
     let workspace: CatchUpWorkspace
@@ -264,7 +264,7 @@ struct CatchUpDayContent: View {
                 if case .needsAnotherReview(_, let change) = s.state { changeNotice(change, review: s.review) }
                 if let d = model.justConfirmed { confirmedCard(d) }
                 if model.isFuture {
-                    Text("This day hasn't started yet, so there's nothing to review.").font(.subheadline).foregroundStyle(.secondary).card()
+                    Text("This day hasn't started yet, so there's nothing to review.").font(.subheadline).foregroundStyle(Theme.textSecondary).card()
                 } else {
                     DailyTotalsCard(activity: s.activity)
                     if !s.records.isEmpty { DailyRecordsCard(records: s.records) { editorRoute = .edit($0) } }
@@ -279,7 +279,7 @@ struct CatchUpDayContent: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.justConfirmed)
+        .motion(.content, value: model.justConfirmed)
         .sensoryFeedback(.success, trigger: model.confirmCount)
         .task(id: "\(generation)-\(workspace.statements.count)") { load() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in generation &+= 1 }
@@ -315,7 +315,7 @@ struct CatchUpDayContent: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(DailyTallyWording.dayTitle(day, today: model.today, calendar: calendar)).font(.title.weight(.bold))
-            Text(DailyTallyWording.longDate(day, calendar: calendar)).font(.subheadline).foregroundStyle(.secondary)
+            Text(DailyTallyWording.longDate(day, calendar: calendar)).font(.subheadline).foregroundStyle(Theme.textSecondary)
             if let s = model.summary {
                 let style = DailyDayStyle(s.state)
                 Label(session?.isSkipped == true && s.state.isOutstanding ? "Skipped for now" : s.state.title,
@@ -336,7 +336,7 @@ struct CatchUpDayContent: View {
             Text(change.explanation).font(.subheadline)
             if let at = review?.reviewedAt {
                 Text("Your earlier review from \(at.formatted(date: .abbreviated, time: .shortened)) is kept. Confirm the day again when it looks right.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .card()
@@ -369,10 +369,10 @@ struct CatchUpDayContent: View {
                 ForEach(items.prefix(4)) { item in
                     NavigationLink { FinancialInboxDetailView(itemId: item.id, model: workspace.inbox, order: items) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: item.source.systemImage).foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
+                            Image(systemName: item.source.systemImage).foregroundStyle(Theme.brand).frame(minWidth: 24).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.subheadline).lineLimit(1)
-                                Label(item.status.title, systemImage: item.status.systemImage).font(.caption).foregroundStyle(.secondary)
+                                Label(item.status.title, systemImage: item.status.systemImage).font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             if let amount = item.amountMinorUnits, let code = item.currencyCode {
@@ -389,7 +389,7 @@ struct CatchUpDayContent: View {
                     NavigationLink("Show all \(items.count)") { FinancialInboxView(day: day) }.font(.subheadline).frame(minHeight: 44)
                 }
                 Text("Only items whose payment date is known are shown here. A file imported today isn't assumed to be from today.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             .card()
         }
@@ -399,7 +399,7 @@ struct CatchUpDayContent: View {
     private var statementSection: some View {
         if let l = lines, l.total > 0 {
             VStack(alignment: .leading, spacing: 8) {
-                Text("On your imported statements").font(.headline)
+                Text("On your imported statements").font(.headline).accessibilityAddTraits(.isHeader)
                 Text(CatchUpText.lines(l)).font(.subheadline)
                 ForEach(workspace.statements.filter { l.statementIds.contains($0.id) }) { st in
                     NavigationLink { StatementDetailView(statementId: st.id) } label: {
@@ -407,7 +407,7 @@ struct CatchUpDayContent: View {
                     }
                 }
                 Text("Lines are placed by their transaction date. A statement covers one account, so cash and other cards may be missing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             .card()
         }
@@ -442,11 +442,11 @@ struct CatchUpDayContent: View {
                 } label: {
                     Label("Scan or Import", systemImage: "doc.viewfinder").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(Theme.brand)
+                .buttonStyle(.quiet).tint(Theme.brand)
                 NavigationLink { FinancialInboxView(day: day) } label: {
                     Label("Inbox Items", systemImage: "tray").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(Theme.brand)
+                .buttonStyle(.quiet).tint(Theme.brand)
             }
         }
     }
@@ -455,7 +455,7 @@ struct CatchUpDayContent: View {
         Button(action: action) {
             Label(title, systemImage: systemImage).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
         .tint(Theme.brand)
     }
 
@@ -472,7 +472,7 @@ struct CatchUpDayContent: View {
                 Button { pendingDeclaration = .noSpending } label: {
                     Text("No Spending").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(Theme.brand)
+                .buttonStyle(.quiet).tint(Theme.brand)
             }
             if allowed.contains(.noActivity) {
                 Button { pendingDeclaration = .noActivity } label: {
@@ -481,7 +481,7 @@ struct CatchUpDayContent: View {
                 .buttonStyle(.borderedProminent).tint(Theme.brand)
             }
             Text("Closing a day is your own confirmation. It doesn't verify anything with your bank, and you can still change records afterwards.")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
         }
     }
 
@@ -493,14 +493,14 @@ struct CatchUpDayContent: View {
                     Button { session.skip() } label: {
                         Text(session.isSkipped ? "Keep Skipped" : "Skip for Now").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                     .accessibilityHint("Leaves this day open and moves on. You can come back to it.")
                 }
                 if model.justConfirmed == nil, session.nextDay != nil {
                     Button { session.next() } label: {
                         Text("Next Day").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                     .accessibilityHint("Moves to the next day without changing this one.")
                 }
             }
@@ -513,6 +513,7 @@ struct CatchUpDayContent: View {
     private func confirm(_ d: DailyDeclaration) {
         if let confirmation = model.confirm(d, repository: app.dailyReviews, calendar: calendar, now: .now) {
             app.achievements.didConfirmReview(confirmation, now: .now)
+            app.engagement.didCompleteReview(of: confirmation.day, now: .now)
         }
         app.dailyReminders.refresh()
     }
@@ -533,13 +534,13 @@ struct CatchUpCompletionView: View {
                         .font(.system(size: 52)).foregroundStyle(Theme.brand)
                         .accessibilityHidden(true)
                     Text(completion.headline).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-                    Text(completion.message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(completion.message).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("During this session").font(.headline)
+                    Text("During this session").font(.headline).accessibilityAddTraits(.isHeader)
                     row("Days reviewed", completion.daysReviewed)
                     row("Records looked over on those days", completion.recordsLookedOver)
                     row("Records added for these days", completion.recordsAdded)
@@ -549,7 +550,7 @@ struct CatchUpCompletionView: View {
                         row("Statement lines resolved", a.statementLinesResolved)
                     } else {
                         Text("Receipts, entries and statement lines handled before TallySeam last closed aren't counted here.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     if completion.skippedDays > 0 { row("Days skipped for now", completion.skippedDays) }
                     if completion.remainingDays > 0 { row("Days not reached", completion.remainingDays) }
@@ -558,7 +559,7 @@ struct CatchUpCompletionView: View {
 
                 if !completion.optionalTasks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Still waiting, whenever you like").font(.headline)
+                        Text("Still waiting, whenever you like").font(.headline).accessibilityAddTraits(.isHeader)
                         ForEach(completion.optionalTasks) { t in
                             Label(t.title, systemImage: t.systemImage).font(.subheadline)
                         }
@@ -570,7 +571,7 @@ struct CatchUpCompletionView: View {
                     Button(action: onReviewSkipped) {
                         Text("Review Skipped Days").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.bordered).tint(Theme.brand)
+                    .buttonStyle(.quiet).tint(Theme.brand)
                 }
                 Button(action: onDone) {
                     Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)

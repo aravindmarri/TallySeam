@@ -8,15 +8,22 @@ The Financial Habit & Intelligence Engine. Phases 1–10 were merged into `main`
 |---|---|---|
 | 1–10 | Tally Confidence to Tally Tap | Merged (#20). Compiled and unit-tested in CI: 1,182 tests passed, 0 failed |
 | 11 | Tally Daily Allowance | Schema 11.0.0. Compiled; its 35 tests passed in a CI checkpoint run |
-| 12 | Apple Ecosystem | App Shortcuts compiled; 20 tests passed. Widget extension compiles in CI but is not embedded yet (needs the maintainer's signing setup, see `docs/WIDGETS_SETUP.md`) |
+| 12 | Apple Ecosystem | App Shortcuts compiled; 20 tests passed. The widget extension was compiled in CI only; it is embedded from 2.3 (`docs/WIDGETS_SETUP.md`) |
 | 13 | Tally Intelligence | Compiled; its 20 tests passed in a CI checkpoint run |
 | 14 | Savings Goals and Forecasting | Schema 11.0.0. Compiled; its 19 tests passed in a CI checkpoint run |
 | 15 | Tally Global | Schema 11.0.0. Compiled; its 19 tests passed in a CI checkpoint run |
-| 16 | Apple Watch | Watch app and complications compile in CI (scheme `TallySeamWatch`); not embedded yet (`docs/WATCH_SETUP.md`). Its 13 phone-side tests passed |
+| 16 | Apple Watch | Watch app and complications, embedded in the app; signing needs the maintainer (`docs/WATCH_SETUP.md`). Its first 13 phone-side tests passed in a CI checkpoint run |
 | 17 | Money Wrapped | Compiled; its 11 tests passed in a CI checkpoint run |
 | 18 | Secure Family Sharing | Compiled; its 8 tests passed in a CI checkpoint run |
 | 19 | Integration, Security and UI | Tally Tap staging, own security review (one fix), compact Home, integrity tests. Compiled; 1,336 of 1,336 tests passed in CI (`ee3fa24`) |
 | 20 | Final QA and Delivery | Docs, privacy policy, changelog, App Store drafts. 18 Momentum screens captured from the compiled app on the iOS Simulator (light and dark) by the screenshots workflow; App Store screenshots captured |
+
+> **Note, 23 December 2026 (version 2.3).** This page describes each phase as it was built. Since then the widget extension, the
+> Apple Watch app and its complications have become part of the app, together with Control Center buttons and a share extension,
+> and entries can be prepared with Siri and Shortcuts. Where a phase below says "not embedded" or "not shipped yet", read
+> [WIDGETS_SETUP.md](WIDGETS_SETUP.md), [WATCH_SETUP.md](WATCH_SETUP.md), [SHARE_EXTENSION.md](SHARE_EXTENSION.md) and
+> [SIRI_SETUP.md](SIRI_SETUP.md) for how it works now, and [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md) for what the
+> maintainer has to set up before a signed build. Nothing has been tried on a physical device yet.
 
 **Tested in CI only.** "Passed" above means the tests ran in GitHub Actions (Xcode 26.6, iOS Simulator) and
 passed. Nothing has been tried on a physical iPhone or Apple Watch. Checkpoint runs: Phases 11–13 (`d03b733`)
@@ -164,7 +171,7 @@ No investment, savings, spending or debt advice is ever generated. Wording is ne
   per-account balance state, latest check-in, and what the feature is and isn't.
 - States: new user, not enough data, attention needed, in progress, all reviewed; plus "doesn't apply" texts for no
   statements and no accounts.
-- Native SwiftUI, SF Symbols, `Theme` colours (teal brand, `card()` stitch), light and dark through the existing
+- Native SwiftUI, SF Symbols, `Theme` colours (brand colour, `card()`), light and dark through the existing
   dynamic colours. Ring animates once (0.7 s ease-out) and not at all with Reduce Motion. Stacks vertically at
   accessibility text sizes. Ring, indicator and recommendation rows are single VoiceOver elements with plain labels.
   Tap targets are at least 44 pt. No confetti, no third-party code.
@@ -535,6 +542,8 @@ plus the updated schema guards in `InstallReadinessTests`, `PhaseDBackupTests` a
 - The 64-pending limit is shared: bill reminders are now capped at 56 (was 60) and daily reminders at 7.
 - Text is fixed and private ("Ready for your Daily Tally?", "Take a moment to review today's records."), with no
   amounts, accounts or descriptions. There are no push notifications, no APNs and no new capabilities.
+- Since 2.3 these reminders are part of Smart Check-Ins ([CHECK_INS.md](CHECK_INS.md)): the same reminders, with an optional
+  smart time, and at most 8 pending. `DailyReminderSettingsSection` became `SmartCheckInsView`.
 
 ### Backup
 
@@ -666,7 +675,7 @@ Next steps open Daily Tally's review sheet, `StatementDetailView`, `Reconciliati
 
 | Ring | Completed | Total | Period | Not measured when |
 |---|---|---|---|---|
-| Daily Review (teal, outer) | Days in the week, from the first review day and up to today, whose state is **reviewed** (everything recorded, no spending, or no activity) and unchanged since | Days in the week from the first review day up to today | Current calendar week, starting on the app's "First day of week" setting | No review has ever been made: "Review a day to start this ring." |
+| Daily Review (green, outer) | Days in the week, from the first review day and up to today, whose state is **reviewed** (everything recorded, no spending, or no activity) and unchanged since | Days in the week from the first review day up to today | Current calendar week, starting on the app's "First day of week" setting | No review has ever been made: "Review a day to start this ring." |
 | Statements (lavender, middle) | Statements in the window that are **reconciled** (rule below) | Statements whose balance day (period end, or import date if no period) is in the window | Last 90 days, ending today | No statements: "Not applicable — no statements imported." None in the window: "No statements from the last 90 days." |
 | Balance Check-In (gold, inner) | Tracked currencies with a check-in for the current month | The preferred currency plus every currency checked in during the last 3 months | Current calendar month | No check-ins ever: "No balance check-ins yet." |
 
@@ -739,8 +748,8 @@ reviews only feed the count; they never authorize changing or deleting a transac
 Each ring has an icon, a name and its count in words, so nothing depends on colour. VoiceOver reads each ring, for
 example "Daily Review: 4 of 5 days so far. Weekly goal 5 days". Not-measured rings read their reason. Animation
 runs only when values change and is skipped with Reduce Motion. Tracks are stronger with Increase Contrast. Tap
-targets are at least 44 points. Ring colours: teal is the brand colour; lavender (light 112,82,196 / dark
-178,156,255) and gold (light 176,120,0 / dark 255,196,64) are used for graphics and icons, not body text.
+targets are at least 44 points. Ring colours: the brand colour, `Theme.ringStatement` and `Theme.ringBalance`, for graphics and icons,
+not body text.
 
 ### Privacy and security
 
@@ -888,8 +897,9 @@ into `AppContainer`, so files picked in the Import tab and in the inbox are the 
 | Possible duplicate | Two expenses in the last 60 days | Same amount, currency, day and similar merchant, not dismissed | Possible match |
 
 Reviewed, Recorded and Dismissed are end states; such items leave the list (the detail screen says "no longer
-waiting"). Transitions are checked by `FinancialInboxTransitions`; for example nothing goes to Recorded except
-through a completed save or attach. A restored "reviewed" receipt with no transaction is not trusted: it comes back
+waiting"). Attaching a receipt and "Not a Duplicate" go through `FinancialInboxOperations`, which asks
+`FinancialInboxTransitions` first; for example nothing goes to Recorded except through a completed save or attach, and an
+item that changed since it was shown is refused with a message. A restored "reviewed" receipt with no transaction is not trusted: it comes back
 as an item with the note "It was saved with a transaction that has since been deleted."
 
 ### Matching and duplicates
@@ -903,7 +913,8 @@ as an item with the note "It was saved with a transaction that has since been de
 - Possible duplicates: expenses only, same amount, currency and day, refund flag part of the key, merchant
   similarity from `DuplicateDetectionService`. Not paired: two transactions that are both supported by statement
   lines, or two with different known payment methods. Nothing is merged or deleted; "Compare" opens both
-  transactions, and "Not a Duplicate" stores the pair key (UUIDs only, at most 500, in UserDefaults).
+  transactions, and "Not a Duplicate" stores the pair key (UUIDs only, at most 500, in UserDefaults). The inbox menu
+  (Sort and select) can suggest the pairs set aside again.
 - Tally Confidence now uses the same duplicate rule and the same dismissals (below), so Home and the inbox agree.
 
 ### Capture and review flows
@@ -1282,8 +1293,8 @@ Home refresh and postponing; opening outside onboarding; attribution and complet
 Make looking after your records feel rewarding without pressure. Achievements celebrate habits the user actually
 kept (reviewing days, reaching their own weekly goal, coming back after a break, reconciling a statement, recording a
 check-in, saving an encrypted backup), never how much they earn, spend, save or own. Nothing is awarded for opening a
-screen, nothing earned is taken away, there are no freezes, purchases, points, leaderboards or sharing, and a missed
-day only ends the current streak.
+screen, nothing earned is taken away, there are no freezes, purchases, points or leaderboards, sharing is only ever
+something the user asks for (2.3, below), and a missed day only ends the current streak.
 
 ### Storage decision: schema 10.0.0 (approved 2026-12-11)
 
@@ -1430,8 +1441,16 @@ repairs or paid recovery, and no wording about losing or breaking.
   medals. Actions only open existing screens: review today, review history, catch-up, reconciliation overview, scan
   or import, monthly check-in, Backup & Data. None creates a transaction.
 - **Streaks** and **Long-term progress**: the figures above, milestone ladder, days reviewed per month.
-- **Celebration preferences**: Celebrate New Achievements, Light Haptic; Sharing Off and Leaderboards None (shown,
-  not settings).
+- **Celebration preferences**: Celebrate New Achievements, Light Haptic, and how sharing works (2.3).
+
+### Sharing (2.3)
+
+Share Achievement is on every earned achievement (celebration, details, recently earned, long-term progress) and on
+streak milestones. `AchievementShareContent` can only be made from an earned achievement or a reached milestone, and
+holds only words from the catalog and from its own file: there is no way to hand it an amount, a merchant, an account, a
+person, a note or a date. `AchievementSharePicture` draws it at 1080 × 1080, 1080 × 1350 or 1080 × 1920 pixels.
+`AchievementShareView` shows that picture first; sending is the system share sheet. Adding the current streak is off
+until it is turned on. The address on the card is `AppLinks.download`, the only place to change it.
 
 ### Medals
 
@@ -2467,6 +2486,9 @@ backups without reserves, hostile backup sections, the restore limit, Delete All
 
 ### What ships in the app now (no new target, App ID or entitlement)
 
+(Since 2.3 there is also "Add an Entry", which takes one sentence and opens it as a Tally Voice review:
+[SIRI_SETUP.md](SIRI_SETUP.md).)
+
 Five App Shortcuts in the app target (`App/TallySeamAppShortcuts.swift`), available to Siri, Spotlight, the
 Shortcuts app, the Action button and (through the Shortcuts control) Control Center: Add Expense, Add Income,
 Review Today, Open Financial Inbox and Open Daily Allowance. Each action only records, in memory, which screen to
@@ -2476,6 +2498,9 @@ writes a figure, so nothing financial is exposed through Siri or on a locked iPh
 nothing until the user saves. The Daily Allowance can now also open as a sheet (`DailyAllowanceSheet`).
 
 ### Widgets (written and compiled, not shipped yet)
+
+(In the app since 2.3, with more sizes, Control Center buttons and Settings > Widgets: [WIDGETS_SETUP.md](WIDGETS_SETUP.md).
+What follows is how Phase 12 left it.)
 
 `TallySeamWidgets/` holds a WidgetKit extension with a Daily Allowance widget (small, medium, Lock Screen
 rectangular and inline) and a Tally Rings widget (small, Lock Screen circular and rectangular). They read only
@@ -2518,7 +2543,7 @@ Reports; nothing is computed until it's opened).
 
 | Insight | Rule |
 |---|---|
-| Last week | The last completed week (the calendar's first weekday): spent, change on the week before, the average of the four weeks before it (rounded down; only once they have spending), expenses recorded, days without spending, top three categories with their share, the largest expense, other-currency count |
+| Last week | The last completed week (the first day of the week chosen in Settings): spent, change on the week before, the average of the four weeks before it (rounded down; only once they have spending), expenses recorded, days without spending, top three categories with their share, the largest expense, other-currency count |
 | This month so far | Each category this month up to today against the same number of days at the start of last month, from the 7th day of the month on. Shown when it changed by at least 25% **and** at least 20 whole currency units, largest first, at most five |
 | Worth a look | Expenses from the last 14 days at least 3 times the category's typical expense **and** more than 4 median absolute deviations above it. "Typical" is the median (the lower middle value, always a real amount) of the category's expenses in the 180 days before those 14 days, with at least six of them |
 | Looks recurring | At least three expenses at the same merchant (case, spacing and trailing reference numbers ignored) in the last 400 days, every gap weekly (6–8 days), monthly (27–34) or yearly (358–372), every amount within 10% of the middle one, not linked to a bill and not named like an active bill. Listed with a link to Bills; nothing is created |
@@ -2638,45 +2663,36 @@ test checks the new tables start empty; the schema shape, every-field update and
 
 ## Phase 16: Apple Watch
 
-A watch app (`TallySeamWatch/`) and complications (`TallySeamWatchWidgets/`), compiled by CI through the
-`TallySeamWatch` scheme, **not embedded yet**: they need App IDs, the App Group and provisioning profiles only the
-maintainer can create (`docs/WATCH_SETUP.md`). This is the safest alternative under the mandate: everything is built
-and tested as far as CI allows, and the iPhone app, archive and TestFlight workflow stay unchanged until the
-maintainer's setup.
+A watch app (`TallySeamWatch/`) and complications (`TallySeamWatchWidgets/`), embedded in the iPhone app. A signed build
+needs App IDs, the App Group and provisioning profiles only the maintainer can create. How it works, what happens when
+something goes wrong is in [WATCH_SETUP.md](WATCH_SETUP.md); the device checks are DEV-WCH-01 to 12 in
+[DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md), section 28.
 
 | Mandate item | Where | Notes |
 |---|---|---|
-| Daily Tally, Rings, Inbox, allowance | Watch "Today" | From the iPhone's privacy-filtered `TallyGlance`; inbox as a count only |
-| Quick Capture, voice | Watch "Quick Capture" | Keypad amount, expense or income, "what for" by dictation or Scribble (system input; no audio kept by TallySeam) |
-| Complications | `SharedUI/GlanceWidgets.swift` | The iPhone widgets, now shared: on watchOS they offer circular, rectangular, inline and corner shapes |
-| Secure iPhone communication | `Shared/WatchLink.swift`, `Services/WatchBridge.swift` | WatchConnectivity between the paired devices only; strict checks on both sides; size limits (capture ≤ 2 KB, glance ≤ 16 KB) |
+| Rings, Inbox, allowance | Watch "Today" | From the iPhone's privacy-filtered `TallyGlance`; inbox as a count only |
+| Quick Capture, voice | Watch "Expense" and "Income" | Keypad amount, "what for" by dictation, Scribble or keyboard (system input; no audio kept by TallySeam) |
+| Complications | `SharedUI/` | The iPhone widgets in the shapes of watch faces |
+| Secure iPhone communication | `Shared/WatchLink.swift`, `Shared/WatchOutbox.swift`, `Services/WatchBridge.swift`, `Services/WatchCaptureStaging.swift` | WatchConnectivity between the paired devices only; strict checks on both sides; size limits (capture ≤ 2 KB, glance ≤ 16 KB) |
 
-**Captures never record anything by themselves.** The iPhone keeps them in memory (at most 20, the same capture
-taken once a day) and saves them as Financial Inbox drafts with the source `watch` only while TallySeam is open and
-unlocked (`TallyTapGate`). `watch` is a new value in an existing String column, so no schema change; an older build
-reads it as an ordinary draft. If TallySeam is closed before it's unlocked, waiting captures are lost (documented,
-as for Tally Tap); the watch shows how many are still on their way.
-
-**Shared widget code:** the widget views moved from `TallySeamWidgets/TallySeamWidgets.swift` to
-`SharedUI/GlanceWidgets.swift` without changes to what iPhone widgets show; the iPhone extension keeps only its
-`@main` bundle.
+**Captures never record anything by themselves.** They wait on the iPhone in protected files (at most 50, 30 days) and
+become Financial Inbox drafts with the source `watch` only while TallySeam is open and unlocked (`TallyTapGate`), one for
+each capture however often it arrives. The watch keeps each capture until the iPhone has answered for it. `watch` is a
+value in an existing String column, so no schema change; an older build reads it as an ordinary draft.
 
 ### Tests
 
 `WatchLinkTests` (13): valid and refused captures (version, currency, amount forms, note length, age and clock
 skew), amount text rules, the keypad, coding and size limits, privacy rules on arrival (app lock, hidden amounts,
-newer versions), the day string, capture to draft (exact amounts, never rounded, JPY and KWD, income), the in-memory
-queue (once per id, limit, failures stay, a day's memory, reset), a processed capture is an inbox draft and not a
-transaction, the inbox wording, preferences, and no sending without a watch app. The watch app's own screens can't
-run in iPhone tests; CI compiles them.
+newer versions), the day string, capture to draft (exact amounts, never rounded, JPY and KWD, income), taken once and
+remembered for as long as a watch can send it, a processed capture is an inbox draft and not a transaction, the inbox
+wording, preferences, and no sending without a watch app.
 
-### Device checklist (needs the maintainer's setup and devices)
-
-DEV-WATCH-01 install from TestFlight with the watch app; 02 Today shows status without amounts by default;
-03 turn on amounts; 04 turn on the app lock: watch shows only "locked"; 05 capture with the keypad; 06 capture by
-dictation; 07 capture while the iPhone is out of range, then bring it back; 08 capture arrives only after unlocking
-TallySeam; 09 finish the draft on the iPhone; 10 complications on two faces and the Smart Stack; 11 turn off
-sharing: the watch forgets; 12 Delete All Data: the watch forgets.
+`WatchDeliveryTests` (23): the whole way from the watch's outbox to one draft with repeats and restarts, discarded drafts
+stay away, interruptions between each two steps, files that aren't whole or can't be used, the month on the iPhone, a full
+inbox, a folder that can't be written, the bounded list of handled ids, Delete All Data on both devices, what the watch is
+sent, receipts, the connection status, the outbox's states, limits and restart, and the watch's words with hidden amounts
+and app lock. The watch app's own screens and WatchConnectivity itself can't run in iPhone tests.
 
 ## Phase 17: Money Wrapped
 
@@ -2699,6 +2715,9 @@ Every figure is a count or a sum of recorded entries (`MoneyWrappedService`), in
 | Close | "That's a wrap", or "The year isn't over yet" |
 
 A slide with nothing to say is skipped. A story with no entries and no reviews can't be played.
+
+Since 2.3 last month's story is the Monthly Review, with more pages, and a finished month or week is offered by a check-in
+([CHECK_INS.md](CHECK_INS.md)). Both follow the hidden amounts. The background is the forest green of Home's summary.
 
 **Share cards are private by default.** "Share a Card" shows the exact image first. By default it holds habits only:
 entries, days with an entry, days reviewed and no-spend days. The user can add amounts (spending and goal
@@ -2729,8 +2748,12 @@ PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, AES-256-GCM, header
 format tag `TallySeam-Family`, so a snapshot can't be opened as a backup or a backup as a snapshot. The sealed
 file (at most 256 KB) is written with complete file protection to a temporary folder, shared through the system
 share sheet, and removed when the screen closes. The screen tells the user to pass the passphrase separately.
+Copy Passphrase copies it only when tapped, to this iPhone's clipboard alone, for 60 seconds (`PassphraseClipboard`).
+Changing the passphrase or the choices removes a file made before, and one still being made.
 
-**Opening.** "Open a Snapshot" picks the file, asks for the passphrase, and opens it off the main thread. The
+**Opening.** "Open a Snapshot" picks the file, reads it through a file coordinator (so one in iCloud Drive is downloaded),
+checks what it is by its first line and then its size by what was read, asks for the passphrase, and opens it off the main
+thread. A backup, a file of another kind, one that is too large, out of reach or unreadable each has its own message. The
 contents are checked before anything is shown: version, currency codes, text lengths (no line breaks), at most 200
 lines per section, amounts within the app's limits. A wrong passphrase or a changed byte fails authentication. The
 snapshot is shown read-only ("It isn't added to your own records or totals") and kept on the iPhone in Application
@@ -2747,7 +2770,7 @@ code that already protects every backup.
 
 ### Tests
 
-`FamilySharingTests` (8): exactly what was chosen (totals, categories, budgets in effect, bills in the window, active
+`FamilySharingTests` (8, and 9 more in 2.3 for the file itself): exactly what was chosen (totals, categories, budgets in effect, bills in the window, active
 goals), nothing chosen refused, private details never in the file, opens only with the passphrase, tampering
 detected, weak passphrase refused, backups and snapshots can't be opened as each other, foreign and oversized files
 refused, invalid contents refused (newer version, bad currency, long name, amounts over the limit, negative budget,
@@ -2795,7 +2818,7 @@ release. This phase reviewed the Momentum Part 2 code and the areas it touches:
 | Notifications | Bill reminders are private by default ("A bill is due tomorrow"); details are opt-in. |
 | Files | Receipts, family snapshots and staged captures use complete (or complete-unless-open) protection. **Fixed:** a sealed family snapshot left in temporary storage when options changed is now removed with its folder. |
 | Imports | Family snapshot and backup files are size-checked before and after reading; key-derivation iterations from a file are bounded; formats are separated so a backup can't open as a snapshot. |
-| Watch and widgets | Not embedded yet. Their glance data re-applies the privacy rules on the receiving side; amounts are hidden unless the user opts in; watch captures become drafts only inside the app lock. |
+| Watch and widgets | Their glance data re-applies the privacy rules on the receiving side; amounts are hidden unless the user opts in; watch captures become drafts only inside the app lock. |
 | Delete All Data | Covers every Part 2 model (reserves, goals, contributions, rates, money sent), staged captures, family snapshots and every Part 2 preference. |
 | Example copy | Real company names in example text were replaced with generic ones ("debit card, credit card, cash"; "the corner cafe"). |
 

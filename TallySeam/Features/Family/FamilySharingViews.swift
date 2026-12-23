@@ -13,17 +13,24 @@ struct FamilySharingView: View {
     @State private var received: [FamilySnapshot] = []
     @State private var composing = false
     @State private var importing = false
+    @State private var reading = false
     @State private var pendingFile: PendingFamilyFile?
     @State private var errorMessage: String?
     private let store = FamilySnapshotStore()
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Button { composing = true } label: { Label("Share a Family Snapshot", systemImage: "person.2.badge.key") }
-                Button { importing = true } label: { Label("Open a Snapshot", systemImage: "lock.open") }
+                Button(action: choose) {
+                    HStack {
+                        Label("Open a Snapshot", systemImage: "lock.open")
+                        if reading { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(reading)
             } footer: {
-                Text("Share a month's totals, spending by category, budgets, bills due soon or savings goals with someone you trust. You choose what goes in. It's sealed with a passphrase using the same encryption as your backups, and you pass the file on yourself. No account and no server. Transactions, merchants, notes and accounts are never included.")
+                Text("Share a month's totals, spending by category, budgets, bills due soon or savings goals with someone you trust. You choose what goes in. It's sealed with a passphrase using the same encryption as your backups, and you pass the file on yourself. No account and no server. Transactions, merchants, notes and accounts are never included.\n\nTo open one, choose the file named “TallySeam Family” and the month.")
             }
             if !received.isEmpty {
                 Section("Shared With You") {
@@ -52,19 +59,33 @@ struct FamilySharingView: View {
 
     private func reload() { received = store.all() }
 
+    private func choose() {
+        #if DEBUG
+        // In the demo a made-up file stands in for Apple's file picker (ScreenshotDemoEntries.swift).
+        if ScreenshotDemo.isRequested, let demo = try? DemoEntry.requested?.familyFile() { return read(.success(demo)) }
+        #endif
+        importing = true
+    }
+
     private func read(_ result: Result<URL, any Error>) {
-        do {
-            let url = try result.get()
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > FamilySharingService.maximumFileBytes {
-                throw FamilySharingError.tooLarge
+        let url: URL
+        do { url = try result.get() } catch {
+            errorMessage = FamilySharingService.readingError(error).errorDescription
+            return
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        reading = true
+        Task {
+            // Off the main thread, because a file in iCloud Drive is downloaded first. Access ends once it has been read.
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<Data, FamilySharingError> in
+                do { return .success(try FamilySharingService.readFile(at: url)) } catch { return .failure(FamilySharingService.readingError(error)) }
+            }.value
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            reading = false
+            switch result {
+            case .success(let data): pendingFile = PendingFamilyFile(data: data)
+            case .failure(let e): errorMessage = e.errorDescription
             }
-            let data = try Data(contentsOf: url)
-            guard data.count <= FamilySharingService.maximumFileBytes else { throw FamilySharingError.tooLarge }
-            pendingFile = PendingFamilyFile(data: data)
-        } catch {
-            errorMessage = (error as? FamilySharingError)?.errorDescription ?? "The file couldn't be read."
         }
     }
 }
@@ -81,7 +102,7 @@ struct FamilySnapshotRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(FamilyText.month(snapshot.monthStart)).font(.headline)
             Text(snapshot.senderName.isEmpty ? "Shared \(FamilyText.day(snapshot.createdAt))" : "From \(snapshot.senderName), \(FamilyText.day(snapshot.createdAt))")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -98,7 +119,7 @@ struct FamilyOpenView: View {
     @Environment(\.dismiss) private var dismiss
     let file: PendingFamilyFile
     @State private var passphrase = ""
-    @State private var opening = false
+    @State private var opening: Task<Void, Never>?
     @State private var opened: FamilySnapshot?
     @State private var errorMessage: String?
 
@@ -108,13 +129,14 @@ struct FamilyOpenView: View {
                 if let opened {
                     FamilySnapshotView(snapshot: opened)
                 } else {
-                    Form {
+                    BrandForm {
                         Section {
                             SecureField("Passphrase", text: $passphrase)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
                                 .submitLabel(.go)
                                 .onSubmit(open)
+                                .accessibilityIdentifier("family.open.passphrase")
                         } footer: {
                             Text("Ask the person who shared it. It's never in the file.")
                         }
@@ -130,37 +152,35 @@ struct FamilyOpenView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(opened == nil ? "Cancel" : "Done") { dismiss() } }
                 if opened == nil {
                     ToolbarItem(placement: .confirmationAction) {
-                        if opening { ProgressView() } else { Button("Open", action: open).disabled(passphrase.isEmpty) }
+                        if opening != nil { ProgressView() } else { Button("Open", action: open).disabled(passphrase.isEmpty) }
                     }
                 }
+            }
+            .onDisappear {
+                opening?.cancel()
+                opening = nil
             }
         }
     }
 
     private func open() {
-        guard !passphrase.isEmpty, !opening else { return }
-        opening = true
+        guard !passphrase.isEmpty, opening == nil else { return }
         errorMessage = nil
         let data = file.data
         let typed = passphrase
-        Task {
-            // The key derivation is deliberately slow, so it runs off the main thread.
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<FamilySnapshot, FamilySharingError> in
-                do { return .success(try FamilySharingService.open(data, passphrase: typed)) } catch let e as FamilySharingError {
-                    return .failure(e)
-                } catch { return .failure(.notASnapshot) }
-            }.value
-            opening = false
-            switch result {
-            case .success(let s):
-                do {
-                    try FamilySnapshotStore().save(s)
-                    opened = s
-                } catch {
-                    errorMessage = "It opened, but couldn't be kept on this iPhone."
-                }
-            case .failure(let e):
-                errorMessage = e.errorDescription
+        opening = Task {
+            do {
+                let snapshot = try await FamilySharingService.openAndKeep(data, passphrase: typed)
+                opening = nil
+                passphrase = ""
+                opened = snapshot
+            } catch is CancellationError {
+                // Closed before it was opened. Nothing was kept.
+            } catch {
+                opening = nil
+                let message = FamilySharingService.readingError(error).errorDescription
+                errorMessage = message
+                if let message { AccessibilityNotification.Announcement(message).post() }
             }
         }
     }
@@ -173,13 +193,13 @@ struct FamilySnapshotView: View {
 
     var body: some View {
         let code = snapshot.currencyCode
-        List {
+        BrandList {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(FamilyText.month(snapshot.monthStart)).font(.title2.weight(.bold))
                     Text(snapshot.senderName.isEmpty ? "Shared on \(FamilyText.day(snapshot.createdAt))"
                          : "From \(snapshot.senderName), shared on \(FamilyText.day(snapshot.createdAt))")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     if !snapshot.message.isEmpty {
                         Text(snapshot.message).font(.body).padding(.top, 4)
                     }
@@ -262,7 +282,7 @@ struct FamilyShareComposerView: View {
     @State private var options = FamilyShareOptions()
     @State private var monthOffset = 0
     @State private var passphrase = FamilySharingService.generatePassphrase()
-    @State private var sealing = false
+    @State private var sealing: Task<Void, Never>?
     @State private var fileURL: URL?
     @State private var errorMessage: String?
 
@@ -271,7 +291,7 @@ struct FamilyShareComposerView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section("Month") {
                     Picker("Month", selection: $monthOffset) {
                         ForEach(0..<12, id: \.self) { offset in
@@ -294,28 +314,15 @@ struct FamilyShareComposerView: View {
                     TextField("Your name (optional)", text: $options.senderName)
                     TextField("A message (optional)", text: $options.message, axis: .vertical)
                 }
-                Section {
-                    HStack {
-                        TextField("Passphrase", text: $passphrase)
-                            .font(.body.monospaced())
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                        Button { passphrase = FamilySharingService.generatePassphrase() } label: { Image(systemName: "arrow.clockwise") }
-                            .accessibilityLabel("Make a new passphrase")
-                    }
-                } header: {
-                    Text("Passphrase")
-                } footer: {
-                    Text("Tell it to them in person or by phone, not in the same message as the file. Anyone with both can read the snapshot.")
-                }
+                FamilyPassphraseSection(passphrase: $passphrase)
                 Section {
                     if let fileURL {
                         ShareLink(item: fileURL) { Label("Share the File", systemImage: "square.and.arrow.up") }
                     } else {
                         Button { seal() } label: {
-                            if sealing { ProgressView() } else { Label("Create the Sealed File", systemImage: "lock.doc") }
+                            if sealing != nil { ProgressView() } else { Label("Create the Sealed File", systemImage: "lock.doc") }
                         }
-                        .disabled(sealing || !options.includesSomething || !BackupCrypto.isAcceptable(password: passphrase))
+                        .disabled(sealing != nil || !options.includesSomething || !BackupCrypto.isAcceptable(password: passphrase))
                     }
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.expense) }
                 }
@@ -330,11 +337,14 @@ struct FamilyShareComposerView: View {
         }
     }
 
-    /// Removes the sealed file and its private folder, so no shared copy stays in temporary storage.
+    /// Removes the sealed file, or drops the one being made: it has the passphrase and the choices from before the change.
     private func discardFile() {
+        sealing?.cancel()
+        sealing = nil
+        errorMessage = nil
         guard let url = fileURL else { return }
         fileURL = nil
-        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        FamilySharingService.discardFile(url)
     }
 
     private func seal() {
@@ -361,27 +371,92 @@ struct FamilyShareComposerView: View {
         }
         let typed = passphrase
         let name = FamilySharingService.fileName(for: snapshot, calendar: calendar)
-        sealing = true
-        Task {
+        sealing = Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, FamilySharingError> in
                 do {
-                    let data = try FamilySharingService.seal(snapshot, passphrase: typed)
-                    let folder = FamilySharingService.exportFolder
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    let url = folder.appending(path: name)
-                    try data.write(to: url, options: [.atomic, .completeFileProtection])
-                    return .success(url)
-                } catch let e as FamilySharingError {
-                    return .failure(e)
+                    return .success(try FamilySharingService.writeFile(try FamilySharingService.seal(snapshot, passphrase: typed), named: name))
                 } catch {
-                    return .failure(.tooLarge)
+                    return .failure((error as? FamilySharingError) ?? .creationFailed)
                 }
             }.value
-            sealing = false
+            guard !Task.isCancelled else {
+                if case .success(let url) = result { FamilySharingService.discardFile(url) }
+                return
+            }
+            sealing = nil
             switch result {
-            case .success(let url): fileURL = url
-            case .failure(let e): errorMessage = e.errorDescription
+            case .success(let url):
+                fileURL = url
+                AccessibilityNotification.Announcement("The sealed file is ready to share").post()
+            case .failure(let e):
+                errorMessage = e.errorDescription
+                if let message = e.errorDescription { AccessibilityNotification.Announcement(message).post() }
             }
         }
+    }
+}
+
+/// The passphrase, which can be edited, with a button to copy it and one to make another.
+struct FamilyPassphraseSection: View {
+    @Binding var passphrase: String
+    @State private var feedback = FamilySharingService.CopyFeedback()
+
+    var body: some View {
+        Section {
+            // Wraps at the dashes, so all of it can be read at every text size. A line break is never part of it.
+            TextField("Passphrase", text: Binding(get: { passphrase }, set: { passphrase = $0.filter { !$0.isNewline } }), axis: .vertical)
+                .font(.body.monospaced())
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Passphrase")
+                .accessibilityIdentifier("family.passphrase")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { copyButton; regenerateButton }
+                VStack(spacing: 10) { copyButton; regenerateButton }
+            }
+            .buttonStyle(.quiet)
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline.weight(.medium))
+            .padding(.vertical, 4)
+            // On this row, not on the section, which would give them to every row.
+            .onChange(of: passphrase) { _, _ in withMotion(.control) { feedback.clear() } }
+            .task(id: feedback.copies) {
+                guard feedback.isShown else { return }
+                try? await Task.sleep(for: FamilySharingService.CopyFeedback.duration)
+                guard !Task.isCancelled else { return }
+                withMotion(.control) { feedback.clear() }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: feedback.copies)
+        } header: {
+            Text("Passphrase")
+        } footer: {
+            Text("Share the passphrase separately from the snapshot file. Anyone with both can read the snapshot. Once copied, it can be pasted on this iPhone for one minute.")
+        }
+    }
+
+    private var copyButton: some View {
+        Button {
+            PassphraseClipboard.copy(passphrase)
+            withMotion(.control) { feedback.copied() }
+            AccessibilityNotification.Announcement("Passphrase copied").post()
+        } label: {
+            // Both labels keep their room, so nothing moves while "Copied!" is shown.
+            ZStack {
+                Label("Copy Passphrase", systemImage: "doc.on.doc").opacity(feedback.isShown ? 0 : 1)
+                Label("Copied!", systemImage: "checkmark.circle.fill").opacity(feedback.isShown ? 1 : 0)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .disabled(passphrase.isEmpty)
+        .accessibilityLabel(feedback.isShown ? "Copied!" : "Copy Passphrase")
+        .accessibilityIdentifier("family.copyPassphrase")
+    }
+
+    private var regenerateButton: some View {
+        Button { passphrase = FamilySharingService.generatePassphrase() } label: {
+            Label("Regenerate", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+        }
+        .accessibilityLabel("Regenerate passphrase")
+        .accessibilityIdentifier("family.regeneratePassphrase")
     }
 }

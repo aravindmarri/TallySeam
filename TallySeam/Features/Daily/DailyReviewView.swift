@@ -36,7 +36,7 @@ struct DailyReviewView: View {
                         if case .needsAnotherReview(_, let change) = s.state { changeNotice(change, review: s.review) }
                         if model.isFuture {
                             Text("This day hasn't started yet, so there's nothing to review.")
-                                .font(.subheadline).foregroundStyle(.secondary).card()
+                                .font(.subheadline).foregroundStyle(Theme.textSecondary).card()
                         } else {
                             DailyTotalsCard(activity: s.activity)
                             if !s.records.isEmpty { DailyRecordsCard(records: s.records) { editorRoute = .edit($0) } }
@@ -60,7 +60,7 @@ struct DailyReviewView: View {
             .overlay {
                 if let d = model.justConfirmed { successPanel(d) }
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: model.justConfirmed)
+            .motion(.content, value: model.justConfirmed)
             .sensoryFeedback(.success, trigger: model.confirmCount)
             .task(id: generation) { model.load(repository: app.dailyReviews, calendar: calendar, now: .now) }
             // Saves anywhere (Quick Capture, Undo, an edit, a delete) refresh what the day shows.
@@ -96,7 +96,7 @@ struct DailyReviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(DailyTallyWording.dayTitle(model.day, today: model.today, calendar: calendar))
                 .font(.largeTitle.weight(.bold))
-            Text(DailyTallyWording.longDate(model.day, calendar: calendar)).font(.subheadline).foregroundStyle(.secondary)
+            Text(DailyTallyWording.longDate(model.day, calendar: calendar)).font(.subheadline).foregroundStyle(Theme.textSecondary)
             if let s = model.summary {
                 Label(s.state.title, systemImage: DailyDayStyle(s.state).systemImage.isEmpty ? "circle.dashed" : DailyDayStyle(s.state).systemImage)
                     .font(.footnote.weight(.semibold))
@@ -115,7 +115,7 @@ struct DailyReviewView: View {
             Text(change.explanation).font(.subheadline)
             if let at = review?.reviewedAt {
                 Text("Your earlier review from \(at.formatted(date: .abbreviated, time: .shortened)) is kept. Confirm the day again when it looks right.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
         .card()
@@ -128,7 +128,7 @@ struct DailyReviewView: View {
         let due = bills.filter { $0.nextDueDate < end }.prefix(4)
         if !due.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Coming up").font(.headline)
+                Text("Coming up").font(.headline).accessibilityAddTraits(.isHeader)
                 ForEach(Array(due)) { b in
                     LabeledContent(b.title) {
                         Text(b.nextDueDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
@@ -148,7 +148,7 @@ struct DailyReviewView: View {
         let waiting = inbox.snapshot?.summary.actionable ?? 0
         if items.total > 0 || waiting > 0 {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Worth a look").font(.headline)
+                Text("Worth a look").font(.headline).accessibilityAddTraits(.isHeader)
                 if items.recordsMissingDetails > 0 {
                     Label(items.recordsMissingDetails == 1 ? "1 record is missing a category" : "\(items.recordsMissingDetails) records are missing a category",
                           systemImage: "tag").font(.subheadline)
@@ -182,7 +182,7 @@ struct DailyReviewView: View {
                 .accessibilityHint("Opens Quick Add dated \(DailyTallyWording.dayTitle(model.day, today: model.today, calendar: calendar)).")
             HStack(spacing: 10) {
                 ReceiptCaptureMenu(capture: $capture) { actionLabel("Scan Receipt", systemImage: "doc.viewfinder") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                     .tint(Theme.brand)
                     .disabled(capture.isProcessing)
                 actionButton("Review Transactions", systemImage: "list.bullet.rectangle") { app.selectedTab = .transactions; dismiss() }
@@ -200,7 +200,7 @@ struct DailyReviewView: View {
 
     private func actionButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { actionLabel(title, systemImage: systemImage) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .tint(Theme.brand)
     }
 
@@ -219,7 +219,7 @@ struct DailyReviewView: View {
                 Button { pendingDeclaration = .noSpending } label: {
                     Text("No Spending Today").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered).tint(Theme.brand)
+                .buttonStyle(.quiet).tint(Theme.brand)
             }
             if allowed.contains(.noActivity) {
                 primaryButton("No Financial Activity") { pendingDeclaration = .noActivity }
@@ -230,7 +230,7 @@ struct DailyReviewView: View {
             }
             .font(.subheadline).frame(minHeight: 44)
             Text("Closing a day is your own confirmation. It doesn't verify anything with your bank, and you can still add, edit or delete transactions afterwards.")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
         }
     }
 
@@ -250,7 +250,7 @@ struct DailyReviewView: View {
                 .symbolEffect(.bounce, value: reduceMotion ? 0 : model.confirmCount)
                 .accessibilityHidden(true)
             Text("Your day is reviewed.").font(.title2.weight(.semibold))
-            Text(DailyTallyWording.closingMessage(for: model.day)).font(.subheadline).foregroundStyle(.secondary)
+            Text(DailyTallyWording.closingMessage(for: model.day)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             Button { dismiss() } label: {
                 Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 50).foregroundStyle(Theme.onBrand)
@@ -264,6 +264,7 @@ struct DailyReviewView: View {
         .transition(reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
     }
 
     // MARK: Actions
@@ -271,6 +272,7 @@ struct DailyReviewView: View {
     private func confirm(_ d: DailyDeclaration) {
         if let confirmation = model.confirm(d, repository: app.dailyReviews, calendar: calendar, now: .now) {
             app.achievements.didConfirmReview(confirmation, now: .now)
+            app.engagement.didCompleteReview(of: confirmation.day, now: .now)
         }
         // A reviewed day needs no reminder.
         app.dailyReminders.refresh()
@@ -299,18 +301,18 @@ struct DailyTotalsCard: View {
             Text(DailyTallyWording.recordCount(activity.recordCount)).font(.headline)
             if activity.isEmpty {
                 Text("An empty day isn't counted as a day without spending. Add anything that's missing, or tell TallySeam there was no activity.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             ForEach(activity.totals) { t in
                 VStack(alignment: .leading, spacing: 4) {
-                    if activity.totals.count > 1 { Text(t.currencyCode).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                    if activity.totals.count > 1 { Text(t.currencyCode).font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary) }
                     amountRow("Spent", t.spentMinorUnits, t.currencyCode, tint: Theme.expense)
                     if t.refundMinorUnits > 0 { amountRow("Refunds", t.refundMinorUnits, t.currencyCode, tint: Theme.income) }
                     amountRow("Income", t.incomeMinorUnits, t.currencyCode, tint: Theme.income)
                     if t.reversalMinorUnits > 0 { amountRow("Income reversed", t.reversalMinorUnits, t.currencyCode, tint: Theme.expense) }
                     if t.transferMinorUnits > 0 {
-                        amountRow("Transfers", t.transferMinorUnits, t.currencyCode, tint: .secondary)
-                        Text("Moves between your own accounts. Not income or spending.").font(.caption2).foregroundStyle(.secondary)
+                        amountRow("Transfers", t.transferMinorUnits, t.currencyCode, tint: Theme.textSecondary)
+                        Text("Moves between your own accounts. Not income or spending.").font(.caption2).foregroundStyle(Theme.textSecondary)
                     }
                 }
             }
@@ -320,7 +322,7 @@ struct DailyTotalsCard: View {
 
     private func amountRow(_ title: String, _ amount: Int64, _ currency: String, tint: Color) -> some View {
         LabeledContent(title) {
-            Text(CurrencyMath.format(amount, currencyCode: currency)).monospacedDigit().foregroundStyle(amount == 0 ? Color.secondary : tint)
+            Text(CurrencyMath.format(amount, currencyCode: currency)).monospacedDigit().foregroundStyle(amount == 0 ? Theme.textSecondary : tint)
         }
         .font(.subheadline)
     }
@@ -336,7 +338,7 @@ struct DailyRecordsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Recorded").font(.headline)
+            Text("Recorded").font(.headline).accessibilityAddTraits(.isHeader)
             let shown = showAll ? records : Array(records.prefix(Self.visibleRecords))
             ForEach(shown) { r in
                 Button { open(r) } label: { row(r) }
@@ -356,7 +358,7 @@ struct DailyRecordsCard: View {
             Image(systemName: r.transactionType.symbol).foregroundStyle(Theme.brand).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.title.isEmpty ? r.transactionType.displayName : r.title).font(.subheadline).lineLimit(1)
-                Text(r.transactionDate.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(r.transactionDate.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Text(Self.signedAmount(r)).font(.subheadline.monospacedDigit())

@@ -26,6 +26,10 @@ struct TallyVoiceSheet: View {
     let currency: String
     let day: DayKey?
     let offersQuickAdd: Bool
+    /// What Siri or a shortcut was given. The sheet then starts at its review instead of the microphone.
+    let request: SiriEntryRequest?
+    @State private var source = FinancialCaptureSource.voice
+    @State private var hasOpenedRequest = false
     @State private var controller = VoiceCaptureController(services: SystemVoiceSpeechServices())
     @State private var mode: Mode = .speak
     @State private var typed = ""
@@ -34,6 +38,13 @@ struct TallyVoiceSheet: View {
     @State private var path: [Int] = []
     @State private var quickAdd: QuickCaptureRoute?
     @State private var confirmClose = false
+
+    init(currency: String, day: DayKey?, offersQuickAdd: Bool, request: SiriEntryRequest? = nil) {
+        self.currency = currency
+        self.day = day
+        self.offersQuickAdd = offersQuickAdd
+        self.request = request
+    }
 
     private var calendar: Calendar { app.finance.calendar }
     private var openCount: Int { session?.openItems.count ?? 0 }
@@ -81,6 +92,7 @@ struct TallyVoiceSheet: View {
             forget()
             dismiss()
         }
+        .onAppear { openRequest() }
         .onDisappear { forget() }
     }
 
@@ -90,7 +102,7 @@ struct TallyVoiceSheet: View {
 
     /// The words can be changed until something has been saved from them.
     private var canEditText: Bool {
-        guard let session else { return false }
+        guard let session, !session.isFromDetails else { return false }
         return !session.items.contains { item in
             switch item.state {
             case .recorded, .savedToInbox, .alreadyRecorded: true
@@ -101,14 +113,28 @@ struct TallyVoiceSheet: View {
 
     // MARK: Steps
 
+    private func openRequest() {
+        guard let request, !hasOpenedRequest else { return }
+        hasOpenedRequest = true
+        source = .siri
+        open(request)
+    }
+
     private func review(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        open(.sentence(trimmed))
+    }
+
+    private func open(_ request: SiriEntryRequest) {
         controller.cancel()
         let lookup = StoreCaptureLookup(context: app.persistence.context, suggester: app.categorySuggester)
-        var context = VoiceParseContext(defaultCurrency: currency, now: .now, calendar: calendar)
+        // "This Monday" is read with the week the person chose in Settings.
+        let week = WrappedLoader.weekCalendar(calendar, settings: WrappedLoader.appSettings(app.persistence.context))
+        var context = VoiceParseContext(defaultCurrency: currency, now: .now, calendar: week)
         if let day { context.selectedDay = day.noon(in: calendar) }
-        var made = VoiceSession.make(transcript: trimmed, context: context, methods: (try? lookup.paymentMethods()) ?? [],
+        context.source = source
+        var made = VoiceSession.make(request, context: context, methods: (try? lookup.paymentMethods()) ?? [],
                                      categories: lookup.categoryOptions(),
                                      fallback: { name, kind in lookup.categorySuggestion(merchant: name, kind: kind) })
         for i in made.items.indices {
@@ -134,6 +160,7 @@ struct TallyVoiceSheet: View {
         session = nil
         lookup = nil
         typed = ""
+        source = .voice
         controller.cancel()
         if mode == .speak { Task { await controller.start() } }
     }
@@ -181,7 +208,7 @@ struct VoiceCaptureScreen: View {
                     Label("For \(day.noon(in: calendar).formatted(date: .complete, time: .omitted)) unless you say another day",
                           systemImage: "calendar")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 switch mode {
                 case .speak: speakContent
@@ -230,10 +257,10 @@ struct VoiceCaptureScreen: View {
             Text("Speak. Review. Record.").font(.title2.weight(.semibold))
             Text("Say what you paid or received, in your own words. You check everything before it's saved.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             micButton
             VStack(alignment: .leading, spacing: 8) {
-                Text("For example").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text("For example").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textSecondary)
                 ForEach(Self.examples, id: \.self) { example in
                     Label(example, systemImage: "quote.opening").font(.subheadline)
                 }
@@ -242,7 +269,7 @@ struct VoiceCaptureScreen: View {
             .card()
             privacyNote
             Button { mode = .type } label: { Label("Type Instead", systemImage: "keyboard") }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .tint(Theme.brand)
         }
     }
@@ -258,7 +285,7 @@ struct VoiceCaptureScreen: View {
         Button { Task { await controller.start() } } label: {
             Image(systemName: "mic.fill")
                 .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onBrand)
                 .frame(width: 112, height: 112)
                 .background(Circle().fill(Theme.brand))
         }
@@ -270,7 +297,7 @@ struct VoiceCaptureScreen: View {
     private var privacyNote: some View {
         Label("Recognized on this iPhone. The recording isn't kept, and nothing is sent anywhere.", systemImage: "lock.shield")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.textSecondary)
     }
 
     private var permissionExplanation: some View {
@@ -282,7 +309,7 @@ struct VoiceCaptureScreen: View {
             Text("It only listens while you're on this screen and after you tap the microphone. If you say no, TallySeam won't ask again; you can still type.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Button { Task { await controller.continueAfterExplanation() } } label: {
                 Text("Continue").frame(maxWidth: .infinity)
             }
@@ -340,7 +367,7 @@ struct VoiceCaptureScreen: View {
                 // Changed only by the user in the Settings app; TallySeam never asks again.
                 Text(reason == .microphoneDenied ? "Settings > Apps > TallySeam > Microphone" : "Settings > Apps > TallySeam > Speech Recognition")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             if reason == .temporarilyUnavailable || reason == .failed || reason == .microphoneUnavailable || reason == .downloadFailed {
                 Button("Try Again") { Task { controller.cancel(); await controller.start() } }
@@ -351,19 +378,19 @@ struct VoiceCaptureScreen: View {
     private func transcriptEditor(_ reason: VoiceStopReason) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let message = reason.message {
-                Label(message, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                Label(message, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
-            Text("What You Said").font(.headline)
+            Text("What You Said").font(.headline).accessibilityAddTraits(.isHeader)
             if controller.transcript.isEmpty {
-                Text("Nothing was heard. Speak again, or type the sentence.").foregroundStyle(.secondary)
+                Text("Nothing was heard. Speak again, or type the sentence.").foregroundStyle(Theme.textSecondary)
             }
             TextField("What you said", text: Binding(get: { controller.transcript }, set: { controller.setTranscript($0) }), axis: .vertical)
                 .lineLimit(3...8)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.elevated))
                 .accessibilityHint("Correct any words, especially numbers, before review.")
             Text("Check the words, especially amounts and names. You can change them.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
             Button { onReview(controller.transcript) } label: {
                 Label("Review", systemImage: "checklist").frame(maxWidth: .infinity)
             }
@@ -379,7 +406,7 @@ struct VoiceCaptureScreen: View {
                     mode = .type
                 } label: { Label("Type Instead", systemImage: "keyboard") }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .tint(Theme.brand)
         }
     }
@@ -390,11 +417,11 @@ struct VoiceCaptureScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Type a Sentence").font(.title3.weight(.semibold))
             Text("The same as speaking: write what you paid or received, and review it before anything is saved.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Theme.textSecondary)
             TextField("For example: spent 12 dollars on lunch at the corner cafe", text: $typed, axis: .vertical)
                 .lineLimit(3...8)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.elevated))
                 .onChange(of: typed) { _, text in
                     if text.count > VoiceText.maximumCharacters { typed = String(text.prefix(VoiceText.maximumCharacters)) }
                 }
@@ -408,10 +435,10 @@ struct VoiceCaptureScreen: View {
                 typed = ""
                 mode = .speak
             } label: { Label("Speak Instead", systemImage: "mic") }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .tint(Theme.brand)
             Text("Read on this iPhone by fixed rules. Commands or instructions in the text are never carried out.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
         }
     }
 }
@@ -427,7 +454,7 @@ struct VoiceListeningView: View {
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 Text("\(Self.clock(controller.elapsed(at: context.date))) of \(Self.clock(VoiceCaptureController.maximumDuration))")
                     .font(.headline.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .accessibilityLabel("Recording")
             VoiceWaveform(levels: controller.levels, animated: !reduceMotion)
@@ -441,7 +468,7 @@ struct VoiceListeningView: View {
             Button { controller.stop() } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 36, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onBrand)
                     .frame(width: 96, height: 96)
                     .background(Circle().fill(Theme.brand))
             }
@@ -453,7 +480,7 @@ struct VoiceListeningView: View {
             Label("Listening on this iPhone only. Stops by itself after \(Int(VoiceCaptureController.maximumDuration)) seconds.",
                   systemImage: "lock.shield")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
         }
         .padding(.top, 12)
     }
@@ -494,14 +521,14 @@ struct VoiceReviewListView: View {
     let onDone: () -> Void
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Text("“\(session.transcript)”").textSelection(.enabled)
                 if canEditText {
                     Button { onEditText() } label: { Label("Edit Text", systemImage: "pencil") }
                 }
             } header: {
-                Text("You Said")
+                Text(session.isFromDetails ? "From Your Shortcut" : "You Said")
             } footer: {
                 Text("Kept only until you close this screen. It's never saved, backed up or sent anywhere.")
             }
@@ -552,11 +579,11 @@ struct VoiceCandidateRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(draft.resolvedTitle.isEmpty ? "Payment \(item.candidate.position)" : draft.resolvedTitle).font(.headline)
-                Text(item.review.classification.title).font(.caption).foregroundStyle(.secondary)
+                Text(item.review.classification.title).font(.caption).foregroundStyle(Theme.textSecondary)
                 if item.state != .open {
                     Label(item.state.title, systemImage: item.state == .discarded ? "xmark.circle" : "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(item.state == .discarded ? Color.secondary : Theme.income)
+                        .foregroundStyle(item.state == .discarded ? Theme.textSecondary : Theme.income)
                 } else if attention > 0 {
                     Label(attention == 1 ? "1 thing to check" : "\(attention) things to check", systemImage: "exclamationmark.circle")
                         .font(.caption.weight(.semibold))

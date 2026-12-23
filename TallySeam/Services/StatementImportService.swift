@@ -155,6 +155,9 @@ struct CSVMappingStore {
         defaults.set(all, forKey: Self.key)
     }
 
+    /// Delete All Data: the layouts of the person's own bank files are forgotten too.
+    func removeAll() { defaults.removeObject(forKey: Self.key) }
+
     /// Replaces every key saved by earlier versions (readable header text) with its hash, once.
     /// Lossless: the hashed key is exactly `sha256(legacySignature)`. A hashed entry already saved
     /// for the same layout is newer, so it is kept.

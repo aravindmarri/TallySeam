@@ -134,6 +134,10 @@ final class TallyGlanceTests: XCTestCase {
                                         rings: rings(), inboxCount: 1)
         try store.write(g)
         XCTAssertEqual(store.read(), g)
+        #if canImport(Darwin)
+        let file = try XCTUnwrap(store.folder).appending(path: TallyGlanceStore.fileName)
+        XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true, "The iPhone's own backup leaves it out")
+        #endif
         TallyGlanceWriter.erase(store: store)
         XCTAssertNil(store.read())
     }

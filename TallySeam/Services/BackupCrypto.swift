@@ -167,6 +167,22 @@ enum BackupCrypto {
         throw BackupError.wrongPasswordOrDamaged
     }
 
+    /// What a file says it is, read from its first bytes without a password: enough to tell the user they chose a backup
+    /// instead of a family snapshot. nil for anything TallySeam didn't seal. It proves nothing by itself: `decrypt`
+    /// checks the tag again together with the contents.
+    static func label(of file: Data) -> (format: String, version: Int)? {
+        if file.starts(with: binaryMagic) {
+            let start = file.dropFirst(binaryMagic.count).prefix(fileOverheadBytes)
+            guard let newline = start.firstIndex(of: 0x0A),
+                  let h = try? JSONDecoder().decode(Header.self, from: Data(start[start.startIndex..<newline])) else { return nil }
+            return (h.format, h.version)
+        }
+        // Version 1 is one JSON object with sorted keys, so its tag comes before the long sealed text.
+        let start = String(decoding: file.prefix(fileOverheadBytes), as: UTF8.self)
+        guard start.hasPrefix("{"), let tag = start.range(of: "\"format\":\"") else { return nil }
+        return (String(start[tag.upperBound...].prefix { $0 != "\"" }), legacyVersion)
+    }
+
     /// Reads a backup file the user picked. File I/O only, so it can run off the main actor.
     static func readFile(at url: URL) throws -> Data {
         if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maximumFileBytes {

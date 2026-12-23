@@ -1,11 +1,16 @@
 import SwiftUI
 
 struct TransactionRow: View {
+    @ScaledMetric(relativeTo: .body) private var scaledIcon: CGFloat = 36
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let transaction: MoneyTransaction
     var category: SpendingCategory?
     /// What the transaction was for, when the person said (a loan payment, money lent, a reimbursement...).
     var purpose: TransactionPurpose?
+    /// Home, while income is hidden: money received is masked here too.
+    var hidesIncome = false
+
+    private var isMasked: Bool { hidesIncome && transaction.transactionType == .income }
 
     /// The purpose's name, unless it only repeats the type ("Expense", "Income") or says nothing ("Not classified").
     nonisolated static func meaningfulPurposeTitle(_ purpose: TransactionPurpose?) -> String? {
@@ -25,6 +30,7 @@ struct TransactionRow: View {
     }
 
     private var amountText: String {
+        if isMasked { return DisplayPrivacy.mask }
         let formatted = CurrencyMath.format(transaction.amountMinorUnits, currencyCode: transaction.currencyCode)
         switch transaction.transactionType {
         case .income: return (transaction.isRefund ? "−" : "+") + formatted
@@ -35,9 +41,9 @@ struct TransactionRow: View {
 
     private var tint: Color {
         switch transaction.transactionType {
-        case .income: Theme.income
-        case .expense: .primary
-        case .transfer, .adjustment: .secondary
+        case .income: isMasked ? Theme.textSecondary : Theme.income
+        case .expense: Theme.textPrimary
+        case .transfer, .adjustment: Theme.textSecondary
         }
     }
 
@@ -56,22 +62,25 @@ struct TransactionRow: View {
         return base + " · Counts in " + r.reportingDate(in: .current).formatted(.dateTime.month(.abbreviated))
     }
 
+    /// The category's circle and its symbol grow together with the text, up to where the name needs the room.
+    private var icon: CGFloat { min(scaledIcon, 56) }
+
     private var stacked: Bool { AdaptiveRow<EmptyView, EmptyView>.stacks(at: dynamicTypeSize) }
 
     var body: some View {
         AdaptiveRow {
             HStack(spacing: 12) {
                 Image(systemName: category?.symbol ?? transaction.transactionType.symbol)
-                    .font(.body)
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .font(.system(size: icon * 0.46))
+                    .foregroundStyle(Theme.onCategory)
+                    .frame(width: icon, height: icon)
                     .background(Theme.color(category?.colorIdentifier ?? "gray"), in: Circle())
                     .accessibilityHidden(true)
                 // At the accessibility text sizes the amount has its own line, so the name can take more than one.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(transaction.merchant ?? transaction.title).font(.body).lineLimit(stacked ? 3 : 1)
                     Text(subtitle)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(stacked ? 3 : 1)
+                        .font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(stacked ? 3 : 1)
                 }
             }
         } trailing: {
@@ -79,6 +88,7 @@ struct TransactionRow: View {
                 .font(.body.monospacedDigit())
                 .foregroundStyle(tint)
                 .amountLine()
+                .accessibilityLabel(isMasked ? "Amount \(DisplayPrivacy.spokenMask)" : amountText)
         }
         .accessibilityElement(children: .combine)
     }

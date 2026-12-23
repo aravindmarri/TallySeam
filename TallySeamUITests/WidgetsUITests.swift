@@ -1,0 +1,368 @@
+import XCTest
+
+/// Widgets and Control Center on a Debug build with synthetic demo data (states: TallySeam/App/ScreenshotDemoWidgets.swift).
+///
+/// The first tests put the real widgets on the simulator's Home Screen and open TallySeam from them. They work through
+/// iOS's own screens, whose words change between versions, so when a step isn't there the test is skipped with what was on
+/// screen attached, and no picture with that name is made. The previews inside TallySeam always end in `-preview`: a
+/// preview is never passed off as the Home Screen, the Lock Screen or Control Center.
+///
+/// The App Group needs entitlements, so build with ad-hoc signing (`CODE_SIGN_IDENTITY=-`), never with signing off.
+/// Run by hand through .github/workflows/ui-audit.yml (suite: visual).
+final class WidgetsUITests: XCTestCase {
+    private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    private static let dark = ["--tallyseam-screenshots-dark"]
+
+    override func setUpWithError() throws { continueAfterFailure = true }
+
+    // MARK: On the Home Screen
+
+    /// Adds the three widgets, then changes what TallySeam allows and looks again.
+    @MainActor func test1_RealWidgetsOnTheHomeScreen() throws {
+        var app = launch("amounts")
+        try waitForHome(app)
+        let board = goHome()
+        try addWidget(size: 0, name: "Daily Allowance", on: board)
+        settle(3)
+        capture("fc-06-daily-allowance-small")
+        let small = widget("Daily Allowance", on: board)
+        XCTAssertTrue(small.waitForExistence(timeout: 20), "The widget is on the Home Screen.")
+        XCTAssertTrue(small.label.contains("$"), "Amounts are on in this state: \(small.label)")
+
+        try addWidget(size: 1, name: "Daily Allowance", on: board)
+        settle(3)
+        capture("fc-07-daily-allowance-medium")
+        try addWidget(size: 2, name: "Tally Rings", on: board)
+        settle(3)
+        capture("fc-08-tally-rings")
+
+        app = launch("states")
+        try waitForHome(app)
+        _ = goHome()
+        expect("no amount", on: board) { $0.contains("Daily Allowance") && !$0.contains("$") }
+        capture("fc-10-widgets-hidden-amounts")
+
+        app = launch("locked")
+        try waitForHome(app)
+        _ = goHome()
+        expect("only that TallySeam is locked", on: board) { $0.contains("Locked") && !$0.contains("$") }
+        capture("fc-11-widgets-app-lock")
+
+        app = launch("noBudget")
+        try waitForHome(app)
+        _ = goHome()
+        expect("that a budget is missing", on: board) { $0.contains("Set an overall budget") }
+        capture("fc-10b-widgets-no-budget")
+    }
+
+    /// Each widget opens its own screen, also when another one is open in TallySeam.
+    @MainActor func test2_TappingAWidgetOpensItsScreen() throws {
+        let app = launch("amounts")
+        try waitForHome(app)
+        let board = goHome()
+        for (name, title) in [("Daily Allowance", "Daily Allowance"), ("Tally Rings", "Tally Rings")] {
+            let target = widget(name, on: board)
+            guard target.waitForExistence(timeout: 10) else { throw XCTSkip("No \(name) widget on the Home Screen: test1 has to add it first.") }
+            target.tap()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15), "\(name) opens \(title).")
+            settle()
+            capture("fc-widget-opens-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))")
+            app.buttons["Done"].firstMatch.tap()
+            settle(2)
+            _ = goHome()
+        }
+    }
+
+    // MARK: Control Center
+
+    /// The controls in iOS's own gallery, and one of them opening its screen.
+    @MainActor func test3_ControlCenter() throws {
+        let app = launch("states")
+        try waitForHome(app)
+        let board = goHome()
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.01))
+            .press(forDuration: 0.1, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)))
+        settle(2)
+        try tapFirst(["Edit Controls", "Edit", "Add"], on: board, step: "Control Center's plus button")
+        try tapFirst(["Add a Control", "Add Controls"], on: board, step: "Add a Control")
+        let search = board.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 10) else { throw skipped("The search field of the controls gallery", on: board) }
+        search.tap()
+        search.typeText("TallySeam")
+        settle(3)
+        let expense = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Add Expense")).firstMatch
+        guard expense.waitForExistence(timeout: 10) else { throw skipped("TallySeam's controls in the gallery", on: board) }
+        capture("fc-30-control-center-gallery")
+        let words = labels(on: board).joined(separator: "\n")
+        XCTAssertFalse(words.contains("$"), "Control Center is given no amount.")
+        expense.tap()
+        settle(2)
+        XCUIDevice.shared.press(.home)
+        settle(2)
+        capture("fc-30-control-center")
+    }
+
+    // MARK: Settings > Widgets
+
+    /// The screen itself, from top to bottom.
+    @MainActor func test4_WidgetSettings() throws {
+        let app = launch("states")
+        guard openWidgets(app) else { return }
+        capture("fc-12-widget-settings")
+        XCTAssertFalse(element("widgets.unavailable", in: app).exists, "Built with the App Group, so widgets can read TallySeam.")
+        let toggle = app.switches["widgets.showAmounts"].firstMatch
+        XCTAssertTrue(toggle.exists)
+        XCTAssertEqual(toggle.value as? String, "0", "Off until the person turns it on.")
+        XCTAssertGreaterThanOrEqual(toggle.frame.height.rounded(), 28)
+
+        let small = element("widgets.preview.allowance.small", in: app)
+        XCTAssertTrue(reach(small, in: app))
+        XCTAssertFalse(small.label.contains("$"), small.label)
+        capture("fc-10-widgets-hidden-amounts-preview")
+        if reach(element("widgets.preview.allowance.rectangular", in: app), in: app) { capture("fc-09-lock-screen-widgets-hidden-amounts-preview") }
+        let controls = element("widgets.preview.controls", in: app)
+        if reach(controls, in: app) {
+            XCTAssertFalse(controls.label.contains("$"))
+            capture("fc-30-control-center-buttons-preview")
+        }
+        for page in 0..<4 { swipeUp(app); capture("fc-12-widget-settings-end-\(page)") }
+    }
+
+    /// Turning amounts on changes the previews at once, in every shape.
+    @MainActor func test5_PreviewsFollowTheChoice() throws {
+        let app = launch("states")
+        guard openWidgets(app) else { return }
+        let toggle = app.switches["widgets.showAmounts"].firstMatch
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        settle(2)
+        XCTAssertEqual(toggle.value as? String, "1")
+        let small = element("widgets.preview.allowance.small", in: app)
+        guard reach(small, in: app) else { return }
+        XCTAssertTrue(small.label.contains("$"), small.label)
+        XCTAssertTrue(small.label.hasPrefix("Preview."), "A preview says that it is one.")
+        capture("fc-06-08-home-screen-widgets-preview")
+        guard reach(element("widgets.preview.allowance.rectangular", in: app), in: app) else { return }
+        capture("fc-09-lock-screen-widgets-preview")
+    }
+
+    /// Hidden in the app means hidden in the widgets, and the app lock leaves one word.
+    @MainActor func test6_HiddenAndLockedStates() throws {
+        var app = launch("hidden")
+        guard openWidgets(app) else { return }
+        XCTAssertTrue(element("widgets.note.hidden", in: app).exists, "It says why no amount is shown although the switch is on.")
+        let small = element("widgets.preview.allowance.small", in: app)
+        if reach(small, in: app) { XCTAssertFalse(small.label.contains("$"), small.label) }
+        capture("fc-10-widgets-hidden-in-the-app-preview")
+
+        app = launch("locked")
+        guard openWidgets(app) else { return }
+        XCTAssertTrue(element("widgets.note.lock", in: app).exists)
+        for id in ["widgets.preview.allowance.small", "widgets.preview.rings.small", "widgets.preview.allowance.medium"] {
+            let preview = element(id, in: app)
+            guard reach(preview, in: app) else { continue }
+            XCTAssertTrue(preview.label.contains("Locked"), preview.label)
+            XCTAssertNil(preview.label.rangeOfCharacter(from: .decimalDigits), preview.label)
+        }
+        capture("fc-11-widgets-app-lock-preview")
+
+        app = launch("noBudget")
+        guard openWidgets(app) else { return }
+        let empty = element("widgets.preview.allowance.small", in: app)
+        if reach(empty, in: app) { XCTAssertTrue(empty.label.contains("Set an overall budget"), empty.label) }
+        capture("fc-10b-widgets-no-budget-preview")
+    }
+
+    @MainActor func test7_DarkAndTheLargestText() throws {
+        var app = launch("amounts", Self.dark)
+        if openWidgets(app) {
+            _ = reach(element("widgets.preview.allowance.small", in: app), in: app)
+            capture("fc-06-08-home-screen-widgets-dark-preview")
+        }
+        app = launch("amounts", Self.largest)
+        guard openWidgets(app) else { return }
+        for page in 0..<12 { capture("fc-12-widget-settings-largest-\(page)"); swipeUp(app) }
+    }
+
+    @MainActor func test8_AccessibilityAudit() throws {
+        for (name, extra) in [("light", [String]()), ("dark", Self.dark)] {
+            let a = Auditor(test: self, prefix: "widgets-a11y-\(name)", arguments: [])
+            defer { a.attachLog() }
+            let app = launch("amounts", extra)
+            guard openWidgets(app) else { continue }
+            for page in 0..<4 {
+                do {
+                    try app.performAccessibilityAudit(for: .all) { issue in
+                        let who = issue.element.map { "'\($0.label.prefix(60))' \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "no element"
+                        a.log(.note, "Widgets, part \(page): Apple audit type \(issue.auditType.rawValue): \(issue.compactDescription). \(who)")
+                        // Written down above; the run goes on so the whole screen is covered.
+                        return true
+                    }
+                } catch {
+                    a.log(.issue, "Widgets, part \(page): the accessibility audit could not run: \(error.localizedDescription)")
+                }
+                swipeUp(app)
+            }
+        }
+    }
+
+    // MARK: Steps on the Home Screen
+
+    private struct Missing: Error { var step: String }
+
+    @MainActor
+    private func goHome() -> XCUIApplication {
+        XCUIDevice.shared.press(.home)
+        settle(2)
+        return XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    }
+
+    /// A widget by its name. Our widgets give one label to the whole picture.
+    @MainActor
+    private func widget(_ name: String, on board: XCUIApplication) -> XCUIElement {
+        board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "\(name). ")).firstMatch
+    }
+
+    @MainActor
+    private func labels(on board: XCUIApplication) -> [String] {
+        board.descendants(matching: .any).matching(NSPredicate(format: "label != ''")).allElementsBoundByIndex.map(\.label)
+    }
+
+    /// iOS redraws a widget soon after it is asked to, not at once.
+    @MainActor
+    private func expect(_ what: String, on board: XCUIApplication, _ isRight: (String) -> Bool) {
+        var last = ""
+        for _ in 0..<15 {
+            last = widget("Daily Allowance", on: board).label
+            if isRight(last) { return }
+            settle(2)
+        }
+        XCTFail("The widget should say \(what): \(last)")
+    }
+
+    /// `size`: the page in the gallery of TallySeam's widgets.
+    @MainActor
+    private func addWidget(size: Int, name: String, on board: XCUIApplication) throws {
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74)).press(forDuration: 2)
+        settle(1.5)
+        for menu in ["Edit Home Screen"] where board.buttons[menu].firstMatch.exists { board.buttons[menu].firstMatch.tap(); settle(1.5) }
+        if !board.buttons["Add Widget"].firstMatch.exists { try tapFirst(["Edit"], on: board, step: "Edit") }
+        try tapFirst(["Add Widget"], on: board, step: "Add Widget")
+        let search = board.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 15) else { throw skipped("The search field of the widget gallery", on: board) }
+        search.tap()
+        search.typeText("TallySeam")
+        settle(3)
+        let result = board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "TallySeam", "TallySeam")).firstMatch
+        guard result.waitForExistence(timeout: 10) else { throw skipped("TallySeam in the widget gallery", on: board) }
+        result.tap()
+        settle(2)
+        for _ in 0..<size { board.swipeLeft(); settle(1) }
+        guard board.staticTexts[name].firstMatch.waitForExistence(timeout: 5) else { throw skipped("The \(name) page of the gallery", on: board) }
+        // iOS writes a space before the plus sign's words.
+        try tapFirst([" Add Widget", "Add Widget"], on: board, step: "The gallery's Add Widget button")
+        settle(2)
+        let done = board.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() } else { XCUIDevice.shared.press(.home) }
+        settle(2)
+    }
+
+    @MainActor
+    private func tapFirst(_ names: [String], on board: XCUIApplication, step: String) throws {
+        for _ in 0..<5 {
+            for name in names where board.buttons[name].firstMatch.exists && board.buttons[name].firstMatch.isHittable {
+                board.buttons[name].firstMatch.tap()
+                settle(1.5)
+                return
+            }
+            settle(1)
+        }
+        throw skipped(step, on: board)
+    }
+
+    /// Not a pass: the step wasn't there on this version of iOS. What was on screen is kept to correct the test.
+    @MainActor
+    private func skipped(_ step: String, on board: XCUIApplication) -> XCTSkip {
+        capture("widgets-not-reached")
+        let tree = XCTAttachment(string: board.debugDescription)
+        tree.name = "widgets-not-reached-tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+        return XCTSkip("Not reached: \(step).")
+    }
+
+    // MARK: Steps in TallySeam
+
+    @MainActor
+    private func launch(_ state: String, _ extra: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--tallyseam-screenshots", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "--tallyseam-widgets=\(state)"] + extra
+        app.launch()
+        return app
+    }
+
+    /// In front and unlocked, with the widgets' file written.
+    @MainActor
+    private func waitForHome(_ app: XCUIApplication) throws {
+        guard app.navigationBars["Home"].waitForExistence(timeout: 90) else { throw Missing(step: "Home") }
+        settle(4)
+    }
+
+    @MainActor
+    private func openWidgets(_ app: XCUIApplication) -> Bool {
+        let tab = app.tabBars.buttons["Settings"].firstMatch
+        guard tab.waitForExistence(timeout: 90) else { XCTFail("No Settings tab."); return false }
+        settle()
+        tab.tap()
+        settle()
+        let row = element("settings.widgets", in: app)
+        guard reach(row, in: app) else { return false }
+        row.tap()
+        let open = app.navigationBars["Widgets"].waitForExistence(timeout: 10)
+        XCTAssertTrue(open)
+        settle(2)
+        return open
+    }
+
+    @MainActor
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Scrolls until the element is clear of the bars.
+    @MainActor
+    private func reach(_ target: XCUIElement, in app: XCUIApplication) -> Bool {
+        let height = app.windows.firstMatch.frame.height
+        func clear() -> Bool { target.exists && target.isHittable && target.frame.minY > 100 && target.frame.maxY < height - 60 }
+        for _ in 0..<18 where !clear() {
+            if target.exists, target.frame.height > 0, target.frame.midY < height / 2 { drag(app, from: 0.4, to: 0.68) } else { swipeUp(app) }
+        }
+        XCTAssertTrue(target.exists, "Can't be reached: \(target)")
+        return target.exists
+    }
+
+    @MainActor
+    private func swipeUp(_ app: XCUIApplication) { drag(app, from: 0.68, to: 0.36) }
+
+    /// Along the margin, so no control is touched.
+    @MainActor
+    private func drag(_ app: XCUIApplication, from: Double, to: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: to)))
+        settle(0.6)
+    }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func settle(_ seconds: TimeInterval = 1) {
+        let wait = XCTestExpectation(description: "settle")
+        _ = XCTWaiter.wait(for: [wait], timeout: seconds)
+    }
+}

@@ -16,6 +16,9 @@ enum InboxDraftSource: String, Codable, Sendable {
     /// Noted on Apple Watch (Momentum Phase 16) and saved by the iPhone while TallySeam was unlocked. An ordinary
     /// unfinished draft: the user finishes it on the iPhone. A String column, so no schema change.
     case watch
+    /// Given to the "Add an Entry" action in Siri or Shortcuts, then saved by the user from its review to finish later. An
+    /// ordinary unfinished draft. A String column, so no schema change.
+    case siri
 
     /// Whether finishing it needs the user to confirm that the payment went through and its final values.
     var needsPaymentConfirmation: Bool { self == .shortcutsPayment }

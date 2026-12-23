@@ -15,12 +15,15 @@ FEATURES
 7. Reports tab: charts, Tally Insights, Tally Global (rates and money sent abroad, typed by the user), Money Wrapped (recap; image shared only by the user).
 8. Daily Tally: Home > Review Today. Financial Inbox holds unfinished drafts. Achievements: Settings.
 9. Tally Tap: off by default. Settings > Tally Tap > Test Capture saves nothing. Real captures need the user's own Shortcuts automation and become unconfirmed drafts.
-10. App Shortcuts (Siri, Spotlight, Action button) only open a screen; no figures are shown or spoken.
+10. App Shortcuts (Siri, Spotlight, Action button) open a screen. "Add an entry in TallySeam" takes one sentence and opens it for review; try it in Settings > Siri & Shortcuts. No figures are shown or spoken by Siri.
 11. App lock: Settings > Security, off by default. Face ID or Touch ID with passcode fallback. Locks in the background; a cover hides the app in the app switcher.
 12. Backup: Settings > Backup & Data > Export Encrypted Backup (password of 8+ characters), then Import Backup.
 13. Family Sharing: Settings > Family Sharing > Share a Snapshot makes an encrypted file; Open a Snapshot reads it with the passphrase. No server.
 14. Apple Intelligence: optional, off by default, iOS 26+. Settings > Smart Suggestions (statement lines) and Reports > Tally Insights (summary). On-device model; never changes amounts.
 15. Developer Diagnostics: off by default; technical logs leave the device only if the user exports them.
+16. Widgets and Control Center buttons (iOS 18): Settings > Widgets has previews. Amounts are off by default.
+17. Apple Watch: Settings > Apple Watch. A payment noted on the watch waits in the iPhone's Financial Inbox; the watch records nothing.
+18. Share extension: in Photos or Files, Share > TallySeam (image, PDF, CSV, text). The file waits on the device for review, at most 7 days.
 
 PERMISSIONS
 - Camera: Take Photo. Face ID: app lock. Microphone and Speech Recognition: after tapping the microphone in Tally Voice.

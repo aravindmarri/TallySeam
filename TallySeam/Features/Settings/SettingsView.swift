@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            BrandList {
                 Section("Organize") {
                     NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2") }
                     NavigationLink { PaymentMethodsView() } label: { Label("Payment Methods", systemImage: "creditcard") }
@@ -22,6 +22,8 @@ struct SettingsView: View {
                 Section("Capture") {
                     // Momentum Phase 10: payment drafts from the user's own Shortcuts automation. Off until turned on.
                     NavigationLink { TallyTapSettingsView() } label: { Label("Tally Tap", systemImage: "wave.3.right.circle") }
+                    NavigationLink { SiriEntryGuideView() } label: { Label("Siri & Shortcuts", systemImage: "text.bubble") }
+                        .accessibilityIdentifier("settings.siriShortcuts")
                 }
                 Section("Progress") {
                     NavigationLink { TallyAchievementsView() } label: { Label("Achievements", systemImage: "rosette") }
@@ -32,11 +34,27 @@ struct SettingsView: View {
                 if let s = settings.first {
                     SecuritySection(settings: s)
                 }
+                DisplayPrivacySection()
+                Section {
+                    NavigationLink { WidgetSettingsView() } label: { Label("Widgets", systemImage: "square.grid.2x2.fill") }
+                        .accessibilityIdentifier("settings.widgets")
+                } footer: {
+                    Text("Today on your Home Screen and Lock Screen, and buttons for Control Center.")
+                }
                 BillRemindersSection()
-                DailyReminderSettingsSection()
+                Section {
+                    NavigationLink { SmartCheckInsView() } label: { Label("Smart Check-Ins", systemImage: "sun.horizon") }
+                        .accessibilityIdentifier("settings.smartCheckIns")
+                } footer: {
+                    Text("Your daily reminder, when it comes, and what TallySeam may ask about.")
+                }
                 SmartSuggestionsSection()
-                // Momentum Phase 16: only once the watch app is installed.
-                WatchSettingsSection()
+                Section {
+                    NavigationLink { AppleWatchSettingsView() } label: { Label("Apple Watch", systemImage: "applewatch") }
+                        .accessibilityIdentifier("settings.appleWatch")
+                } footer: {
+                    Text("What your watch shows, and how to install TallySeam on it.")
+                }
                 Section("Data") {
                     NavigationLink { DataManagementView() } label: { Label("Backup & Data", systemImage: "externaldrive") }
                     // Momentum Phase 18: sealed snapshots to share with family, by file and passphrase only.
@@ -48,6 +66,7 @@ struct SettingsView: View {
                 Section("About") {
                     Button { app.onboarding = .reopened } label: { Label("Getting Started", systemImage: "hand.wave") }
                     NavigationLink { PrivacyInfoView() } label: { Label("Privacy", systemImage: "lock.shield") }
+                        .accessibilityIdentifier("settings.privacyInfo")
                     NavigationLink { AboutDeveloperView() } label: { Label("About the Developer", systemImage: "person.crop.circle") }
                     Link(destination: URL(string: "https://aravindmarri.github.io/TallySeam/support.html")!) {
                         Label("Support Website", systemImage: "questionmark.circle")
@@ -61,18 +80,51 @@ struct SettingsView: View {
     }
 }
 
+/// Which amounts Home and Net Worth show. The same choices as the eyes beside the amounts.
+private struct DisplayPrivacySection: View {
+    @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
+    @AppStorage(DisplayPrivacy.hideNetWorthKey) private var hidesNetWorth = false
+    @AppStorage(DisplayPrivacy.hideInBackgroundKey) private var hidesInBackground = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $hidesIncome) { Label("Hide Income", systemImage: "eye.slash") }
+                .accessibilityIdentifier("settings.hideIncome")
+            Toggle(isOn: $hidesNetWorth) { Label("Hide Net Worth", systemImage: "eye.slash") }
+                .accessibilityIdentifier("settings.hideNetWorth")
+            Toggle(isOn: $hidesInBackground) {
+                Label("Hide Sensitive Amounts When App Enters Background", systemImage: "rectangle.on.rectangle.slash")
+            }
+            .accessibilityIdentifier("settings.hideInBackground")
+        } header: {
+            Text("Privacy Options")
+        } footer: {
+            Text("Covers amounts on Home and in Net Worth, for when someone can see your screen. Hiding income also hides net cash flow and the share of income you spent. The monthly review and Money Wrapped follow these choices too. Nothing you saved changes, and reports, exports and backups still have every amount. This isn't a lock: anyone using your unlocked iPhone can show them again, so use the app lock for that. The app switcher never shows the app. While any of these is on, TallySeam's widgets and your Apple Watch show no amounts either.")
+        }
+    }
+}
+
 private struct PreferencesSection: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Section("Preferences") {
+        Section {
             Picker("Currency", selection: $settings.preferredCurrencyCode) {
                 ForEach(CurrencyMath.supportedCodes, id: \.self) { Text($0).tag($0) }
             }
+            Picker("Week Starts On", selection: Binding(get: { WeekStart.valid(settings.firstDayOfWeek) },
+                                                        set: { settings.firstDayOfWeek = WeekStart.valid($0) })) {
+                ForEach(WeekStart.choices, id: \.self) { Text(WeekStart.name($0)).tag($0) }
+            }
+            .accessibilityIdentifier("settings.weekStart")
             Picker("Appearance", selection: Binding(get: { settings.preferredAppearance },
                                                     set: { settings.preferredAppearance = $0 })) {
                 ForEach(AppearancePreference.allCases) { Text($0.displayName).tag($0) }
             }
+        } header: {
+            Text("Preferences")
+        } footer: {
+            Text("The first day of the week sets the calendars, your weekly review goal, Tally Insights and the weekly recap. Days you already reviewed stay reviewed.")
         }
     }
 }
@@ -163,7 +215,7 @@ private struct SmartSuggestionsSection: View {
 
 struct PrivacyInfoView: View {
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Label("Works fully offline", systemImage: "airplane")
                 Label("No account, ads or analytics", systemImage: "person.crop.circle.badge.xmark")
@@ -172,15 +224,27 @@ struct PrivacyInfoView: View {
                 Label("Receipts read on-device with Apple Vision", systemImage: "text.viewfinder")
                 Label("Bill reminders scheduled on this iPhone", systemImage: "bell.badge")
             }
+            Section("Smart Check-Ins") {
+                Text("Reminder times and check-ins are worked out on this iPhone from what you recorded and reviewed. Learn My Routine is off unless you turn it on; then the quarter hours TallySeam was used in are kept for four weeks. No amounts, names or places are part of it, it isn't in TallySeam's backups, and you can reset it at any time.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            Section("Apple Watch") {
+                Text("With TallySeam on your Apple Watch, your iPhone sends it today's allowance status, your rings and how many entries wait in the inbox, directly and without a server. Amounts are off unless you turn them on, and with app lock on it sends none of this. Payments you note on the watch wait in the Financial Inbox until you finish them.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            Section("Sharing to TallySeam") {
+                Text("Share > TallySeam puts a protected copy of the file on this iPhone, in a place only TallySeam and its share screen can reach: widgets and the Apple Watch can't. Nothing in it is read until TallySeam is open and unlocked, and nothing is recorded until you confirm it. The copy is deleted when you save or remove it, or after 7 days. It isn't part of any backup.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
             Section("Optional Diagnostics") {
                 Text("Developer Diagnostics is off unless you turn it on. \(DeveloperDiagnosticsView.privacyText) Records are deleted after 7 days.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section {
                 Text("TallySeam stores your records in an encrypted-at-rest database protected by iOS Data Protection. It never connects to your bank and never stores full card numbers.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
                 Text("Your iPhone backups include TallySeam's data, whether to iCloud Backup or to a computer. On a computer, turn on Encrypt Local Backup.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section {
                 Link(destination: URL(string: "https://aravindmarri.github.io/TallySeam/privacy.html")!) {
@@ -198,14 +262,14 @@ struct PrivacyInfoView: View {
 /// A short note about who made the app. Links open in Safari; the app itself never goes online.
 struct AboutDeveloperView: View {
     var body: some View {
-        List {
+        BrandList {
             Section {
                 VStack(spacing: 12) {
                     Text("•   A   •   M   •")
                         .font(.system(.title2, design: .serif).weight(.medium))
                         .accessibilityLabel("A M")
                     Text("Aravind Marri").font(.title3.weight(.semibold))
-                    Text("Developer of TallySeam").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Developer of TallySeam").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)

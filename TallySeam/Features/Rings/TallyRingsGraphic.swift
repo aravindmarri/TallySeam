@@ -10,13 +10,12 @@ extension TallyRingKind {
     }
 }
 
-/// Three concentric rings: teal outside, lavender in the middle, gold inside. A ring that isn't
+/// Three concentric rings: green outside, lavender in the middle, gold inside. A ring that isn't
 /// measured shows a dashed track and no progress, never an empty or full ring that could be misread.
 /// Progress animates only when a value actually changes (and not at all with Reduce Motion).
 struct TallyRingsGraphic: View {
     let snapshot: TallyRingSnapshot?
     var size: CGFloat = 96
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var shown: [TallyRingKind: Double] = [:]
 
@@ -61,8 +60,8 @@ struct TallyRingsGraphic: View {
     private func update(animated: Bool) {
         var next: [TallyRingKind: Double] = [:]
         for kind in TallyRingKind.allCases { next[kind] = snapshot?.ring(kind)?.ringFraction ?? 0 }
-        if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.6)) { shown = next }
+        if animated {
+            withMotion(.chart) { shown = next }
         } else {
             shown = next
         }
@@ -84,12 +83,12 @@ struct TallyRingLegendRow: View {
             Image(systemName: progress.kind.systemImage)
                 .font(.subheadline)
                 .foregroundStyle(progress.kind.tint)
-                .frame(width: 22)
+                .frame(minWidth: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(progress.kind.title).font(.subheadline.weight(.medium))
                 Text(progress.availability.reason ?? progress.summary)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
@@ -97,7 +96,7 @@ struct TallyRingLegendRow: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(progress.kind.tint).accessibilityHidden(true)
             }
             if showsChevron {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
         }
         .frame(minHeight: 36)
@@ -112,7 +111,6 @@ struct TallyRingLegendRow: View {
 struct TallySingleRing: View {
     let progress: TallyRingProgress
     var size: CGFloat = 120
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Double = 0
 
     var body: some View {
@@ -138,7 +136,7 @@ struct TallySingleRing: View {
         .frame(width: size, height: size)
         .onAppear { shown = progress.ringFraction ?? 0 }
         .onChange(of: progress.ringFraction) { _, value in
-            if reduceMotion { shown = value ?? 0 } else { withAnimation(.easeOut(duration: 0.6)) { shown = value ?? 0 } }
+            withMotion(.chart) { shown = value ?? 0 }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(progress.kind.title)

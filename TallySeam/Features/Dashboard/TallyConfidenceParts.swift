@@ -35,7 +35,6 @@ struct ConfidenceRecommendationLink: View {
 /// The overall figure as a ring. Animates up to its value once; with Reduce Motion it appears at its value.
 struct ConfidenceRing: View {
     let aggregate: ConfidenceAggregate
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Double = 0
     @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 78
 
@@ -48,7 +47,7 @@ struct ConfidenceRing: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text("\(aggregate.percent)%").font(.title3.weight(.semibold).monospacedDigit())
-                Text("\(aggregate.basedOn.count) of \(aggregate.possibleCount)").font(.caption2).foregroundStyle(.secondary)
+                Text("\(aggregate.basedOn.count) of \(aggregate.possibleCount)").font(.caption2).foregroundStyle(Theme.textSecondary)
             }
             .minimumScaleFactor(0.6)
             .padding(10)
@@ -62,12 +61,7 @@ struct ConfidenceRing: View {
     }
 
     private func update() {
-        let target = Double(aggregate.percent) / 100
-        if reduceMotion {
-            shown = target
-        } else {
-            withAnimation(.easeOut(duration: 0.7)) { shown = target }
-        }
+        withMotion(.chart) { shown = Double(aggregate.percent) / 100 }
     }
 }
 
@@ -78,11 +72,11 @@ struct ConfidenceIndicatorRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: indicator.systemImage)
                 .foregroundStyle(Theme.brand)
-                .frame(width: 22)
+                .frame(minWidth: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(indicator.title).font(.subheadline)
-                Text(Self.valueText(indicator.measure)).font(.caption).foregroundStyle(.secondary)
+                Text(Self.valueText(indicator.measure)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 8)
             if let p = indicator.measure.percent {
@@ -109,14 +103,14 @@ struct ConfidenceRecommendationLabel: View {
             Image(systemName: recommendation.systemImage)
                 .font(.body.weight(.medium))
                 .foregroundStyle(Theme.brand)
-                .frame(width: 28)
+                .frame(minWidth: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(recommendation.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                Text(recommendation.detail).font(.caption).foregroundStyle(.secondary)
+                Text(recommendation.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.textPrimary)
+                Text(recommendation.detail).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

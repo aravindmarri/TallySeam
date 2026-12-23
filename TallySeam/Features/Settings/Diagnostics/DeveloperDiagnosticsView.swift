@@ -15,7 +15,7 @@ struct DeveloperDiagnosticsView: View {
     @State private var confirmClear = false
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Toggle("Enable Diagnostics", isOn: Binding(get: { enabled }, set: { setEnabled($0) }))
             } footer: {
@@ -134,7 +134,7 @@ struct LogViewerView: View {
     @State private var confirmClear = false
 
     var body: some View {
-        List {
+        BrandList {
             Section {
                 Picker("Severity", selection: $query.level) {
                     Text("All").tag(LogLevel?.none)
@@ -205,20 +205,20 @@ struct LogEventRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(event.level.rawValue).font(.caption.weight(.semibold)).foregroundStyle(color)
-                Text(event.category.rawValue).font(.caption).foregroundStyle(.secondary)
+                Text(event.category.rawValue).font(.caption).foregroundStyle(Theme.textSecondary)
                 Spacer()
-                Text(event.timestamp.formatted(date: .abbreviated, time: .standard)).font(.caption2).foregroundStyle(.secondary)
+                Text(event.timestamp.formatted(date: .abbreviated, time: .standard)).font(.caption2).foregroundStyle(Theme.textSecondary)
             }
             Text(event.message)
             Text([event.eventCode, event.operation?.rawValue, event.durationMs.map { "\($0) ms" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
 
     private var color: Color {
         if event.level >= .error { return Theme.expense }
-        return event.level == .warning ? .orange : Theme.brand
+        return event.level == .warning ? Theme.warning : Theme.brand
     }
 }
 
@@ -232,7 +232,7 @@ struct LogEventView: View {
     }
 
     var body: some View {
-        List {
+        BrandList {
             // Copied only through the explicit button below.
             Section { Text(json).font(.footnote.monospaced()) }
             Button { UIPasteboard.general.string = json } label: { Label("Copy Event", systemImage: "doc.on.doc") }
@@ -250,15 +250,15 @@ struct CrashReportsView: View {
     @State private var crumbs: [Breadcrumb] = []
 
     var body: some View {
-        List {
+        BrandList {
             Section {
-                if records.isEmpty { Text("No reports from iOS.").foregroundStyle(.secondary) }
+                if records.isEmpty { Text("No reports from iOS.").foregroundStyle(Theme.textSecondary) }
                 ForEach(records) { r in
                     NavigationLink { CrashRecordView(record: r) } label: {
                         VStack(alignment: .leading) {
                             Text(r.isSynthetic ? "\(r.kind.displayName) (synthetic test)" : r.kind.displayName)
                             Text("\(r.receivedAt.formatted(date: .abbreviated, time: .shortened)) · version \(r.appVersion) (\(r.buildNumber))")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -266,7 +266,7 @@ struct CrashReportsView: View {
                 Text("Closing the app yourself, or iOS ending it in the background, is not a crash. Some reports arrive a day later, and some crashes are never reported.")
             }
             Section("Recent operations") {
-                if crumbs.isEmpty { Text("None recorded.").foregroundStyle(.secondary) }
+                if crumbs.isEmpty { Text("None recorded.").foregroundStyle(Theme.textSecondary) }
                 ForEach(Array(crumbs.suffix(40).reversed().enumerated()), id: \.offset) { _, b in
                     LabeledContent("\(b.operation.rawValue) \(b.phase.rawValue)", value: b.timestamp.formatted(date: .omitted, time: .standard))
                         .font(.footnote)
@@ -285,7 +285,7 @@ struct CrashReportsView: View {
 struct CrashRecordView: View {
     let record: CrashRecord
     var body: some View {
-        List {
+        BrandList {
             Section {
                 if let v = record.exceptionType { LabeledContent("Exception type", value: "\(v)") }
                 if let v = record.exceptionCode { LabeledContent("Exception code", value: "\(v)") }
@@ -316,8 +316,8 @@ struct PerformanceMetricsView: View {
     @State private var rows: [(DiagnosticOperation, OperationMetrics)] = []
 
     var body: some View {
-        List {
-            if rows.isEmpty { Text("No measurements. Turn on Performance monitoring and use the app.").foregroundStyle(.secondary) }
+        BrandList {
+            if rows.isEmpty { Text("No measurements. Turn on Performance monitoring and use the app.").foregroundStyle(Theme.textSecondary) }
             ForEach(rows, id: \.0) { row in
                 Section(row.0.rawValue) {
                     LabeledContent("Count", value: "\(row.1.count)")
@@ -348,7 +348,7 @@ struct DiagnosticExportView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            BrandList {
                 if let r = report {
                     Section {
                         LabeledContent("Events", value: "\(r.summary.events)")

@@ -128,13 +128,10 @@ final class FamilySharingTests: XCTestCase {
         }
         let backupFile = try BackupCrypto.encrypt(Data("{}".utf8), password: "SYNTHETIC-PASS-1", iterations: fast)
         XCTAssertThrowsError(try FamilySharingService.open(backupFile, passphrase: "SYNTHETIC-PASS-1")) {
-            XCTAssertEqual($0 as? FamilySharingError, .notASnapshot)
+            XCTAssertEqual($0 as? FamilySharingError, .backupChosen)
         }
         XCTAssertThrowsError(try FamilySharingService.open(Data("not a file".utf8), passphrase: "SYNTHETIC-PASS-1")) {
             XCTAssertEqual($0 as? FamilySharingError, .notASnapshot)
-        }
-        XCTAssertThrowsError(try FamilySharingService.open(Data(count: FamilySharingService.maximumFileBytes + 1), passphrase: "x")) {
-            XCTAssertEqual($0 as? FamilySharingError, .tooLarge)
         }
     }
 
@@ -154,6 +151,262 @@ final class FamilySharingTests: XCTestCase {
         }
     }
 
+    // MARK: The file
+
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "FamilySharingTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folders.append(folder)
+        return folder
+    }
+
+    private func reading(_ url: URL, fails expected: FamilySharingError, _ note: String = "", line: UInt = #line) {
+        XCTAssertThrowsError(try FamilySharingService.readFile(at: url), note, line: line) {
+            XCTAssertEqual($0 as? FamilySharingError, expected, note, line: line)
+        }
+    }
+
+    /// The whole way on one iPhone, with every part turned on: made, sealed, written, saved to Files, chosen, opened, kept.
+    func testMySnapshotOpensAgainOnTheSameIPhone() throws {
+        let made = try FamilySharingService.make(everything, input: input())
+        for part in [made.totals != nil, made.categories?.isEmpty == false, made.budgets?.isEmpty == false, made.bills?.isEmpty == false,
+                     made.goals?.isEmpty == false] { XCTAssertTrue(part, "every part is in it") }
+        let passphrase = FamilySharingService.generatePassphrase()
+        let sealed = try FamilySharingService.seal(made, passphrase: passphrase, iterations: fast)
+        let shared = try FamilySharingService.writeFile(sealed, named: FamilySharingService.fileName(for: made, calendar: calendar), in: try temporaryFolder())
+        let inFiles = try temporaryFolder().appending(path: shared.lastPathComponent)
+        try FileManager.default.copyItem(at: shared, to: inFiles)
+        FamilySharingService.discardFile(shared)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.deletingLastPathComponent().path), "the temporary copy goes with its folder")
+
+        let chosen = try FamilySharingService.readFile(at: inFiles)
+        XCTAssertEqual(chosen, sealed)
+        let opened = try FamilySharingService.open(chosen, passphrase: passphrase)
+        XCTAssertEqual(opened, made)
+        let store = FamilySnapshotStore(folder: try temporaryFolder())
+        try store.save(opened)
+        try store.save(opened)
+        XCTAssertEqual(store.all(), [made], "kept once, however often it is opened")
+    }
+
+    /// The fullest snapshot of ordinary names is well under the limit, so nothing TallySeam makes is refused for its size.
+    func testTheFullestSnapshotFitsAndOneThatWouldNotIsNeverMade() throws {
+        func full(_ name: String) throws -> FamilySnapshot {
+            var s = try FamilySharingService.make(everything, input: input())
+            s.categories = Array(repeating: .init(name: name, spentMinorUnits: 123_456), count: FamilySnapshot.maximumLines)
+            s.budgets = Array(repeating: .init(name: name, limitMinorUnits: 123_456, spentMinorUnits: 123_456), count: FamilySnapshot.maximumLines)
+            s.bills = Array(repeating: .init(title: name, dueDate: now, amountMinorUnits: 123_456), count: FamilySnapshot.maximumLines)
+            s.goals = Array(repeating: .init(title: name, savedMinorUnits: 1, targetMinorUnits: 123_456, currencyCode: "USD"), count: FamilySnapshot.maximumLines)
+            return s
+        }
+        let large = try full(String(repeating: "x", count: FamilySnapshot.maximumTextLength))
+        let sealed = try FamilySharingService.seal(large, passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        XCTAssertLessThan(sealed.count, FamilySharingService.maximumFileBytes / 2)
+        XCTAssertEqual(try FamilySharingService.open(sealed, passphrase: "SYNTHETIC-PASS-1"), large)
+        // Only names made of long emoji can go past it, and then no file is made.
+        let tooLarge = try full(String(repeating: "👨‍👩‍👧‍👦", count: FamilySnapshot.maximumTextLength))
+        XCTAssertThrowsError(try FamilySharingService.seal(tooLarge, passphrase: "SYNTHETIC-PASS-1", iterations: fast)) {
+            XCTAssertEqual($0 as? FamilySharingError, .snapshotTooLarge)
+        }
+    }
+
+    /// What was reported as "too large": a backup or another large file chosen by mistake. It is named for what it is.
+    func testTheWrongFileIsNamedForWhatItIsWhateverItsSize() throws {
+        let folder = try temporaryFolder()
+        let limit = FamilySharingService.maximumFileBytes
+        func file(_ name: String, _ data: Data) throws -> URL {
+            let url = folder.appending(path: name)
+            try data.write(to: url)
+            return url
+        }
+        reading(try file("large.tallyfamily", Data(count: limit * 4)), fails: .notASnapshot, "a large file of another kind")
+        reading(try file("photo.jpg", Data([0xFF, 0xD8, 0xFF, 0xE0])), fails: .notASnapshot)
+        reading(try file("empty.tallyfamily", Data()), fails: .notASnapshot)
+        reading(folder, fails: .readFailed, "a folder")
+        for (name, size, old) in [("small", 10, false), ("large", limit * 2, false), ("old", 10, true), ("old large", limit * 2, true)] {
+            let backup = try BackupCrypto.encrypt(Data(count: size), password: "SYNTHETIC-PASS-1", iterations: fast, legacyEnvelope: old)
+            reading(try file("TallySeam-Backup \(name)", backup), fails: .backupChosen, "a \(name) backup")
+        }
+
+        let sealed = try FamilySharingService.seal(try FamilySharingService.make(everything, input: input()), passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        reading(try file("grown.tallyfamily", sealed + Data(count: limit)), fails: .tooLarge, "a snapshot with something added")
+        XCTAssertEqual(try FamilySharingService.readFile(at: try file("renamed.bin", sealed)), sealed, "a snapshot is known by its contents, not its name")
+        reading(folder.appending(path: "gone.tallyfamily"), fails: .fileUnavailable)
+    }
+
+    func testANewerSnapshotIsNamedBeforeAndAfterThePassphrase() throws {
+        let sealed = try FamilySharingService.seal(try FamilySharingService.make(everything, input: input()), passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        let label = Data("\"version\":2".utf8)
+        var newerFile = sealed
+        newerFile.replaceSubrange(try XCTUnwrap(newerFile.range(of: label)), with: Data("\"version\":3".utf8))
+        XCTAssertThrowsError(try FamilySharingService.check(newerFile)) { XCTAssertEqual($0 as? FamilySharingError, .newerVersion) }
+
+        // Its contents may have changed too much to be read; the version still is.
+        let newerContents = try BackupCrypto.encrypt(Data("{\"version\":2,\"somethingNew\":true}".utf8), password: "SYNTHETIC-PASS-1", iterations: fast,
+                                                     format: FamilySharingService.format)
+        XCTAssertThrowsError(try FamilySharingService.open(newerContents, passphrase: "SYNTHETIC-PASS-1")) {
+            XCTAssertEqual($0 as? FamilySharingError, .newerVersion)
+        }
+    }
+
+    func testADamagedOrCutShortSnapshotSaysSo() throws {
+        let sealed = try FamilySharingService.seal(try FamilySharingService.make(everything, input: input()), passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        for damaged in [sealed.prefix(sealed.count / 2), sealed.prefix(sealed.count - 1), sealed.prefix(160)] {
+            XCTAssertThrowsError(try FamilySharingService.open(Data(damaged), passphrase: "SYNTHETIC-PASS-1")) {
+                XCTAssertEqual($0 as? FamilySharingError, .wrongPassphraseOrDamaged)
+            }
+        }
+    }
+
+    func testAFileThatCannotBeWrittenIsNotCalledTooLarge() throws {
+        // A file where the folder should be.
+        let blocked = try temporaryFolder().appending(path: "blocked")
+        try Data("x".utf8).write(to: blocked)
+        XCTAssertThrowsError(try FamilySharingService.writeFile(Data("x".utf8), named: "x.tallyfamily", in: blocked)) {
+            XCTAssertEqual($0 as? FamilySharingError, .creationFailed)
+        }
+    }
+
+    func testReadingErrorsSayWhatHappened() {
+        func code(_ domain: String, _ code: Int, under cause: NSError? = nil) -> FamilySharingError {
+            FamilySharingService.readingError(NSError(domain: domain, code: code, userInfo: cause.map { [NSUnderlyingErrorKey: $0] } ?? [:]))
+        }
+        XCTAssertEqual(code(NSCocoaErrorDomain, CocoaError.Code.fileReadNoSuchFile.rawValue), .fileUnavailable)
+        XCTAssertEqual(code(NSCocoaErrorDomain, CocoaError.Code.ubiquitousFileUnavailable.rawValue), .fileUnavailable, "in iCloud, out of reach")
+        XCTAssertEqual(code("NSFileProviderErrorDomain", -1004), .fileUnavailable, "another cloud folder, out of reach")
+        XCTAssertEqual(code(NSCocoaErrorDomain, CocoaError.Code.fileReadUnknown.rawValue, under: NSError(domain: NSURLErrorDomain, code: -1009)), .fileUnavailable)
+        XCTAssertEqual(code(NSCocoaErrorDomain, CocoaError.Code.fileReadNoPermission.rawValue), .readFailed)
+        XCTAssertEqual(FamilySharingService.readingError(FamilySharingError.tooLarge), .tooLarge)
+    }
+
+    func testEveryMessageIsItsOwn() {
+        let all: [FamilySharingError] = [.nothingChosen, .weakPassphrase, .snapshotTooLarge, .creationFailed, .notASnapshot, .backupChosen, .tooLarge,
+                                         .fileUnavailable, .readFailed, .wrongPassphraseOrDamaged, .newerVersion, .invalidContents, .notKept]
+        XCTAssertEqual(Set(all.compactMap(\.errorDescription)).count, all.count)
+    }
+
+    // MARK: Interrupted
+
+    /// Closing the screen while the file is being opened keeps nothing; opening it again works as if nothing had happened.
+    func testAnInterruptedOpeningKeepsNothing() async throws {
+        let made = try FamilySharingService.make(everything, input: input())
+        let sealed = try FamilySharingService.seal(made, passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        let store = FamilySnapshotStore(folder: try temporaryFolder())
+        let opening = Task { () -> FamilySnapshot in
+            while !Task.isCancelled { await Task.yield() }
+            return try await FamilySharingService.openAndKeep(sealed, passphrase: "SYNTHETIC-PASS-1", in: store)
+        }
+        opening.cancel()
+        do {
+            _ = try await opening.value
+            XCTFail("It was closed.")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertTrue(store.all().isEmpty)
+        let opened = try await FamilySharingService.openAndKeep(sealed, passphrase: "SYNTHETIC-PASS-1", in: store)
+        XCTAssertEqual(opened, made)
+        XCTAssertEqual(store.all(), [made])
+    }
+
+    /// A file that doesn't open, whatever is wrong with it, leaves the snapshots kept before as they are.
+    func testAFileThatDoesNotOpenLeavesTheKeptOnesAlone() async throws {
+        let kept = try FamilySharingService.make(everything, input: input())
+        let store = FamilySnapshotStore(folder: try temporaryFolder())
+        try store.save(kept)
+        var other = try FamilySharingService.make(everything, input: input())
+        other.message = "Synthetic other"
+        let sealed = try FamilySharingService.seal(other, passphrase: "SYNTHETIC-PASS-1", iterations: fast)
+        let newer = try BackupCrypto.encrypt(Data("{\"version\":2}".utf8), password: "SYNTHETIC-PASS-1", iterations: fast, format: FamilySharingService.format)
+        let changed = try BackupCrypto.encrypt(Data("{\"version\":1}".utf8), password: "SYNTHETIC-PASS-1", iterations: fast, format: FamilySharingService.format)
+        let cases: [(Data, String, FamilySharingError)] = [
+            (sealed, "SYNTHETIC-PASS-2", .wrongPassphraseOrDamaged), (sealed.dropLast(20), "SYNTHETIC-PASS-1", .wrongPassphraseOrDamaged),
+            (sealed + Data(count: FamilySharingService.maximumFileBytes), "SYNTHETIC-PASS-1", .tooLarge), (newer, "SYNTHETIC-PASS-1", .newerVersion),
+            (changed, "SYNTHETIC-PASS-1", .invalidContents), (Data("x".utf8), "SYNTHETIC-PASS-1", .notASnapshot),
+        ]
+        for (file, passphrase, expected) in cases {
+            do {
+                _ = try await FamilySharingService.openAndKeep(Data(file), passphrase: passphrase, in: store)
+                XCTFail("\(expected)")
+            } catch { XCTAssertEqual(error as? FamilySharingError, expected) }
+            XCTAssertEqual(store.all(), [kept], "\(expected)")
+        }
+        // Opened, but with no room to keep it: a file where the folder should be.
+        let blocked = try temporaryFolder().appending(path: "blocked")
+        try Data("x".utf8).write(to: blocked)
+        do {
+            _ = try await FamilySharingService.openAndKeep(sealed, passphrase: "SYNTHETIC-PASS-1", in: FamilySnapshotStore(folder: blocked))
+            XCTFail("It can't be kept.")
+        } catch { XCTAssertEqual(error as? FamilySharingError, .notKept) }
+    }
+
+    /// TallySeam was closed while writing or sharing: half a file is never shown, and what waited to be shared is removed.
+    func testWhatAnInterruptionLeavesBehindIsNeverShown() throws {
+        let folder = try temporaryFolder()
+        let store = FamilySnapshotStore(folder: folder)
+        let made = try FamilySharingService.make(everything, input: input())
+        try store.save(made)
+        let whole = try Data(contentsOf: folder.appending(path: "\(made.id.uuidString).json"))
+        try whole.prefix(whole.count / 2).write(to: folder.appending(path: "\(UUID().uuidString).json"))
+        try whole.write(to: folder.appending(path: ".dat.nosync.\(UUID().uuidString)"))
+        XCTAssertEqual(store.all(), [made])
+
+        let waiting = try FamilySharingService.writeFile(Data("synthetic".utf8), named: "synthetic.tallyfamily")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: waiting.path))
+        FamilySharingService.removeTemporaryFiles()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: waiting.path))
+        FamilySharingService.removeTemporaryFiles()
+    }
+
+    // MARK: Passphrases
+
+    /// Copied out of a message it can bring a space or a line break along, or have small letters and long dashes.
+    func testAPassphraseFromAMessageStillOpensTheFile() throws {
+        let made = try FamilySharingService.make(everything, input: input())
+        let generated = "ABCD-EFGH-JKMN-PQRS-TUVW"
+        let file = try FamilySharingService.seal(made, passphrase: generated, iterations: fast)
+        for typed in [generated, " \(generated)", "\(generated)\n", "abcd-efgh-jkmn-pqrs-tuvw", "ABCDEFGHJKMNPQRSTUVW", "abcd efgh jkmn pqrs tuvw",
+                      "ABCD\u{2013}EFGH\u{2013}JKMN\u{2013}PQRS\u{2013}TUVW "] {
+            XCTAssertEqual(try FamilySharingService.open(file, passphrase: typed), made, typed)
+            XCTAssertLessThanOrEqual(FamilySharingService.passphraseForms(typed).count, 2, "at most one more try")
+        }
+        XCTAssertEqual(FamilySharingService.passphraseForms(generated), [generated])
+        // One wrong or missing letter is a wrong passphrase.
+        for wrong in ["ABCD-EFGH-JKMN-PQRS-TUVX", "ABCD-EFGH-JKMN-PQRS-TUV", "ABCD-EFGH-JKMN-PQRS-TUVWX", "ABCD-EFGH-JKMN-PQRS", " ", ""] {
+            XCTAssertThrowsError(try FamilySharingService.open(file, passphrase: wrong), wrong) {
+                XCTAssertEqual($0 as? FamilySharingError, .wrongPassphraseOrDamaged, wrong)
+            }
+        }
+    }
+
+    /// One the sender made up is matched letter for letter; only what is around it may differ.
+    func testAnOwnPassphraseIsMatchedExactly() throws {
+        let made = try FamilySharingService.make(everything, input: input())
+        let own = "Synthetic pass - one"
+        let file = try FamilySharingService.seal(made, passphrase: own, iterations: fast)
+        for typed in [own, "\(own) ", "\n\(own)"] { XCTAssertEqual(try FamilySharingService.open(file, passphrase: typed), made, typed) }
+        for wrong in ["synthetic pass - one", "Synthetic pass one", "Synthetic  pass - one", "Synthetic pass \u{2013} one"] {
+            XCTAssertThrowsError(try FamilySharingService.open(file, passphrase: wrong), wrong) {
+                XCTAssertEqual($0 as? FamilySharingError, .wrongPassphraseOrDamaged, wrong)
+            }
+        }
+        // Spaces the sender typed around it are part of it, and still work.
+        let spaced = try FamilySharingService.seal(made, passphrase: " Synthetic pass ", iterations: fast)
+        XCTAssertEqual(try FamilySharingService.open(spaced, passphrase: " Synthetic pass "), made)
+    }
+
+    /// The passphrase travels separately: it is in neither the file nor its name, and no message repeats it.
+    func testThePassphraseIsNeverPartOfWhatIsShared() throws {
+        let passphrase = FamilySharingService.generatePassphrase()
+        let made = try FamilySharingService.make(everything, input: input())
+        let url = try FamilySharingService.writeFile(try FamilySharingService.seal(made, passphrase: passphrase, iterations: fast),
+                                                     named: FamilySharingService.fileName(for: made, calendar: calendar), in: try temporaryFolder())
+        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        XCTAssertFalse(text.contains(passphrase))
+        for part in passphrase.split(separator: "-") { XCTAssertFalse(url.lastPathComponent.contains(part)) }
+        XCTAssertThrowsError(try FamilySharingService.open(try Data(contentsOf: url), passphrase: "SYNTHETIC-WRONG")) {
+            XCTAssertFalse("\($0) \(($0 as? FamilySharingError)?.errorDescription ?? "")".contains("SYNTHETIC-WRONG"))
+        }
+    }
+
     func testGeneratedPassphrasesAreLongAndUnambiguous() {
         let p = FamilySharingService.generatePassphrase()
         XCTAssertEqual(p.count, 24)
@@ -161,6 +414,20 @@ final class FamilySharingTests: XCTestCase {
         XCTAssertTrue(p.replacingOccurrences(of: "-", with: "").allSatisfy { "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains($0) })
         XCTAssertTrue(BackupCrypto.isAcceptable(password: p))
         XCTAssertEqual(Set((0..<50).map { _ in FamilySharingService.generatePassphrase() }).count, 50)
+    }
+
+    func testCopiedIsShownOnlyForThePassphraseThatWasCopied() {
+        var feedback = FamilySharingService.CopyFeedback()
+        XCTAssertFalse(feedback.isShown)
+        feedback.copied()
+        XCTAssertTrue(feedback.isShown)
+        feedback.clear()   // the passphrase was regenerated or edited, or two seconds passed
+        XCTAssertFalse(feedback.isShown)
+        XCTAssertEqual(feedback.copies, 1)
+        feedback.copied()
+        feedback.copied()
+        XCTAssertEqual(feedback.copies, 3, "each copy starts the two seconds again")
+        XCTAssertEqual(FamilySharingService.CopyFeedback.duration, .seconds(2))
     }
 
     func testTheFileNameNamesTheMonth() throws {

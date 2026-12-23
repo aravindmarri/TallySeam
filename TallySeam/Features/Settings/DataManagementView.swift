@@ -34,6 +34,8 @@ struct SecuritySection: View {
                 settings.requireBiometricUnlock = enabled
                 // Saved now, so closing the app at once can't lose the choice.
                 do { try settings.modelContext?.saveOrRollBack() } catch { message = error.localizedDescription }
+                // Widgets follow at once: with the lock on they may not keep a figure for another second.
+                TallyGlanceWriter.refresh(app: app)
             } else {
                 message = "The setting wasn't changed because authentication didn't succeed."
             }
@@ -76,7 +78,11 @@ struct DataManagementView: View {
     @State private var exportMissingImages = 0
     @State private var exportIsRestorable = true
     @State private var showImporter = false
-    @State private var working = false
+    /// Kept in the container, so nothing interrupts the work after this screen is left either.
+    private var working: Bool {
+        get { app.isWorkingOnData }
+        nonmutating set { app.isWorkingOnData = newValue }
+    }
     @State private var resultMessage: String?
     /// A backup with amounts above the limit, waiting for the user to confirm the restore.
     @State private var pendingRestore: OpenedBackup?
@@ -97,7 +103,7 @@ struct DataManagementView: View {
     }
 
     var body: some View {
-        List {
+        BrandList {
             backupSection
             csvSection
             Section {
@@ -187,23 +193,33 @@ struct DataManagementView: View {
                 let result = try app.backup.deleteAllData()
                 app.importCenter.clear()
                 app.inboxDismissals.removeAll()
+                CSVMappingStore().removeAll()
                 app.catchUp.reset()
                 app.achievements.reset()
                 app.screenshots.clear()
+                // Files shared with TallySeam that were still waiting.
+                app.sharedItems.erase()
                 // Phase 10: Tally Tap's switch, default currency and card names, and anything waiting in memory.
                 TallyTapSettings().removeAll()
                 app.paymentCaptures.reset()
                 // Phase 11: daily allowance choices (carry-over, bills, Home card).
                 AllowancePreferences().reset()
+                // The weekly goal of Tally Rings and how many days apart a statement line may be from its transaction.
+                UserDefaults.standard.removeObject(forKey: TallyRingsPreferences.weeklyGoalKey)
+                UserDefaults.standard.removeObject(forKey: ReconciliationPreferences.windowKey)
+                DisplayPrivacy().reset()
+                // Apple Watch: its choices, the payments from it still waiting here, and the date before which nothing
+                // noted on a watch is taken any more. Before the glance is erased, so the watch learns of it with that.
+                WatchPreferences().eraseEverything(now: .now)
+                WatchCaptureCenter.shared.reset()
                 // Phase 12: the widgets' copy and the widget choice.
                 TallyGlanceWriter.erase()
                 WidgetPreferences().reset()
                 AppShortcutRouter.shared.reset()
+                // Smart Check-Ins: its choices, learned times and what was asked about.
+                app.engagement.eraseEverything()
                 // Phase 18: family snapshots shared with this iPhone.
                 FamilySnapshotStore().deleteAll()
-                // Phase 16: Apple Watch choices and captures waiting in memory (the watch was told to forget above).
-                WatchPreferences().reset()
-                WatchCaptureCenter.shared.reset()
                 // Phase 13: the optional summary choice.
                 UserDefaults.standard.removeObject(forKey: InsightExplainer.preferenceKey)
                 return result.message
@@ -467,7 +483,7 @@ struct BackupPasswordView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     SecureField("Password", text: $password).textContentType(isExport ? .newPassword : .password)
                     if isExport { SecureField("Confirm password", text: $confirmation).textContentType(.newPassword) }
@@ -508,10 +524,10 @@ struct DeleteAllDataView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
-                    Text("This permanently erases everything you recorded: transactions, receipts and their images, bills, budgets, loans, money lent and borrowed, splits, investments, monthly check-ins, savings goals, statements, inbox drafts, payment methods and custom categories. It also resets currency and appearance. The app lock and your reminder and suggestion settings stay as they are. It can't be undone.")
-                    Text("Export a backup first if you might need this data again.").foregroundStyle(.secondary)
+                    Text("This permanently erases everything you recorded: transactions, receipts and their images, bills, budgets, loans, money lent and borrowed, splits, investments, monthly check-ins, savings goals, statements, inbox drafts, shared files still waiting, payment methods and custom categories. It also resets currency, appearance, hidden amounts and your other choices, including those for widgets and Apple Watch. The app lock and your reminder and suggestion settings stay as they are. It can't be undone.")
+                    Text("Export a backup first if you might need this data again.").foregroundStyle(Theme.textSecondary)
                 }
                 Section("Type DELETE to confirm") {
                     TextField("DELETE", text: $typed)

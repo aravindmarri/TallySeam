@@ -103,7 +103,8 @@ the `app-store` environment with its secrets) is in [RELEASE_SIGNING.md](RELEASE
 2. Tick **Required reviewers** and add yourself. Leave **Prevent self-review** unticked, or nobody could approve your own
    release runs. Untick **Allow administrators to bypass configured protection rules**.
 3. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only the tag pattern `v*`.
-4. Store the certificate, provisioning profile and App Store Connect API key **only as secrets of this environment**,
+4. Store the certificate, the five provisioning profiles (one for each signed part, see
+   [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md)) and the App Store Connect API key **only as secrets of this environment**,
    never as repository secrets.
 5. `tools/check_workflows.py` enforces the rest: a workflow that uses an environment or secrets may only run on a tag push
    or by hand (rule 7), secrets go through `env:` and never inline in `run:` (rule 8), and a workflow with an environment

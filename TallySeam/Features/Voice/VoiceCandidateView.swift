@@ -44,7 +44,7 @@ struct VoiceCandidateView: View {
             Text(item.state.title).font(.title2.weight(.semibold))
             Text(Self.message(item))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             if let next {
                 Button { onOpen(next.id) } label: {
                     Label(left == 1 ? "Review Next (1 left)" : "Review Next (\(left) left)", systemImage: "arrow.forward.circle.fill")
@@ -55,10 +55,10 @@ struct VoiceCandidateView: View {
             }
             if session.items.count > 1 {
                 Button { onList() } label: { Text("Back to List").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
             }
             Button { onRecordAnother() } label: { Label("Record Another", systemImage: "mic.badge.plus").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             if next == nil {
                 Button("Done") { onDone() }
             }
@@ -66,6 +66,8 @@ struct VoiceCandidateView: View {
         .padding(24)
         .frame(maxWidth: 480)
         .accessibilityElement(children: .contain)
+        // The form is gone: VoiceOver moves to what became of it.
+        .onAppear { AccessibilityNotification.ScreenChanged().post() }
     }
 
     static func symbol(_ state: VoiceReviewItem.State) -> String {
@@ -127,7 +129,7 @@ struct VoiceCandidateForm: View {
     }
 
     var body: some View {
-        Form {
+        BrandForm {
             spokenSection
             CaptureStatusSection(review: $review, choices: CapturePaymentStatus.allCases)
             CaptureAmountSection(review: $review)
@@ -144,7 +146,7 @@ struct VoiceCandidateForm: View {
             } header: {
                 Text("Notes")
             } footer: {
-                Text("What you said isn't added to notes or kept anywhere.")
+                Text(session.isFromDetails ? "Add anything you want to remember." : "What you said isn't added to notes or kept anywhere.")
             }
             if !review.duplicates.isEmpty { duplicatesSection }
             actionsSection
@@ -169,18 +171,32 @@ struct VoiceCandidateForm: View {
 
     private var spokenSection: some View {
         Section {
-            Text("“\(item.candidate.spokenText)”")
+            Text(session.isFromDetails ? item.candidate.spokenText : "“\(item.candidate.spokenText)”")
             if item.candidate.segmentationUnclear {
                 Label("It isn't clear where this payment starts and ends in the sentence. Check the amount and name.",
                       systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(Theme.warning)
             }
+            if let hint = item.candidate.recurring {
+                Label(hint == .subscription ? "Sounds like a subscription." : "Sounds like a bill.", systemImage: "repeat")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityHint("Record this payment, then open it in Transactions to convert it or link it.")
+            }
         } header: {
-            Text("From What You Said")
+            Text(session.isFromDetails ? "From Your Shortcut" : "From What You Said")
         } footer: {
-            Text("Understood on this iPhone by fixed rules. Anything marked for confirmation needs your decision.")
+            Text(spokenFooter)
         }
+    }
+
+    private var spokenFooter: String {
+        let rules = session.isFromDetails ? "The values your shortcut gave. Anything marked for confirmation needs your decision."
+            : "Understood on this iPhone by fixed rules. Anything marked for confirmation needs your decision."
+        guard let hint = item.candidate.recurring else { return rules }
+        let kind = hint == .subscription ? "subscription" : "bill"
+        return rules + " To track the \(kind) too, record this payment, then open it in Transactions and choose Convert or Link."
     }
 
     // MARK: Possible duplicates
@@ -194,7 +210,7 @@ struct VoiceCandidateForm: View {
             if review.duplicates.needsDecision {
                 if review.duplicatesReviewed {
                     Label("You said this is a different payment.", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 } else {
                     Button("It's a Different Payment") { review.markDifferentPayment() }
                     if review.duplicates.transactionMatches.isEmpty {
@@ -220,14 +236,14 @@ struct VoiceCandidateForm: View {
                 }
             }
             if let record {
-                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                Text(record.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Text(match.strength.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.brand)
             ForEach(match.reasons, id: \.self) { reason in
-                Text("• \(reason)").font(.caption).foregroundStyle(.secondary)
+                Text("• \(reason)").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Button("Same Payment") { session.markAlreadyRecorded(item.id) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
         }
         .padding(.vertical, 4)
     }
@@ -254,7 +270,7 @@ struct VoiceCandidateForm: View {
             }
             .disabled(review.inboxBlocker != nil || isSaving)
             if let blocker = review.inboxBlocker {
-                Text(blocker.message).font(.caption).foregroundStyle(.secondary)
+                Text(blocker.message).font(.caption).foregroundStyle(Theme.textSecondary)
             }
 
             Button { openEditor() } label: { Label("Open Full Editor", systemImage: "square.and.pencil") }
@@ -312,7 +328,7 @@ struct VoiceCandidateForm: View {
         var descriptor = FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.createdAt >= opened },
                                                            sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 5
-        let saved = (try? app.persistence.context.fetch(descriptor))?.first { $0.source == .voice }
+        let saved = (try? app.persistence.context.fetch(descriptor))?.first { $0.source == review.recordingDraft.source }
         if let saved {
             session.markRecorded(item.id, transactionId: saved.id)
         } else {

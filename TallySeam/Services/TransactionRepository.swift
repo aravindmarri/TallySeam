@@ -111,14 +111,41 @@ final class TransactionRepository {
         return record
     }
 
-    /// The title for a draft whose description and merchant are both blank: the chosen category's name when it has
-    /// one, otherwise nil (the type's own name). Every capture path that saves a draft uses this, so a blank optional
-    /// field never stops a save anywhere, and no path makes up a merchant.
-    static func fallbackTitle(for draft: TransactionDraft, context: ModelContext) -> String? {
-        guard draft.resolvedTitle.isEmpty, draft.type.categoryKind != nil, let id = draft.categoryId else { return nil }
-        var d = FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == id })
-        d.fetchLimit = 1
-        return (try? context.fetch(d).first)?.name
+    /// The title for a draft whose description and merchant are both blank (`MovementTitle.fallback`): what it was for
+    /// when that is known, then the chosen category's name, then the type. nil when something was typed. Every capture
+    /// path that saves a draft uses this, so a blank optional field never stops a save anywhere, and no path makes up a
+    /// merchant. An edited transaction keeps the purpose the person already confirmed for it.
+    static func fallbackTitle(for draft: TransactionDraft, purpose: TransactionPurpose? = nil, personName: String? = nil,
+                              context: ModelContext) -> String? {
+        guard draft.resolvedTitle.isEmpty else { return nil }
+        var categoryName: String?
+        if draft.type.categoryKind != nil, let id = draft.categoryId {
+            var d = FetchDescriptor<SpendingCategory>(predicate: #Predicate { $0.id == id })
+            d.fetchLimit = 1
+            categoryName = (try? context.fetch(d).first)?.name
+        }
+        var purpose = purpose, personName = personName, loanName: String?
+        if purpose == nil, let id = draft.editingId {
+            var d = FetchDescriptor<TransactionClassification>(predicate: #Predicate { $0.transactionId == id })
+            d.fetchLimit = 1
+            let direction: CashDirection = draft.type.categoryKind == nil ? .internalMove
+                : ((draft.type == .income) == draft.isRefund ? .moneyOut : .moneyIn)
+            // A purpose the edit no longer fits doesn't name it.
+            if let known = try? context.fetch(d).first?.record, known.purpose.directions.contains(direction) {
+                purpose = known.purpose
+                if known.personalDebtId != nil { personName = known.counterparty }
+                if let loanId = known.loanId {
+                    loanName = (try? context.fetch(FetchDescriptor<LoanAccount>(predicate: #Predicate { $0.id == loanId })).first)?.name
+                }
+            }
+        }
+        // Money moved to a credit card pays the card, as Quick Add says.
+        if purpose == nil, draft.type == .transfer, let to = draft.transferDestinationPaymentMethodId,
+           let card = try? context.fetch(FetchDescriptor<PaymentMethod>(predicate: #Predicate { $0.id == to })).first, card.type == .creditCard {
+            purpose = .creditCardRepayment
+        }
+        return MovementTitle.fallback(type: draft.type, isRefund: draft.isRefund, categoryName: categoryName, purpose: purpose,
+                                      loanName: loanName, personName: personName)
     }
 
     /// True when a transaction with these split shares can take this record: no split, or a

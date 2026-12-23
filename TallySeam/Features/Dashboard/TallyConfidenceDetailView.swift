@@ -8,7 +8,7 @@ struct TallyConfidenceDetailView: View {
     @State private var showInfo = false
 
     var body: some View {
-        List {
+        BrandList {
             overviewSection
             nextStepsSection
             ForEach(report.indicators) { indicatorSection($0) }
@@ -62,10 +62,10 @@ struct TallyConfidenceDetailView: View {
                         .font(.headline)
                 }
                 Text("The average of the \(a.basedOn.count) of \(a.possibleCount) indicators that could be measured for \(periodTitle), rounded down. Indicators that don't apply, or don't have enough records yet, are left out instead of counting as zero or as complete.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             } else {
                 Text("There isn't enough recorded for \(periodTitle) to give an overall figure. Nothing is shown rather than a number that would mean little.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text(periodTitle)
@@ -78,15 +78,15 @@ struct TallyConfidenceDetailView: View {
             case let .measured(n, d):
                 LabeledContent(i.title, value: i.measure.percent.map { "\($0)%" } ?? "")
                 LabeledContent("Counted", value: "\(n)")
-                Text(Self.sentence(i.numeratorLabel)).font(.caption).foregroundStyle(.secondary)
+                Text(Self.sentence(i.numeratorLabel)).font(.caption).foregroundStyle(Theme.textSecondary)
                 LabeledContent("Out of", value: "\(d)")
-                Text(Self.sentence(i.denominatorLabel)).font(.caption).foregroundStyle(.secondary)
+                Text(Self.sentence(i.denominatorLabel)).font(.caption).foregroundStyle(Theme.textSecondary)
             case .insufficient(let why):
                 LabeledContent(i.title, value: "Not enough yet")
-                Text(why).font(.footnote).foregroundStyle(.secondary)
+                Text(why).font(.footnote).foregroundStyle(Theme.textSecondary)
             case .notApplicable(let why):
                 LabeledContent(i.title, value: "Doesn't apply")
-                Text(why).font(.footnote).foregroundStyle(.secondary)
+                Text(why).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Label(i.title, systemImage: i.systemImage)
@@ -135,7 +135,7 @@ struct TallyConfidenceDetailView: View {
                 }
                 if s.otherCurrencyExpenses > 0 {
                     Text("\(s.otherCurrencyExpenses) expenses in other currencies aren't included in the \(report.currencyCode) figures.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.textSecondary)
                 }
                 NavigationLink("Open Reconciliation") { ReconciliationOverviewView() }
             } header: {
@@ -150,7 +150,7 @@ struct TallyConfidenceDetailView: View {
         let b = report.balances
         return Section {
             if b.accounts.isEmpty {
-                Text("No bank or card accounts added.").foregroundStyle(.secondary)
+                Text("No bank or card accounts added.").foregroundStyle(Theme.textSecondary)
             }
             ForEach(b.accounts) { a in
                 LabeledContent(a.name, value: Self.stateText(a.state))
@@ -209,7 +209,7 @@ struct TallyConfidenceInfoSheet: View {
                          "Accounts whose latest statement adds up exactly to the balance printed on it and is recent. It checks the statement, not your balance today.")
                     Text("The overall figure is the average of the indicators that apply to you. If you don't import statements, those indicators are simply left out. With too few records, no figure is shown.")
                     Text("It isn't a credit score or a judgement of your finances, and it can't know about anything you haven't recorded. It's worked out on this iPhone and never leaves it.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .padding()
             }
@@ -224,10 +224,10 @@ struct TallyConfidenceInfoSheet: View {
 
     private func item(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Theme.brand).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(Theme.brand).frame(minWidth: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
-                Text(text).foregroundStyle(.secondary)
+                Text(text).foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -246,7 +246,7 @@ struct FinancialInboxConfidenceSection: View {
                 NavigationLink { FinancialInboxView() } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.headline)
-                        if let detail = s.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                        if let detail = s.detail { Text(detail).font(.caption).foregroundStyle(Theme.textSecondary) }
                     }
                 }
             } else {

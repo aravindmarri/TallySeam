@@ -246,6 +246,8 @@ struct QuickCaptureSuggestions: Sendable {
         let favoriteStart = calendar.date(byAdding: .day, value: -config.favoriteWindowDays, to: now) ?? now
 
         var groups: [FavoriteKey: [TransactionRecord]] = [:]
+        // The same few merchants come back in most records, so each spelling is normalized once.
+        var normalized: [String: String] = [:]
         for r in records {
             let isRecent = r.transactionDate >= recentStart
             if let c = r.categoryId, let kind = kinds[c], kind == r.transactionType.categoryKind {
@@ -255,7 +257,8 @@ struct QuickCaptureSuggestions: Sendable {
                 Self.bump(&methodUsage[r.transactionType, default: [:]][m, default: Usage()], date: r.transactionDate, recent: isRecent)
             }
             let display = (r.merchant ?? r.title).trimmingCharacters(in: .whitespacesAndNewlines)
-            let key = MerchantName.normalize(display)
+            let key = normalized[display] ?? MerchantName.normalize(display)
+            normalized[display] = key
             if !key.isEmpty {
                 var stats = merchants[key] ?? MerchantStats(display: display, lastDate: r.transactionDate)
                 stats.count += 1
@@ -279,7 +282,9 @@ struct QuickCaptureSuggestions: Sendable {
 
         favorites = groups.compactMap { key, items -> QuickCaptureFavorite? in
             guard items.count >= config.favoriteMinimumCount, key.type != .adjustment else { return nil }
-            let sorted = items.sorted { ($0.transactionDate, $0.id.uuidString) < ($1.transactionDate, $1.id.uuidString) }
+            let sorted = items.sorted {
+                $0.transactionDate == $1.transactionDate ? $0.id.uuidString < $1.id.uuidString : $0.transactionDate < $1.transactionDate
+            }
             guard let last = sorted.last else { return nil }
             let method = key.paymentMethodId.flatMap { activeMethodIds.contains($0) ? $0 : nil }
             let idParts = [key.type.rawValue, key.name, key.categoryId?.uuidString ?? "-", key.paymentMethodId?.uuidString ?? "-", key.currency]
@@ -292,8 +297,14 @@ struct QuickCaptureSuggestions: Sendable {
         .sorted { ($1.count, $1.lastDate, $0.id) < ($0.count, $0.lastDate, $1.id) }
         favorites = Array(favorites.prefix(config.maximumFavorites))
 
-        recent = Array(records.sorted { ($1.transactionDate, $1.createdAt, $1.id.uuidString) < ($0.transactionDate, $0.createdAt, $0.id.uuidString) }
-            .prefix(config.maximumRecent))
+        recent = Array(records.sorted(by: Self.isNewer).prefix(config.maximumRecent))
+    }
+
+    /// Newest first. The id is written out only for two records of the same moment, not for every comparison.
+    private static func isNewer(_ a: TransactionRecord, _ b: TransactionRecord) -> Bool {
+        if a.transactionDate != b.transactionDate { return a.transactionDate > b.transactionDate }
+        if a.createdAt != b.createdAt { return a.createdAt > b.createdAt }
+        return a.id.uuidString > b.id.uuidString
     }
 
     private static func bump(_ u: inout Usage, date: Date, recent: Bool) {

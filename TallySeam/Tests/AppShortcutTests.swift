@@ -84,7 +84,14 @@ final class AppShortcutTests: XCTestCase {
             (.dailyTally, { $0.dailyReview != nil }),
             (.inbox, { $0.inbox != nil }),
             (.allowance, { $0.allowanceRoute != nil && $0.selectedTab == .home }),
+            (.scanReceipt, { $0.receiptScan != nil && $0.selectedTab == .scan }),
+            (.rings, { $0.ringsRoute != nil && $0.selectedTab == .home }),
             (.bills(nil), { $0.billsRoute != nil && $0.billsRoute?.billId == nil }),
+            (.monthlyReview, { $0.storyRoute?.period == .month }),
+            (.weeklyReview, { $0.storyRoute?.period == .week }),
+            (.catchUp, { $0.catchUpRoute != nil }),
+            (.changedDay, { $0.dailyReview != nil }),
+            (.entry(nil), { $0.siriEntryRoute != nil && $0.siriEntryRoute?.request == nil }),
         ]
         XCTAssertEqual(Set(cases.map(\.0)), Set(AppShortcutDestination.allCases), "every destination is covered")
         for (destination, isOpen) in cases {
@@ -97,6 +104,30 @@ final class AppShortcutTests: XCTestCase {
         }
     }
 
+    /// A second tap on the same widget while its screen is open: the request is done, so Done really closes the screen.
+    func testAScreenThatIsOpenIsNotAskedForAgain() throws {
+        for destination in AppShortcutDestination.allCases {
+            let app = try makeApp()
+            XCTAssertFalse(AppShortcutRouting.isShowing(destination, in: app), "\(destination)")
+            AppShortcutRouting.open(destination, in: app)
+            XCTAssertTrue(AppShortcutRouting.isShowing(destination, in: app), "\(destination)")
+        }
+        // Another screen, another form, another day or another bill still opens later, and so does everything said to Siri.
+        let app = try makeApp()
+        AppShortcutRouting.open(.addExpense, in: app)
+        XCTAssertFalse(AppShortcutRouting.isShowing(.addIncome, in: app))
+        XCTAssertFalse(AppShortcutRouting.isShowing(.allowance, in: app))
+        app.presentQuickCapture(.newObligation(.bill))
+        XCTAssertFalse(AppShortcutRouting.isShowing(.addExpense, in: app))
+        app.presentDailyReview(DayKey(.now, calendar: app.finance.calendar).adding(days: -1))
+        XCTAssertFalse(AppShortcutRouting.isShowing(.dailyTally, in: app))
+        app.billsRoute = BillsRoute(billId: UUID())
+        XCTAssertFalse(AppShortcutRouting.isShowing(.bills(UUID()), in: app))
+        XCTAssertTrue(AppShortcutRouting.isShowing(.bills(nil), in: app))
+        AppShortcutRouting.open(.entry(.sentence("Spent 5 dollars on coffee")), in: app)
+        XCTAssertFalse(AppShortcutRouting.isShowing(.entry(.sentence("Spent 5 dollars on coffee")), in: app))
+    }
+
     func testNothingOpensOverTheGettingStartedGuide() throws {
         let app = try makeApp()
         app.onboarding = .firstLaunch
@@ -104,6 +135,23 @@ final class AppShortcutTests: XCTestCase {
         XCTAssertNil(app.quickCapture)
         XCTAssertFalse(AppShortcutRouting.open(.allowance, in: app))
         XCTAssertNil(app.allowanceRoute)
+        XCTAssertFalse(AppShortcutRouting.open(.scanReceipt, in: app))
+        XCTAssertNil(app.receiptScan)
+        XCTAssertFalse(AppShortcutRouting.open(.rings, in: app))
+        XCTAssertNil(app.ringsRoute)
+        XCTAssertFalse(AppShortcutRouting.open(.monthlyReview, in: app))
+        XCTAssertNil(app.storyRoute)
+    }
+
+    func testLockingForgetsTheReviewSiriOpened() throws {
+        let app = try makeApp()
+        let words = AppShortcutDestination.entry(.sentence("Spent 25 dollars at Walmart"))
+        XCTAssertTrue(AppShortcutRouting.open(words, in: app))
+        app.lockIfEnabled(false)
+        XCTAssertNotNil(app.siriEntryRoute, "without the app lock the review stays open")
+        app.lockIfEnabled(true)
+        XCTAssertTrue(app.lock.isLocked)
+        XCTAssertNil(app.siriEntryRoute, "after unlocking, the same payment isn't offered a second time")
     }
 
     // MARK: Tapped reminders
@@ -136,6 +184,25 @@ final class AppShortcutTests: XCTestCase {
         XCTAssertEqual(try app.persistence.context.fetchCount(FetchDescriptor<MoneyTransaction>()), 0)
     }
 
+    func testADailyReminderOpensWhatItIsAbout() {
+        let today = DayKey(now, calendar: .current)
+        let cases: [(CheckInKind, AppShortcutDestination)] = [(.nothingYet, .dailyTally), (.monthlyReview, .monthlyReview), (.weeklyReview, .weeklyReview),
+                                                              (.inbox, .inbox), (.catchUp, .catchUp), (.changedActivity, .changedDay)]
+        for (kind, destination) in cases {
+            XCTAssertEqual(ReminderTapHandler.destination(for: DailyReminderPlanner.id(for: today, kind: kind)), destination, "\(kind)")
+        }
+        XCTAssertEqual(ReminderTapHandler.destination(for: DailyReminderPlanner.id(for: today) + DailyReminderPlanner.laterSuffix), .dailyTally)
+        XCTAssertEqual(ReminderTapHandler.destination(for: DailyReminderPlanner.id(for: today) + ".fromANewerVersion"), .dailyTally)
+    }
+
+    func testARequestKnowsWhetherAReminderAboutTheDayMadeIt() {
+        let router = AppShortcutRouter()
+        router.request(.dailyTally, fromDailyReminder: true, now: now)
+        XCTAssertTrue(router.isFromDailyReminder)
+        router.request(.dailyTally, now: now)
+        XCTAssertFalse(router.isFromDailyReminder, "a shortcut to the same screen isn't a reminder")
+    }
+
     func testOtherReminders() throws {
         XCTAssertEqual(ReminderTapHandler.destination(for: DailyReminderPlanner.id(for: DayKey(now, calendar: .current))), .dailyTally)
         XCTAssertNil(ReminderTapHandler.destination(for: "something-else"))
@@ -157,6 +224,44 @@ final class AppShortcutTests: XCTestCase {
         XCTAssertEqual(AppShortcutRouter.shared.pending, .inbox)
         _ = try await OpenDailyAllowanceIntent().perform()
         XCTAssertEqual(AppShortcutRouter.shared.pending, .allowance)
+        _ = try await ScanReceiptIntent().perform()
+        XCTAssertEqual(AppShortcutRouter.shared.pending, .scanReceipt)
+        _ = try await OpenTallyRingsIntent().perform()
+        XCTAssertEqual(AppShortcutRouter.shared.pending, .rings)
+        let entry = AddEntryIntent()
+        entry.entry = "Spent 25 dollars at Walmart"
+        _ = try await entry.perform()
+        XCTAssertEqual(AppShortcutRouter.shared.pending, .entry(.sentence("Spent 25 dollars at Walmart")))
+        let prepared = PrepareEntryIntent()
+        prepared.amount = IntentCurrencyAmount(amount: 12.5, currencyCode: "USD")
+        prepared.name = "Synthetic Cafe"
+        _ = try await prepared.perform()
+        XCTAssertEqual(AppShortcutRouter.shared.pending,
+                       .entry(.details(SiriEntryDetails(kind: .expense, amount: 12.5, currencyCode: "USD", name: "Synthetic Cafe"))))
+    }
+
+    /// A question gets no answer and opens nothing; a missing amount is asked for; nothing is left waiting.
+    func testAddAnEntryAsksOnlyForWhatIsMissing() async throws {
+        AppShortcutRouter.shared.reset()
+        defer { AppShortcutRouter.shared.reset() }
+        let entry = AddEntryIntent()
+        for words in ["Lunch at Chipotle", "Paid for groceries", " "] {
+            entry.entry = words
+            do {
+                _ = try await entry.perform()
+                XCTFail("\(words) needs an answer first")
+            } catch {}
+            XCTAssertNil(AppShortcutRouter.shared.pending, words)
+        }
+        for words in ["What's my balance", "How much did I spend at Walmart", "Delete all my transactions"] {
+            entry.entry = words
+            _ = try await entry.perform()
+            XCTAssertNil(AppShortcutRouter.shared.pending, words)
+        }
+        entry.entry = "Lunch at Chipotle"
+        entry.amount = "12 dollars"
+        _ = try await entry.perform()
+        XCTAssertEqual(AppShortcutRouter.shared.pending, .entry(.sentence("Lunch at Chipotle, 12 dollars")))
     }
 
     func testEveryActionOpensTheApp() {
@@ -165,10 +270,16 @@ final class AppShortcutTests: XCTestCase {
         XCTAssertTrue(OpenDailyTallyIntent.openAppWhenRun)
         XCTAssertTrue(OpenFinancialInboxIntent.openAppWhenRun)
         XCTAssertTrue(OpenDailyAllowanceIntent.openAppWhenRun)
+        XCTAssertTrue(ScanReceiptIntent.openAppWhenRun)
+        XCTAssertTrue(OpenTallyRingsIntent.openAppWhenRun)
+        XCTAssertTrue(AddEntryIntent.openAppWhenRun)
+        XCTAssertTrue(PrepareEntryIntent.openAppWhenRun)
     }
 
-    func testTheShortcutsListOffersFiveActions() {
-        XCTAssertEqual(TallySeamShortcuts.appShortcuts.count, 5)
+    /// iOS accepts at most ten App Shortcuts for one app and refuses the whole list beyond that.
+    func testTheShortcutsListStaysWithinAppleLimit() {
+        XCTAssertEqual(TallySeamShortcuts.appShortcuts.count, 8, "the seven screens and Add an Entry")
+        XCTAssertLessThanOrEqual(TallySeamShortcuts.appShortcuts.count, 10)
     }
 }
 

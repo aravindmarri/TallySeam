@@ -21,6 +21,8 @@ struct ReceiptReviewView: View {
     @State private var confirmDuplicate = false
     @State private var confirmDiscard = false
     @State private var errorMessage: String?
+    /// What was paid with before at each merchant (Quick Add's suggestions), read once when the review opens.
+    @State private var history: QuickCaptureSuggestions?
     /// Set once a save, link, save-for-later or discard has completed, so a second tap does nothing.
     @State private var finished = false
 
@@ -53,7 +55,7 @@ struct ReceiptReviewView: View {
         // Computed once per update and shared by the list and the dialog.
         let matches = duplicates
         NavigationStack {
-            Form {
+            BrandForm {
                 imageSection
                 statusSection
                 if !matches.isEmpty { duplicatesSection(matches) }
@@ -71,6 +73,7 @@ struct ReceiptReviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .fullScreenCover(isPresented: $showFullImage) { fullImage }
+            .task { loadHistory() }
             .alert("Possible Duplicate", isPresented: $confirmDuplicate) {
                 Button("Save Anyway") { save() }
                 Button("Cancel", role: .cancel) {}
@@ -122,7 +125,7 @@ struct ReceiptReviewView: View {
             Section {
                 Label("Check the highlighted fields before saving.", systemImage: "checkmark.shield")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -135,7 +138,7 @@ struct ReceiptReviewView: View {
                         .foregroundStyle(Theme.warning)
                     if let id = match.transactionId, canLink(to: id) {
                         Button("Attach Receipt to That Expense Instead") { link(to: id) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.quiet)
                     }
                 }
             }
@@ -174,7 +177,7 @@ struct ReceiptReviewView: View {
             }
             TextField("Title (optional)", text: $draft.title)
             HStack {
-                DatePicker("Date", selection: $draft.date, displayedComponents: .date)
+                DateRow("Date", date: $draft.date)
                 ConfidenceBadge(confidence: parsed?.date?.confidence)
             }
         }
@@ -205,10 +208,16 @@ struct ReceiptReviewView: View {
                     Text(m.lastFourDigits.map { "\(m.name) •••• \($0)" } ?? m.name).tag(UUID?.some(m.id))
                 }
             }
+            if let hint = paymentHint {
+                Button { withMotion(.expand) { draft.paymentMethodId = hint.methodId } } label: {
+                    Label(hint.text, systemImage: "creditcard").font(.subheadline).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("receipt.paymentHint")
+            }
             if methods.isEmpty {
                 Text("Add payment methods in Settings to track how you paid.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -279,7 +288,22 @@ struct ReceiptReviewView: View {
         Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
     }
 
+    /// Offered only while no payment method is chosen.
+    private var paymentHint: ReceiptPaymentHint? {
+        guard draft.paymentMethodId == nil else { return nil }
+        return ReceiptPaymentHint.make(recognizedText: state.receipt.recognizedText, usual: history?.paymentMethod(forMerchant: draft.merchant),
+                                       methods: methods.map { CapturePaymentMethod(id: $0.id, name: $0.name, type: $0.type, lastFour: $0.lastFourDigits,
+                                                                                   isActive: $0.isActive) },
+                                       chosen: draft.paymentMethodId)
+    }
+
     // MARK: Actions
+
+    private func loadHistory() {
+        guard history == nil, let s = try? QuickCaptureLoader.load(context: app.persistence.context, limit: 500) else { return }
+        history = QuickCaptureSuggestions(records: s.records, categories: s.categories.map(\.option), methods: s.methods, now: .now,
+                                          calendar: app.finance.calendar)
+    }
 
     private func canLink(to transactionId: UUID) -> Bool {
         transactions.first { $0.id == transactionId }?.receiptId == nil

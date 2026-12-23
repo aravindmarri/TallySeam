@@ -7,21 +7,30 @@ Nothing in this guide submits the app for review or releases it. Uploading only 
 Submission and release stay manual in App Store Connect, and happen only with the maintainer's explicit approval (see
 [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md)).
 
+From version 2.3 the app contains widgets, a Share extension and an Apple Watch app with complications. Each is signed with its
+own App ID and profile. **[APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md)** has the exact steps for these; this guide covers
+the rest.
+
 ## How it works
 
 - `testflight.yml` runs only when a `v*` tag is pushed, or when the maintainer starts it by hand (`workflow_dispatch`) on a
   tag. It never runs for pull requests.
 - Job 1 (`verify`) has no secrets. It checks that the tag points at a commit on `main` and matches `MARKETING_VERSION`,
-  runs the static checks and the tests.
-- Job 2 (`sign-and-upload`) uses the GitHub environment `app-store`. It waits until the maintainer approves the deployment.
+  and runs the static checks.
+- Job 2 (`tests`) has no secrets. It runs every test, and the upload needs it to pass. The one exception is version 2.3: the
+  maintainer decided on 23 December 2026 to upload that build to TestFlight before its tests had finished. They run in
+  **iOS Build**, and have to pass before 2.3 is submitted for review.
+- Job 3 (`sign-and-upload`) uses the GitHub environment `app-store`. It waits until the maintainer approves the deployment.
   Only then can it read the secrets.
-- Signing is manual: an Apple Distribution certificate (`.p12`) and an App Store Connect distribution profile, imported into
-  a temporary keychain. The build number is `(10000 + github.run_number).github.run_attempt`, for example
+- Signing is manual: an Apple Distribution certificate (`.p12`), imported into a temporary keychain, and five App Store Connect
+  distribution profiles, one for each signed part. `tools/ci_products.py` lists the parts; `tools/ci_signing_setup.sh` checks
+  every profile before the build, and `tools/ci_verify_app.sh` and `tools/ci_verify_signature.sh` check every part of the
+  finished app before the upload. The build number, the same in every part, is `(10000 + github.run_number).github.run_attempt`, for example
   `10042.1`, so every attempt (including a re-run of the same run) uploads a new build number.
 - Export and upload: `xcodebuild -exportArchive` with `method` `app-store-connect` and `destination` `upload`, authenticated
   with an App Store Connect team API key.
 - The signed IPA, the archive and the export folder are never uploaded as artifacts. A cleanup step always deletes the
-  keychain and the signing files.
+  keychain, all five profiles and the signing files.
 
 ## Secrets and variables
 
@@ -31,7 +40,11 @@ All are stored only in the `app-store` environment. There are no repository-leve
 |---|---|---|
 | `APPLE_DIST_P12_BASE64` | Secret | The Apple Distribution `.p12`, base64 on one line |
 | `APPLE_DIST_P12_PASSWORD` | Secret | The `.p12` export password |
-| `APPSTORE_PROFILE_BASE64` | Secret | The App Store Connect distribution profile (`.mobileprovision`), base64 |
+| `APPSTORE_PROFILE_BASE64` | Secret | The App Store Connect distribution profile (`.mobileprovision`) of the iPhone app, base64 |
+| `APPSTORE_PROFILE_WIDGETS_BASE64` | Secret | The same for the widgets |
+| `APPSTORE_PROFILE_SHARE_BASE64` | Secret | The same for the Share extension |
+| `APPSTORE_PROFILE_WATCH_BASE64` | Secret | The same for the Apple Watch app |
+| `APPSTORE_PROFILE_WATCH_WIDGETS_BASE64` | Secret | The same for the Apple Watch complications |
 | `ASC_API_KEY_P8_BASE64` | Secret | The App Store Connect API private key (`.p8`), base64 |
 | `ASC_API_KEY_ID` | Secret | The API key's Key ID |
 | `ASC_API_ISSUER_ID` | Secret | The Issuer ID shown above the team keys |
@@ -53,14 +66,17 @@ All are stored only in the `app-store` environment. There are no repository-leve
 
 ## One-time setup
 
-### 1. Register the App ID
+### 1. Register the App IDs
 
 [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list) > **Identifiers** >
 **+** > **App IDs** > **App**:
 
 - Description: `TallySeam`
 - Bundle ID: **Explicit**, `io.github.aravindmarri.tallyseam`
-- Capabilities: none. The app needs no entitlements.
+- Capabilities: **App Groups** only.
+
+Then create the two App Groups and the four other App IDs, and assign the groups, as in steps 1 to 3 of
+[APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md).
 
 If this bundle ID cannot be registered, stop. A different bundle ID makes a new, empty app, and existing users would have
 to move their data with an encrypted backup.
@@ -110,12 +126,10 @@ The macOS runner imports the modern OpenSSL 3 format. Only if the workflow's imp
 make the `.p12` again with `-legacy` right after `-export`. Some Windows OpenSSL builds lack the legacy provider; if so, use
 a different OpenSSL build for this one command.
 
-### 4. Create the distribution profile
+### 4. Create the distribution profiles
 
-**Profiles** > **+** > **Distribution** > **App Store Connect** > App ID `io.github.aravindmarri.tallyseam` > the new Apple
-Distribution certificate > name `TallySeam App Store` > **Generate** > download the `.mobileprovision` file into the
-working folder and rename it `profile.mobileprovision` (the downloaded name may differ, for example with underscores). The
-workflow reads the profile's name and UUID from the file.
+Five, one for each App ID, all with the new Apple Distribution certificate: step 4 of
+[APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md). The workflow reads each profile's name and UUID from the file.
 
 ### 5. Create the App Store Connect API key
 
@@ -143,9 +157,8 @@ Make one-line base64 files in Git Bash:
 
 ```bash
 base64 -w0 tallyseam_dist.p12 > p12.b64
-base64 -w0 profile.mobileprovision > profile.b64
 base64 -w0 AuthKey_KEYID.p8 > p8.b64
-test -s p12.b64 && test -s profile.b64 && test -s p8.b64 && echo "base64 files OK"
+test -s p12.b64 && test -s p8.b64 && echo "base64 files OK"
 ```
 
 If the last line does not print `base64 files OK`, a file name was wrong and a `.b64` file is empty. Fix it before setting
@@ -155,9 +168,10 @@ Set the file secrets in Git Bash, reading from the file so nothing is printed or
 
 ```bash
 gh secret set APPLE_DIST_P12_BASE64 --env app-store --repo aravindmarri/TallySeam < p12.b64
-gh secret set APPSTORE_PROFILE_BASE64 --env app-store --repo aravindmarri/TallySeam < profile.b64
 gh secret set ASC_API_KEY_P8_BASE64 --env app-store --repo aravindmarri/TallySeam < p8.b64
 ```
+
+Store the five profiles with the PowerShell commands in step 5 of [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md).
 
 Set the short secrets with `gh`'s hidden prompt (paste the value when asked; it is not shown). If the prompt does not appear
 in Git Bash, run the same commands in PowerShell. Do not use `--body` for secrets, because the value would be saved in shell
@@ -181,8 +195,8 @@ Check with `gh secret list --env app-store --repo aravindmarri/TallySeam` and
 
 ### 8. Back up, then delete loose copies
 
-1. Save `tallyseam_dist.key`, `tallyseam_dist.p12`, the `.p8`, the profile and both passwords in your password manager
-   (as attachments) or in an encrypted offline archive.
+1. Save `tallyseam_dist.key`, `tallyseam_dist.p12`, the `.p8` and both passwords in your password manager (as attachments)
+   or in an encrypted offline archive. The profiles can be downloaded from Apple again at any time.
 2. Delete the loose files from the working folder: `.key`, `.p12`, `.p8`, `.b64`, `.pem`, `.cer`, `.certSigningRequest`
    and `.mobileprovision`. `rm` in Git Bash does not use the Recycle Bin; if you deleted them in Explorer, empty the Recycle
    Bin.
@@ -202,7 +216,7 @@ Check with `gh secret list --env app-store --repo aravindmarri/TallySeam` and
    ```
 
    Tags cannot be moved or deleted once pushed, so check the commit first.
-4. **Wait for `verify`.** Actions > **TestFlight upload (manual approval)** > the run for the tag. If it fails, fix the problem in a new commit and
+4. **Wait for `verify` and `tests`.** Actions > **TestFlight upload (manual approval)** > the run for the tag. If it fails, fix the problem in a new commit and
    a new version tag.
 5. **Approve.** On the run page, **Review deployments** > tick `app-store` > **Approve and deploy**. First check that the run
    is for the tag and commit you expect.
@@ -215,7 +229,8 @@ Check with `gh secret list --env app-store --repo aravindmarri/TallySeam` and
    App Store Connect users on the team. When the build shows **Ready to Test**, check that it is in the group, then accept
    the invitation in the TestFlight app on the iPhone. Check that the build number matches the run summary (10000 + run
    number, plus `.attempt` for a re-run). External testing and Beta App Review are not needed.
-8. **Test.** Install the build with the TestFlight app on your iPhone and run
+8. **Test.** Install the build with the TestFlight app on your iPhone, go through steps 8 and 9 of
+   [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md) (widgets, Share extension, Apple Watch) and run
    [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md). Record results in [BUILD_STATUS.md](BUILD_STATUS.md).
 9. **Submit and release** only when you decide to, following [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md), with
    **Manual release**.
@@ -226,9 +241,9 @@ number, so its build number (for example `10042.2` after `10042.1`) is still new
 
 ## Rotation, expiry and revocation
 
-- **Certificate and profile:** check the expiry dates in Certificates, Identifiers & Profiles and set calendar reminders 30
+- **Certificate and profiles:** check the expiry dates in Certificates, Identifiers & Profiles and set calendar reminders 30
   days before. To renew, repeat steps 3, 4, 7 and 8 with a new key, then revoke the old certificate after a successful
-  upload. The profile is tied to the certificate, so make a new profile whenever the certificate changes.
+  upload. The profiles are tied to the certificate, so make all five again whenever the certificate changes.
 - Revoking or expiry of a certificate does not affect the app already on the App Store, but it blocks new uploads signed
   with it, and builds uploaded but not yet submitted may become invalid. Apple limits the number of distribution
   certificates per team, so revoke ones you no longer use.
@@ -243,7 +258,7 @@ Act at once. Rotation matters more than finding out how it happened.
 1. **API key (`.p8`):** App Store Connect > Users and Access > Integrations > revoke the key. Create a new one and update the
    secrets.
 2. **Certificate or key (`.p12`, `.key`):** Certificates, Identifiers & Profiles > revoke the certificate. Create a new key,
-   certificate and profile, and update the secrets.
+   certificate and five profiles, and update the secrets.
 3. **Check for misuse:** in App Store Connect, look for builds you did not upload and expire them in TestFlight. Check the
    repository's Actions runs and the `app-store` deployment history.
 4. **If it appeared in a workflow log,** delete that run's logs after rotating. If it was committed, rotate first; removing
@@ -264,5 +279,6 @@ These need a real team, certificate, profile, API key and app record. Record the
   upload step fails, keep the error message for the next attempt.
 - [ ] The name "TallySeam" is available in App Store Connect.
 - [ ] The certificate and profile expiry dates.
+- [ ] The items for the embedded parts in [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md).
 - [ ] App Store Connect accepts `ITSAppUsesNonExemptEncryption = NO` without asking export compliance questions.
 - [ ] The first run's logs show no secret values.

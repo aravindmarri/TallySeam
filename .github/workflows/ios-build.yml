@@ -17,7 +17,7 @@ permissions:
 env:
   SCHEME: TallySeam
   PROJECT: TallySeam.xcodeproj
-  # Must match PRODUCT_BUNDLE_IDENTIFIER in project.yml. Keeping it stable lets a re-signed
+  # Must match PRODUCT_BUNDLE_IDENTIFIER of the app in project.yml. Keeping it stable lets a re-signed
   # build install over the previous one and keep the app's data.
   EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
   # The Xcode every job builds with (tools/ci_select_xcode.sh). Xcode 26 meets Apple's current
@@ -81,6 +81,10 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep "$UDID"
 
+      # The app and everything embedded in it: widgets, Share extension, Apple Watch app and complications.
+      # The unit tests give every store its own folder, so they need no App Group and no signing. A simulator
+      # build without signing has no entitlements at all, so runs that use the App Groups (ui-audit.yml) sign
+      # with the ad-hoc identity "-" ("Sign to Run Locally") instead.
       - name: Build for testing
         run: |
           set -o pipefail
@@ -102,30 +106,6 @@ jobs:
             -resultBundlePath build/TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/logs/test.log
-
-      # The widget extension (Momentum Phase 12) is compiled here but not embedded in the app until its App ID,
-      # App Group and provisioning profile exist (docs/WIDGETS_SETUP.md). Nothing is signed.
-      - name: Build the widget extension (not embedded yet)
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project "$PROJECT" -scheme TallySeamWidgets \
-            -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee build/logs/widgets.log || { python3 tools/ci_annotate.py build/logs/widgets.log; exit 1; }
-
-      # The Apple Watch app and its complications (Momentum Phase 16) are compiled here but not embedded in the app
-      # until their App IDs, App Group and provisioning profiles exist (docs/WATCH_SETUP.md). Nothing is signed.
-      - name: Build the Apple Watch app (not embedded yet)
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project "$PROJECT" -scheme TallySeamWatch \
-            -destination "generic/platform=watchOS Simulator" \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee build/logs/watch.log || { python3 tools/ci_annotate.py build/logs/watch.log; exit 1; }
 
       - name: Annotate errors (1-10)
         if: always()
@@ -194,6 +174,60 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The embedded parts on their own, so an error in one is not hidden among the app's. The TallySeamWatch
+  # scheme builds the complications too.
+  embedded-parts:
+    name: Widgets, Share extension and Apple Watch builds
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build each part, Debug and Release
+        run: |
+          set -o pipefail
+          mkdir -p build/logs
+          FAILED=0
+          for PART in "TallySeamWidgets iOS" "TallySeamShare iOS" "TallySeamWatch watchOS"; do
+            PART_SCHEME="${PART% *}"
+            for CONFIGURATION in Debug Release; do
+              echo "::group::$PART_SCHEME, $CONFIGURATION"
+              LOG="build/logs/$PART_SCHEME-$CONFIGURATION.log"
+              if xcodebuild build \
+                -project "$PROJECT" -scheme "$PART_SCHEME" -configuration "$CONFIGURATION" \
+                -destination "generic/platform=${PART#* } Simulator" \
+                -derivedDataPath build/DerivedData \
+                CODE_SIGNING_ALLOWED=NO \
+                2>&1 | tee "$LOG"; then RESULT=succeeded; else RESULT=failed; FAILED=1; fi
+              echo "::endgroup::"
+              [ "$RESULT" = succeeded ] || python3 tools/ci_annotate.py "$LOG"
+              echo "- $PART_SCHEME, $CONFIGURATION: $RESULT" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
+          exit "$FAILED"
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: embedded-parts-logs
+          path: build/logs
+          if-no-files-found: ignore
+          retention-days: 14
+
   unsigned-archive:
     name: Unsigned device archive (IPA for re-signing)
     # Only archive code whose tests passed.
@@ -246,9 +280,12 @@ jobs:
             echo
             echo "TallySeam-unsigned.ipa is NOT signed and cannot be installed on an iPhone as-is."
             echo "It must be re-signed with your own Apple Account (e.g. via Sideloadly or AltStore) before installing."
+            echo
+            echo "It contains the widgets, the Share extension and the Apple Watch app. They work only when the signing tool"
+            echo "keeps them and gives them the App Groups in Entitlements/; the app itself works without."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Device build, bundle ID, icon, privacy manifest, Info.plist keys and no debug-only code.
+      # Every part: device build, bundle ID, version, privacy manifest, no network framework, no debug-only code.
       # The signed release build in testflight.yml runs the same script.
       - name: Verify IPA is a real iPhone device build
         run: |
@@ -259,12 +296,20 @@ jobs:
 
       - name: Collect debugging symbols (dSYM)
         run: |
-          D=build/TallySeam.xcarchive/dSYMs/TallySeam.app.dSYM
-          test -d "$D" || { echo "::error::dSYM missing"; exit 1; }
-          APP_UUID=$(dwarfdump --uuid build/verify/Payload/TallySeam.app/TallySeam | awk '{print $2}')
-          SYM_UUID=$(dwarfdump --uuid "$D" | awk '{print $2}')
-          [ -n "$APP_UUID" ] && [ "$APP_UUID" = "$SYM_UUID" ] || { echo "::error::dSYM $SYM_UUID does not match app $APP_UUID"; exit 1; }
-          echo "::notice title=dSYM verified::uuid=$SYM_UUID, build=${{ github.run_number }}"
+          set -euo pipefail
+          uuids() { dwarfdump --uuid "$1" | awk '{print $2}' | sort | xargs; }
+          PARTS=$(python3 tools/ci_products.py table)
+          while IFS=$'\t' read -r _KEY TARGET PLACE _REST; do
+            DIR="build/verify/Payload/TallySeam.app/$PLACE"
+            NAME=$(basename "$PLACE"); [ "$PLACE" != "." ] || NAME=TallySeam.app
+            D="build/TallySeam.xcarchive/dSYMs/$NAME.dSYM"
+            test -d "$D" || { echo "::error::$NAME.dSYM missing"; exit 1; }
+            APP_UUID=$(uuids "$DIR/$TARGET")
+            SYM_UUID=$(uuids "$D")
+            [ -n "$APP_UUID" ] && [ "$APP_UUID" = "$SYM_UUID" ] \
+              || { echo "::error::$NAME.dSYM $SYM_UUID does not match $TARGET $APP_UUID"; exit 1; }
+            echo "::notice title=dSYM verified::$NAME uuid=$SYM_UUID, build=${{ github.run_number }}"
+          done <<< "$PARTS"
 
       - name: Upload dSYM
         if: github.event_name != 'pull_request'

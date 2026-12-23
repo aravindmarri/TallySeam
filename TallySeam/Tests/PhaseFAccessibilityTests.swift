@@ -13,9 +13,12 @@ final class PhaseFAccessibilityTests: XCTestCase {
 
     // MARK: Contrast
 
-    func testBrandIconTealIsUnchangedInLightMode() {
-        assertRGB(resolve(Theme.brand, light), 15, 118, 110)
-        assertRGB(resolve(Theme.heroStart, light), 15, 118, 110)
+    /// 2.3: the app's own screens are forest green. The icon and the launch screen keep the icon's teal.
+    func testBrandIsForestGreenAndTheLaunchScreenKeepsTheIconTeal() throws {
+        assertRGB(resolve(Theme.brand, light), 23, 78, 67)
+        assertRGB(resolve(Theme.heroStart, light), 23, 78, 67)
+        let launch = try XCTUnwrap(UIColor(named: LaunchPalette.colorName, in: Bundle(for: AppContainer.self), compatibleWith: light))
+        assertRGB(launch.resolvedColor(with: light), 15, 118, 110)
     }
 
     func testFilledButtonLabelsReachAAOnTheBrandFill() {
@@ -23,7 +26,7 @@ final class PhaseFAccessibilityTests: XCTestCase {
             let ratio = contrast(resolve(Theme.onBrand, traits), resolve(Theme.brand, traits))
             XCTAssertGreaterThanOrEqual(ratio, 4.5, "button label on brand fill, \(traits.userInterfaceStyle.rawValue)")
         }
-        // White on the old bright dark fill was 2.3:1; the dark-mode label is near-black instead.
+        // White on the soft dark-mode fill would be under 2:1; the dark-mode label is near-black instead.
         XCTAssertLessThan(contrast(white, resolve(Theme.brand, dark)), 3)
     }
 
@@ -84,8 +87,8 @@ final class PhaseFAccessibilityTests: XCTestCase {
         XCTAssertTrue(AdaptiveRow<EmptyView, EmptyView>.stacks(at: .accessibility5))
     }
 
-    func testEveryCategoryIconHasASpokenName() {
-        for symbol in CategoryEditorView.symbols {
+    func testEveryCategoryAndGoalIconHasASpokenName() {
+        for symbol in CategoryEditorView.symbols + SavingsGoalRecord.symbols {
             let name = CategoryEditorView.symbolName(symbol)
             XCTAssertNotEqual(name, "Icon", "\(symbol) has no spoken name")
             XCTAssertFalse(name.contains("."), "\(symbol) would be read as an identifier")

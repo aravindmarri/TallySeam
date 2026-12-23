@@ -32,6 +32,7 @@ struct FinancialInboxView: View {
     @State private var selection = Set<String>()
     @State private var pendingBatch: FinancialInboxBatch.Operation?
     @State private var resultMessage: String?
+    @State private var confirmSuggestAgain = false
     @State private var capture = FinancialInboxCapture()
 
     init(filter: FinancialInboxService.Filter = .all, day: DayKey? = nil) {
@@ -40,6 +41,9 @@ struct FinancialInboxView: View {
     }
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
+
+    /// Pairs marked "Not a Duplicate" on this iPhone.
+    private var setAsideCount: Int { app.inboxDismissals.all.count }
 
     private var allItems: [FinancialInboxItem] {
         let items = model.snapshot?.items ?? []
@@ -56,23 +60,26 @@ struct FinancialInboxView: View {
         let groups = FinancialInboxService.recentAndOlder(items, now: .now, calendar: app.finance.calendar)
         let isEmpty = model.snapshot != nil && allItems.isEmpty
         List(selection: selecting ? $selection : nil) {
-            // The empty state carries its own headline, so the summary isn't repeated above it.
-            if !isEmpty { summarySection }
-            if model.loadFailed { failureSection }
-            if isEmpty {
-                emptySection
-            } else if model.snapshot != nil {
-                filterSection
-                if items.isEmpty {
-                    Section { Text("Nothing matches. Try another filter or search.").foregroundStyle(.secondary) }
+            Group {
+                // The empty state carries its own headline, so the summary isn't repeated above it.
+                if !isEmpty { summarySection }
+                if model.loadFailed { failureSection }
+                if isEmpty {
+                    emptySection
+                } else if model.snapshot != nil {
+                    filterSection
+                    if items.isEmpty {
+                        Section { Text("Nothing matches. Try another filter or search.").foregroundStyle(Theme.textSecondary) }
+                    }
+                    if !groups.recent.isEmpty { itemSection(day == nil ? "Recent" : "This day", groups.recent) }
+                    if !groups.older.isEmpty { itemSection("Older", groups.older) }
+                } else if !model.loadFailed {
+                    Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your inbox") }
                 }
-                if !groups.recent.isEmpty { itemSection(day == nil ? "Recent" : "This day", groups.recent) }
-                if !groups.older.isEmpty { itemSection("Older", groups.older) }
-            } else if !model.loadFailed {
-                Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your inbox") }
+                // Derived from loans and debts: transactions where a stored fact suggests a purpose. Not inbox items.
+                if day == nil && !selecting && search.isEmpty { PurposeReviewSection() }
             }
-            // Derived from loans and debts: transactions where a stored fact suggests a purpose. Not inbox items.
-            if day == nil && !selecting && search.isEmpty { PurposeReviewSection() }
+            .listRowBackground(Theme.surface)
         }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .searchable(text: $search, prompt: "Search the inbox")
@@ -91,6 +98,13 @@ struct FinancialInboxView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text(batchMessage) }
+        .alert("Suggest them again?", isPresented: $confirmSuggestAgain) {
+            Button("Suggest Again") { app.inboxDismissals.removeAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(setAsideCount == 1 ? "The pair you marked as not a duplicate is suggested again if it still looks like one. Nothing is changed or deleted."
+                                    : "The \(setAsideCount) pairs you marked as not duplicates are suggested again if they still look like one. Nothing is changed or deleted.")
+        }
         .alert("Financial Inbox", isPresented: Binding(get: { resultMessage != nil }, set: { if !$0 { resultMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(resultMessage ?? "") }
@@ -103,12 +117,12 @@ struct FinancialInboxView: View {
             if let s = model.snapshot?.summary {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(day == nil ? s.headline : dayHeadline).font(.title3.weight(.semibold))
-                    if day == nil, let detail = s.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                    if day == nil, let detail = s.detail { Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary) }
                     if day == nil, s.openStatementLines > 0 {
                         Text(s.statementsWithOpenLines == 1
                              ? "Includes 1 statement with \(s.openStatementLines) line\(s.openStatementLines == 1 ? "" : "s") to decide."
                              : "Includes \(s.statementsWithOpenLines) statements with \(s.openStatementLines) lines to decide.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -138,9 +152,9 @@ struct FinancialInboxView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: "tray").font(.system(size: 36)).foregroundStyle(Theme.brand).accessibilityHidden(true)
                 Text(day == nil ? "You're all caught up." : "Nothing waiting for this day.").font(.headline)
-                Text("Capture something whenever you're ready.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Capture something whenever you're ready.").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Text("An empty inbox means nothing is waiting here. It doesn't check that your records are complete or reconciled.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
@@ -159,8 +173,8 @@ struct FinancialInboxView: View {
                                 .font(.subheadline.weight(selected ? .semibold : .regular))
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 36)
-                                .background(selected ? Theme.brand.opacity(0.18) : Color(.tertiarySystemFill), in: Capsule())
-                                .foregroundStyle(selected ? Theme.brand : .primary)
+                                .background(selected ? Theme.brand.opacity(0.18) : Theme.surfaceSelected, in: Capsule())
+                                .foregroundStyle(selected ? Theme.brand : Theme.textPrimary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -204,6 +218,9 @@ struct FinancialInboxView: View {
                         selection = []
                     }
                 }
+                if day == nil && !selecting && setAsideCount > 0 {
+                    Button { confirmSuggestAgain = true } label: { Label("Suggest Set-Aside Duplicates Again", systemImage: "arrow.uturn.backward") }
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -226,7 +243,7 @@ struct FinancialInboxView: View {
     // MARK: Batch
 
     private func isBatchEligible(_ item: FinancialInboxItem) -> Bool {
-        [FinancialInboxBatch.Operation.discardReceipts, .removeFiles, .notDuplicates, .discardDrafts, .removeScreenshots]
+        [FinancialInboxBatch.Operation.discardReceipts, .removeFiles, .notDuplicates, .discardDrafts, .removeScreenshots, .removeSharedFiles]
             .contains { FinancialInboxBatch.isEligible(item, for: $0) }
     }
 
@@ -235,18 +252,18 @@ struct FinancialInboxView: View {
     private func count(_ op: FinancialInboxBatch.Operation) -> Int { selectedItems.filter { FinancialInboxBatch.isEligible($0, for: op) }.count }
 
     private var batchBar: some View {
-        let ops: [FinancialInboxBatch.Operation] = [.discardReceipts, .discardDrafts, .removeFiles, .removeScreenshots, .notDuplicates]
+        let ops: [FinancialInboxBatch.Operation] = [.discardReceipts, .discardDrafts, .removeFiles, .removeScreenshots, .removeSharedFiles, .notDuplicates]
             .filter { count($0) > 0 }
         return VStack(spacing: 8) {
             if ops.isEmpty {
-                Text("Select receipts, unfinished entries, files, screenshots or possible duplicates. Recording always happens one item at a time.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Select receipts, unfinished entries, files, screenshots, shared files or possible duplicates. Recording always happens one item at a time.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
             ForEach(ops, id: \.self) { op in
                 Button(role: op == .notDuplicates || op == .removeFiles || op == .removeScreenshots ? nil : .destructive) { pendingBatch = op } label: {
                     Text(batchButtonTitle(op)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             }
         }
         .padding()
@@ -261,6 +278,7 @@ struct FinancialInboxView: View {
         case .removeFiles: return n == 1 ? "Remove 1 File from Inbox" : "Remove \(n) Files from Inbox"
         case .notDuplicates: return n == 1 ? "Mark 1 Pair Not a Duplicate" : "Mark \(n) Pairs Not Duplicates"
         case .removeScreenshots: return n == 1 ? "Remove 1 Screenshot from List" : "Remove \(n) Screenshots from List"
+        case .removeSharedFiles: return n == 1 ? "Remove 1 Shared File" : "Remove \(n) Shared Files"
         }
     }
 
@@ -273,6 +291,7 @@ struct FinancialInboxView: View {
         case .removeFiles: "The files are only forgotten by TallySeam for this session. Nothing saved is changed."
         case .notDuplicates: "Both transactions in each pair are kept exactly as they are. They won't be suggested again."
         case .removeScreenshots: "The screenshots are only removed from this session's list. Nothing was saved from them, so nothing else changes."
+        case .removeSharedFiles: "TallySeam's copies are deleted. The originals stay in the apps you shared them from. This can't be undone."
         case nil: ""
         }
     }
@@ -285,8 +304,9 @@ struct FinancialInboxView: View {
             case .draft(let id): try app.inboxDrafts.discard(id: id)
             case .importedFile(let id): app.importCenter.remove(id)
             case .duplicatePair:
-                app.inboxDismissals.dismiss(item.id)
+                try app.inboxOperations.setAside(item)
             case .screenshot(let id): app.screenshots.remove(id)
+            case .sharedFile(let id): app.sharedItems.remove(id)
             case .statement, .processing: throw RepositoryError.notFound
             }
         }
@@ -299,25 +319,30 @@ struct FinancialInboxView: View {
 /// Home's single way into the inbox, inside the Daily Tally card. An empty inbox says only that nothing
 /// is waiting; it never claims the records are complete.
 struct FinancialInboxHomeRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let summary: FinancialInboxSummary
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Image(systemName: summary.isCaughtUp ? "tray" : "tray.full")
-                    .font(.title3)
-                    .foregroundStyle(Theme.brand)
-                    .frame(width: 32)
-                    .accessibilityHidden(true)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: summary.isCaughtUp ? "tray" : "tray.full")
+                        .font(.title3)
+                        .foregroundStyle(Theme.brand)
+                        .frame(width: 32)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Financial Inbox").font(.caption).foregroundStyle(.secondary)
-                    Text(summary.headline).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    if let detail = summary.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                    Text("Financial Inbox").font(.caption).foregroundStyle(Theme.textSecondary)
+                    Text(summary.headline).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                    if let detail = summary.detail { Text(detail).font(.caption).foregroundStyle(Theme.textSecondary) }
                 }
                 Spacer()
-                Text(summary.isCaughtUp ? "Open" : "Review").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.brand)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(summary.isCaughtUp ? "Open" : "Review").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.brand)
+                }
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .padding(10)
             .frame(minHeight: 44)
@@ -349,7 +374,7 @@ struct FinancialInboxRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).lineLimit(1)
-                Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(item.detail).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
                 FinancialInboxStatusLabel(status: item.status, isSessionOnly: item.isSessionOnly)
             }
         }
@@ -367,9 +392,9 @@ struct FinancialInboxStatusLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Label(status.title, systemImage: status.systemImage)
-                .foregroundStyle(status.needsAttention ? Theme.warning : (status == .possibleMatch ? Theme.brand : .secondary))
+                .foregroundStyle(status.needsAttention ? Theme.warning : (status == .possibleMatch ? Theme.brand : Theme.textSecondary))
             if isSessionOnly {
-                Text("This session").foregroundStyle(.secondary)
+                Text("This session").foregroundStyle(Theme.textSecondary)
             }
         }
         .font(.caption2.weight(.semibold))
@@ -382,7 +407,7 @@ extension FinancialInboxModel {
     func key(_ app: AppContainer) -> Key {
         Key(generation: generation, day: app.finance.calendar.startOfDay(for: .now),
             documentsVersion: app.importCenter.inboxVersion, isReading: app.importCenter.isReading,
-            screenshotsVersion: app.screenshots.version)
+            screenshotsVersion: app.screenshots.version, sharedVersion: app.sharedItems.version)
     }
 
     /// Rebuilds the inbox if anything it depends on changed. Reads only.
@@ -394,9 +419,10 @@ extension FinancialInboxModel {
         let statements = app.statements
         let calendar = app.finance.calendar
         let screenshots = app.screenshots.items
+        let shared = app.sharedItems.waiting
         refresh(key: key(app)) {
             try? FinancialInboxLoader.input(context: context, documents: documents, readingMessage: reading, dismissed: dismissed,
-                                            statementRepository: statements, now: .now, calendar: calendar, screenshots: screenshots)
+                                            statementRepository: statements, now: .now, calendar: calendar, screenshots: screenshots, shared: shared)
         }
     }
 }

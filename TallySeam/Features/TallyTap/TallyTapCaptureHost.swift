@@ -12,9 +12,10 @@ struct TallyTapRoute: Identifiable, Equatable {
 
 extension View {
     /// Saves waiting Tally Tap captures as unconfirmed drafts while TallySeam is unlocked and active, then shows them
-    /// when `mayPresent` says nothing else is on screen.
-    func tallyTapCaptureProcessing(mayPresent: Bool) -> some View {
-        modifier(TallyTapCaptureProcessor(mayPresent: mayPresent))
+    /// when nothing else is on screen. `isIdle` is asked again after waiting for a screen's own sheet to close, because a
+    /// task keeps the value it started with.
+    func tallyTapCaptureProcessing(mayPresent: Bool, isIdle: @escaping @MainActor () -> Bool) -> some View {
+        modifier(TallyTapCaptureProcessor(mayPresent: mayPresent, isIdle: isIdle))
     }
 }
 
@@ -22,12 +23,18 @@ struct TallyTapCaptureProcessor: ViewModifier {
     @Environment(AppContainer.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @Query private var settings: [AppSettings]
+    /// Captures that couldn't be saved and were shown as such. Closing the sheet must not bring it back for the same ones.
+    @State private var toldAbout: Set<UUID> = []
     let mayPresent: Bool
+    let isIdle: @MainActor () -> Bool
 
-    init(mayPresent: Bool) { self.mayPresent = mayPresent }
+    init(mayPresent: Bool, isIdle: @escaping @MainActor () -> Bool) {
+        self.mayPresent = mayPresent
+        self.isIdle = isIdle
+    }
 
     func body(content: Content) -> some View {
-        content.task(id: token) { process() }
+        content.task(id: token) { await process() }
     }
 
     private var token: Int {
@@ -41,11 +48,10 @@ struct TallyTapCaptureProcessor: ViewModifier {
         return h.finalize()
     }
 
-    private func process() {
+    private func process() async {
         guard TallyTapGate.mayProcess(sceneIsActive: scenePhase == .active, appIsLocked: app.lock.isLocked,
                                       onboardingShowing: app.onboarding != nil) else { return }
         let captures = app.paymentCaptures
-        var failedNow = false
         // Captures the action kept on disk (they survive TallySeam being closed before it was unlocked).
         let staged = captures.staging.pending(now: .now)
         for id in captures.adopt(staged) { captures.staging.remove(id: id) }
@@ -56,14 +62,15 @@ struct TallyTapCaptureProcessor: ViewModifier {
                 defaultCurrency: tapSettings.defaultCurrency ?? settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode,
                 methods: (try? lookup.paymentMethods()) ?? [], mappings: tapSettings.cardMappings, categories: lookup.categoryOptions(),
                 categorySuggestion: { lookup.categorySuggestion(merchant: $0, kind: $1) })
-            failedNow = captures.processWaiting(in: env, drafts: app.inboxDrafts).failed > 0
+            captures.processWaiting(in: env, drafts: app.inboxDrafts)
         }
         // Saved (or unreadable and dropped): their files go. One that couldn't be saved keeps its file and waits.
         let stillWaiting = Set(captures.waiting.map(\.id))
         for s in staged where !stillWaiting.contains(s.id) { captures.staging.remove(id: s.id) }
-        if mayPresent, app.tallyTap == nil, !captures.toReview.isEmpty || failedNow {
-            app.tallyTap = TallyTapRoute(draftIds: captures.toReview)
-        }
+        let failed = Set(captures.waiting.filter { $0.failure != nil }.map(\.id))
+        guard mayPresent, !captures.toReview.isEmpty || !failed.isSubset(of: toldAbout), await PresentationProbe.uncovered(), isIdle() else { return }
+        toldAbout = failed
+        app.tallyTap = TallyTapRoute(draftIds: captures.toReview)
     }
 }
 
@@ -89,7 +96,7 @@ struct TallyTapCapturesSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            BrandList {
                 if !route.draftIds.isEmpty {
                     Section {
                         Label(PaymentCaptureResponse.captured.message, systemImage: "checkmark.circle.fill")
@@ -108,9 +115,9 @@ struct TallyTapCapturesSheet: View {
                         ForEach(failed) { item in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Captured \(item.capture.capturedAt.formatted(date: .omitted, time: .shortened))").font(.subheadline.weight(.semibold))
-                                Text(item.failure ?? "").font(.caption).foregroundStyle(.secondary)
+                                Text(item.failure ?? "").font(.caption).foregroundStyle(Theme.textSecondary)
                                 Button("Remove", role: .destructive) { app.paymentCaptures.removeWaiting(item.id) }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.quiet)
                             }
                         }
                     } header: {
@@ -146,7 +153,7 @@ struct TallyTapCapturesSheet: View {
                     Image(systemName: state.systemImage).foregroundStyle(Theme.brand).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(d.displayTitle).font(.subheadline.weight(.semibold))
-                        Text(state.title).font(.caption).foregroundStyle(.secondary)
+                        Text(state.title).font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     if let amount = d.amountMinorUnits {
@@ -156,7 +163,7 @@ struct TallyTapCapturesSheet: View {
                 .accessibilityElement(children: .combine)
             }
         } else {
-            Label("Recorded or discarded", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            Label("Recorded or discarded", systemImage: "checkmark.circle").foregroundStyle(Theme.textSecondary)
         }
     }
 

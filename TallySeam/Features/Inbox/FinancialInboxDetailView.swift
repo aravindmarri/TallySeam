@@ -26,6 +26,7 @@ struct FinancialInboxDetailView: View {
     @State private var screenshotList: ScreenshotListRequest?
     /// A captured payment (Phase 10) opens its Tally Tap review, never Quick Add.
     @State private var tallyTapReview: TallyTapReviewRequest?
+    @State private var showsSharedFiles = false
 
     init(itemId: String, model: FinancialInboxModel, order: [FinancialInboxItem]) {
         _itemId = State(initialValue: itemId)
@@ -41,13 +42,13 @@ struct FinancialInboxDetailView: View {
     }
 
     var body: some View {
-        List {
+        BrandList {
             if let item {
                 header(item)
                 content(item)
                 if !item.notes.isEmpty {
                     Section("Good to Know") {
-                        ForEach(item.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                        ForEach(item.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.textSecondary) }
                     }
                 }
                 if let next { nextSection(next) }
@@ -72,6 +73,7 @@ struct FinancialInboxDetailView: View {
         .sheet(item: $tallyTapReview) { request in
             NavigationStack { TallyTapReviewView(draftId: request.draftId) }
         }
+        .sheet(isPresented: $showsSharedFiles) { SharedItemsSheet() }
         .sheet(item: $csvRequest) { request in
             CSVImportView(table: request.table) { text in
                 // Imported: the file leaves the inbox so it can't be imported twice by accident.
@@ -120,7 +122,7 @@ struct FinancialInboxDetailView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.title).font(.headline)
-                    Text(item.detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(item.detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     FinancialInboxStatusLabel(status: item.status, isSessionOnly: item.isSessionOnly)
                 }
             }
@@ -153,8 +155,9 @@ struct FinancialInboxDetailView: View {
         case .duplicatePair(let a, let b): duplicateContent(item, a, b)
         case .draft(let id): draftContent(id: id)
         case .screenshot(let id): screenshotContent(item, id: id)
+        case .sharedFile: sharedFileContent
         case .processing:
-            Section { HStack { ProgressView(); Text(item.detail).foregroundStyle(.secondary) } }
+            Section { HStack { ProgressView(); Text(item.detail).foregroundStyle(Theme.textSecondary) } }
         }
     }
 
@@ -189,13 +192,13 @@ struct FinancialInboxDetailView: View {
                     Spacer()
                     Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit()
                 }
-                Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Label(m.strength.title, systemImage: m.strength == .possible ? "questionmark.circle" : "link")
                 .font(.caption.weight(.semibold)).foregroundStyle(Theme.brand)
-            ForEach(m.reasons, id: \.self) { Text("• \($0)").font(.caption).foregroundStyle(.secondary) }
+            ForEach(m.reasons, id: \.self) { Text("• \($0)").font(.caption).foregroundStyle(Theme.textSecondary) }
             if let t = matchRecords[m.transactionId], t.receiptId == nil {
-                Button("Attach to This Transaction") { attachTarget = t }.buttonStyle(.bordered)
+                Button("Attach to This Transaction") { attachTarget = t }.buttonStyle(.quiet)
             }
         }
         .padding(.vertical, 4)
@@ -230,9 +233,9 @@ struct FinancialInboxDetailView: View {
     }
 
     private func attach(to t: TransactionRecord) {
-        guard case .receipt(let id) = item?.reference else { return }
+        guard let item else { return }
         do {
-            try app.receipts.attach(receiptId: id, toTransaction: t.id)
+            try app.inboxOperations.attach(item, toTransaction: t.id)
         } catch {
             message = error.localizedDescription
         }
@@ -310,7 +313,7 @@ struct FinancialInboxDetailView: View {
     private func duplicateLabel(_ id: UUID, title: String) -> some View {
         let t = try? app.transactions.fetch(id: id)?.record
         return VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
             if let t {
                 HStack {
                     Text(t.title).lineLimit(1)
@@ -319,9 +322,9 @@ struct FinancialInboxDetailView: View {
                 }
                 Text([t.transactionDate.formatted(date: .abbreviated, time: .shortened), t.source.displayName,
                       t.receiptId == nil ? nil : "Has a receipt"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             } else {
-                Text("This transaction no longer exists.").foregroundStyle(.secondary)
+                Text("This transaction no longer exists.").foregroundStyle(Theme.textSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -351,6 +354,17 @@ struct FinancialInboxDetailView: View {
             }
         } footer: {
             Text("Screenshots are read on this iPhone and kept only for this session. Nothing is saved until you review one and choose Record or Save to Inbox.")
+        }
+    }
+
+    // MARK: Shared files
+
+    private var sharedFileContent: some View {
+        Section {
+            Button { showsSharedFiles = true } label: { Label("Review Shared Files", systemImage: "square.and.arrow.down.on.square") }
+            Button(role: .destructive) { confirmAction = .removeSharedFile } label: { Label("Remove Shared File", systemImage: "trash") }
+        } footer: {
+            Text("Review opens the receipt, screenshot or statement import for it. Nothing is recorded until you confirm it there.")
         }
     }
 
@@ -389,6 +403,7 @@ struct FinancialInboxDetailView: View {
         case .discardDraft: "Discard this unfinished entry?"
         case .notADuplicate: "Keep both transactions?"
         case .removeScreenshot: "Remove this screenshot from the list?"
+        case .removeSharedFile: "Remove this shared file?"
         default: ""
         }
     }
@@ -399,6 +414,7 @@ struct FinancialInboxDetailView: View {
         case .discardDraft: "It was never recorded, so no total changes. This can't be undone."
         case .notADuplicate: "Both stay exactly as they are, and this pair won't be suggested again."
         case .removeScreenshot: "Nothing was saved from it, so no total changes. The image and what was read are forgotten."
+        case .removeSharedFile: "TallySeam's copy is deleted. The original stays in the app you shared it from. This can't be undone."
         default: ""
         }
     }
@@ -409,8 +425,9 @@ struct FinancialInboxDetailView: View {
             switch (action, item.reference) {
             case (.discardReceipt, .receipt(let id)): try app.receipts.discardUnattached(receiptId: id)
             case (.discardDraft, .draft(let id)): try app.inboxDrafts.discard(id: id)
-            case (.notADuplicate, .duplicatePair): app.inboxDismissals.dismiss(item.id)
+            case (.notADuplicate, .duplicatePair): try app.inboxOperations.setAside(item)
             case (.removeScreenshot, .screenshot(let id)): app.screenshots.remove(id)
+            case (.removeSharedFile, .sharedFile(let id)): app.sharedItems.remove(id)
             default: return
             }
         } catch {

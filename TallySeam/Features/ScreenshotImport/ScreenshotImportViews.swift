@@ -86,11 +86,11 @@ struct ScreenshotBatchView: View {
     private var center: ScreenshotImportCenter { app.screenshots }
 
     var body: some View {
-        List {
+        BrandList {
             progressSection
             if center.items.isEmpty {
                 Section {
-                    Text("No screenshots in this session.").foregroundStyle(.secondary)
+                    Text("No screenshots in this session.").foregroundStyle(Theme.textSecondary)
                 }
             } else {
                 Section {
@@ -139,7 +139,7 @@ struct ScreenshotBatchView: View {
                         .font(.headline)
                     Text([recorded > 0 ? "\(recorded) done" : nil, failed > 0 ? "\(failed) couldn't be read" : nil]
                         .compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -160,7 +160,7 @@ struct ScreenshotBatchView: View {
             ScreenshotThumbnail(data: item.previewJPEG, size: 48)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title(item)).lineLimit(1)
-                Text(detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(detail(item)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
                 ScreenshotPhaseLabel(item: item)
             }
             Spacer(minLength: 0)
@@ -176,9 +176,9 @@ struct ScreenshotBatchView: View {
                 content
                 HStack {
                     if failure.canRetry {
-                        Button("Read Again") { center.retry(item.id) }.buttonStyle(.bordered)
+                        Button("Read Again") { center.retry(item.id) }.buttonStyle(.quiet)
                     }
-                    Button("Remove") { center.remove(item.id) }.buttonStyle(.bordered)
+                    Button("Remove") { center.remove(item.id) }.buttonStyle(.quiet)
                 }
             }
         default:
@@ -223,15 +223,15 @@ struct ScreenshotPhaseLabel: View {
 
     private var describe: (text: String, image: String, color: Color) {
         switch item.phase {
-        case .waiting: return ("Waiting", "tray.and.arrow.down", .secondary)
+        case .waiting: return ("Waiting", "tray.and.arrow.down", Theme.textSecondary)
         case .reading: return ("Reading", "text.viewfinder", Theme.brand)
         case .failed: return ("Couldn't be read", "exclamationmark.triangle", Theme.warning)
         case .recorded: return ("Recorded", "checkmark.circle.fill", Theme.income)
-        case .alreadyRecorded: return ("Already recorded", "checkmark.circle", .secondary)
+        case .alreadyRecorded: return ("Already recorded", "checkmark.circle", Theme.textSecondary)
         case .ready:
             guard let review = item.review else { return ("Ready", "checklist", Theme.brand) }
             if review.status.neverRecorded { return ("\(review.status.title): nothing to record", review.status.systemImage, Theme.warning) }
-            if review.status.isWaiting { return ("Payment \(review.status.title.lowercased())", "clock", .secondary) }
+            if review.status.isWaiting { return ("Payment \(review.status.title.lowercased())", "clock", Theme.textSecondary) }
             if review.hasUnreviewedDuplicate { return ("Possible match", "link.badge.plus", Theme.brand) }
             if !review.fieldsNeedingAttention.isEmpty || review.extraction.isMultiTransaction {
                 return ("Needs confirmation", "exclamationmark.bubble", Theme.warning)

@@ -104,6 +104,8 @@ The principal owed on a day is:
 
 - A payment dated on or before the report's day is already inside the reported balance and is not taken off again.
 - A payment without a breakdown never lowers the balance. It is shown as waiting for one.
+- A payment's kind (regular, extra and so on) can be changed where its breakdown is entered. It is a label: it never moves
+  the loan's next due date or the balance.
 - The balance stops at zero; confirmed principal beyond it is shown as an overpayment to check.
 - Adding a loan that already exists writes the loan and its first reported balance only. No income, deposit or
   transaction is created.
@@ -183,6 +185,18 @@ skips it and loses only these rows.
   device is counted. Everything left out is counted and shown in the restore summary.
 - A purpose this build doesn't know (from a newer build) is read as "not classified" and skipped.
 - Backups from every earlier version restore as before. Delete All Data removes all seven tables.
+
+## Check Records
+
+Settings > Loans & Debts > More > Check Records compares the loan and debt records with each other and with the transactions
+they name (`Services/LoanRecordCheck.swift`). Nine areas: missing loans, missing transactions, payments linked twice, payment
+breakdowns, purposes, currencies, reported balances, money lent and borrowed, and debts tracked twice.
+
+- It only reads. What to do about a finding is the person's choice, on that record's own screen.
+- A finding is either something to correct (records that contradict each other) or something worth a look (such as two loans
+  that may be the same one). It names records and never states an amount.
+- It runs off the main thread, and once more when the person comes back from a record.
+- It can't know what the lender says. A balance is compared only with other records in TallySeam.
 
 ## Known limits
 

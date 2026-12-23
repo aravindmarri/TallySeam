@@ -835,12 +835,15 @@ enum ScreenshotExtractor {
     ]
 
     /// Last four digits of each masked card or account number, in order. A full number is never read.
-    static func readLastFour(_ lines: [ScreenshotTextLine]) -> [String] {
+    static func readLastFour(_ lines: [ScreenshotTextLine]) -> [String] { lastFour(in: lines.map(\.text)) }
+
+    /// The same reading for any recognized text (a receipt's lines).
+    static func lastFour(in lines: [String]) -> [String] {
         var found: [String] = []
         for line in lines {
-            let ns = line.text as NSString
+            let ns = line as NSString
             for pattern in lastFourPatterns {
-                for m in pattern.matches(in: line.text, range: NSRange(location: 0, length: ns.length)) {
+                for m in pattern.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
                     let digits = ns.substring(with: m.range(at: 1))
                     if !found.contains(digits) { found.append(digits) }
                 }

@@ -63,7 +63,7 @@ struct TransactionObligationSection: View {
             NavigationLink { BillDetailView(bill: bill) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(bill.title, systemImage: kind == .bill ? ExpenseKind.bill.symbol : ExpenseKind.subscription.symbol)
-                    Text(schedule(bill, kind: kind)).font(.caption).foregroundStyle(.secondary)
+                    Text(schedule(bill, kind: kind)).font(.caption).foregroundStyle(Theme.textSecondary)
                 }
             }
             .accessibilityIdentifier("transaction.obligation")
@@ -158,7 +158,7 @@ struct ConvertToObligationView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     LabeledContent(record.merchant ?? record.title, value: CurrencyMath.format(record.amountMinorUnits, currencyCode: record.currencyCode))
                     LabeledContent("Paid on", value: record.transactionDate.formatted(date: .abbreviated, time: .omitted))
@@ -171,7 +171,7 @@ struct ConvertToObligationView: View {
                 }
                 if kind == .subscription {
                     Section { Text("The payment moves to the Subscriptions category, which is how TallySeam keeps subscriptions together.")
-                        .font(.footnote).foregroundStyle(.secondary) }
+                        .font(.footnote).foregroundStyle(Theme.textSecondary) }
                 }
             }
             .brandScreen()
@@ -257,19 +257,19 @@ struct LinkToObligationView: View {
     }
 
     private var list: some View {
-        List {
+        BrandList {
             Section {
                 ForEach(options) { o in
                     Button { selected = o.id } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(o.title).foregroundStyle(.primary)
+                                Text(o.title).foregroundStyle(Theme.textPrimary)
                                 Text("\(o.kind.title), due \(o.nextDueDate.formatted(date: .abbreviated, time: .omitted))")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()
                             if let e = o.expectedAmountMinorUnits {
-                                Text(CurrencyMath.format(e, currencyCode: o.currencyCode)).monospacedDigit().foregroundStyle(.secondary)
+                                Text(CurrencyMath.format(e, currencyCode: o.currencyCode)).monospacedDigit().foregroundStyle(Theme.textSecondary)
                             }
                             if selected == o.id { Image(systemName: "checkmark").foregroundStyle(Theme.brand).accessibilityHidden(true) }
                         }

@@ -56,10 +56,10 @@ struct InsightsEntryCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Tally Insights").font(.headline)
-                    Text("Your week, trends, anything unusual and what repeats").font(.footnote).foregroundStyle(.secondary)
+                    Text("Your week, trends, anything unusual and what repeats").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .card()
         }
@@ -95,7 +95,8 @@ struct InsightsView: View {
         }
         let paidAmounts = Dictionary(transactions.filter { $0.recurringBillId != nil }.map { ($0.id, $0.amountMinorUnits) }, uniquingKeysWith: { a, _ in a })
         return DiagnosticsService.shared.measure(.calculation) {
-            TallyInsightsService.evaluate(TallyInsightsInput(now: .now, calendar: calendar, firstWeekday: calendar.firstWeekday,
+            TallyInsightsService.evaluate(TallyInsightsInput(now: .now, calendar: calendar,
+                                                             firstWeekday: WrappedLoader.weekCalendar(calendar, settings: settings.first).firstWeekday,
                                                              currencyCode: currency, records: records, bills: billInputs,
                                                              paidAmounts: paidAmounts))
         }
@@ -108,14 +109,14 @@ struct InsightsView: View {
 
     var body: some View {
         let r = report
-        List {
+        BrandList {
             weekSection(r.week)
             if !r.trends.isEmpty {
                 Section {
                     ForEach(r.trends) { t in
                         Label(InsightsText.trend(t, name: name(t.categoryId), code: r.currencyCode),
                               systemImage: t.differenceMinorUnits > 0 ? "arrow.up.right" : "arrow.down.right")
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Theme.textPrimary)
                     }
                 } header: {
                     Text("This Month So Far")
@@ -129,7 +130,7 @@ struct InsightsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(u.title).font(.headline)
                             Text(InsightsText.unusual(u, name: name(u.categoryId), code: r.currencyCode, calendar: calendar))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -148,7 +149,7 @@ struct InsightsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.merchant)
                                 Text("\(c.cadence.title) · \(c.occurrences) times, last on \(InsightsText.day(c.lastDate, calendar: calendar))")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                         }
                     }
@@ -166,7 +167,7 @@ struct InsightsView: View {
             }
             Section {
                 Text("Insights are worked out on this iPhone from your own records each time you open them. Nothing is estimated, sent anywhere or kept. Other currencies aren't converted.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         }
         .brandScreen()
@@ -176,11 +177,11 @@ struct InsightsView: View {
     private func weekSection(_ w: WeeklyReport) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Spent last week").font(.subheadline).foregroundStyle(.secondary)
+                Text("Spent last week").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 Text(w.spentMinorUnits.money(w.currencyCode))
                     .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
                 Text("\(InsightsText.signedChange(w.changeFromPreviousWeek, w.currencyCode)) on the week before")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
@@ -204,7 +205,7 @@ struct InsightsView: View {
             if w.otherCurrencyCount > 0 {
                 Label(w.otherCurrencyCount == 1 ? "1 expense in another currency isn't included."
                       : "\(w.otherCurrencyCount) expenses in other currencies aren't included.", systemImage: "info.circle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
         } header: {
             Text("Last Week · \(InsightsText.weekTitle(w.week, calendar: calendar))")
@@ -223,17 +224,17 @@ struct InsightsView: View {
                         Task { await explainer.explain(facts) }
                     }
                 case .working:
-                    HStack { ProgressView(); Text("Writing on this iPhone…").foregroundStyle(.secondary) }
+                    HStack { ProgressView(); Text("Writing on this iPhone…").foregroundStyle(Theme.textSecondary) }
                 case .ready(let text):
                     VStack(alignment: .leading, spacing: 6) {
                         Text(text)
                         Text("Written on this iPhone by Apple Intelligence from the facts above. It never states amounts.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     Button("Clear") { explainer.reset() }
                 case .failed:
                     Text("A summary couldn't be written this time. Every figure above still comes from your records.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                     Button("Try Again") { explainer.reset() }
                 }
             }
@@ -252,7 +253,7 @@ struct InsightsView: View {
                     LabeledContent(r.subscriptions.count.counted("subscription"), value: "\(r.subscriptions.monthlyMinorUnits.money(r.currencyCode)) a month")
                     LabeledContent("Over a year", value: r.subscriptions.yearlyMinorUnits.money(r.currencyCode))
                     if r.subscriptions.withoutAmount > 0 {
-                        Text("\(r.subscriptions.withoutAmount) without an expected amount aren't included.").font(.footnote).foregroundStyle(.secondary)
+                        Text("\(r.subscriptions.withoutAmount) without an expected amount aren't included.").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 ForEach(r.priceIncreases) { p in

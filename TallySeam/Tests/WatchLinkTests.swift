@@ -146,53 +146,71 @@ final class WatchLinkTests: XCTestCase {
 
     @MainActor
     private final class FakeDrafts: WatchCaptureDraftStore {
-        var saved: [(TransactionDraft, InboxDraftSource)] = []
+        var saved: [(TransactionDraft, UUID, InboxDraftSource)] = []
         var failNext = false
 
-        func saveDraft(_ draft: TransactionDraft, replacing id: UUID?, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord {
+        func saveNewDraft(_ draft: TransactionDraft, id: UUID, source: InboxDraftSource, now: Date) throws -> InboxDraftRecord {
             if failNext { failNext = false; throw InboxDraftError.limitReached }
-            saved.append((draft, source))
-            return try InboxDraftRules.record(from: draft, id: UUID(), createdAt: now, now: now, source: source)
+            saved.append((draft, id, source))
+            return try InboxDraftRules.record(from: draft, id: id, createdAt: now, now: now, source: source)
         }
     }
 
-    func testCapturesWaitInMemoryUntilProcessedAndNeverTwice() {
-        let center = WatchCaptureCenter()
+    private func center() -> WatchCaptureCenter {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "WatchLinkTests-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return WatchCaptureCenter(staging: WatchCaptureStaging(folder: folder))
+    }
+
+    /// What WatchConnectivity calls when a capture arrives.
+    private func arrive(_ c: WatchCapture, at center: WatchCaptureCenter, now: Date) throws -> WatchReceipt.Outcome? {
+        WatchCaptureCenter.receipt(for: [WatchLinkKeys.capture: try WatchLinkCoding.encode(c)], staging: center.staging, eraseBefore: nil,
+                                   now: now)?.outcome
+    }
+
+    func testCapturesWaitUntilProcessedAndAreNeverTakenTwice() throws {
+        let center = center()
         let first = capture()
-        XCTAssertTrue(center.receive(first, now: now))
-        XCTAssertFalse(center.receive(first, now: now.addingTimeInterval(60)), "the same capture is taken once")
-        for _ in 1..<WatchCaptureCenter.queueLimit { XCTAssertTrue(center.receive(capture(), now: now)) }
-        XCTAssertFalse(center.receive(capture(), now: now), "at most \(WatchCaptureCenter.queueLimit) wait")
-        XCTAssertEqual(center.waiting.count, WatchCaptureCenter.queueLimit)
+        XCTAssertEqual(try arrive(first, at: center, now: now), .received)
+        XCTAssertEqual(try arrive(first, at: center, now: now.addingTimeInterval(60)), .received, "a repeat is answered, not added")
+        for _ in 1..<WatchCaptureStaging.maximumFiles { XCTAssertEqual(try arrive(capture(), at: center, now: now), .received) }
+        XCTAssertEqual(try arrive(capture(), at: center, now: now), .full, "at most \(WatchCaptureStaging.maximumFiles) wait")
+        center.noteArrival()
+        XCTAssertEqual(center.waitingCount, WatchCaptureStaging.maximumFiles)
 
         let store = FakeDrafts()
         store.failNext = true
         let result = center.process(into: store, now: now)
-        XCTAssertEqual(result.saved, WatchCaptureCenter.queueLimit - 1)
+        XCTAssertEqual(result.saved, WatchCaptureStaging.maximumFiles - 1)
         XCTAssertEqual(result.failed, 1)
-        XCTAssertEqual(center.waiting.count, 1, "a capture that couldn't be saved stays waiting")
-        XCTAssertTrue(store.saved.allSatisfy { $0.1 == .watch })
-        XCTAssertEqual(center.savedSinceShown, WatchCaptureCenter.queueLimit - 1)
+        XCTAssertEqual(center.waitingCount, 1, "a capture that couldn't be saved stays waiting")
+        XCTAssertTrue(store.saved.allSatisfy { $0.2 == .watch })
         XCTAssertEqual(center.process(into: store, now: now).saved, 1)
-        XCTAssertTrue(center.waiting.isEmpty)
-        center.markShown()
-        XCTAssertEqual(center.savedSinceShown, 0)
-        XCTAssertFalse(center.receive(first, now: now.addingTimeInterval(23 * 60 * 60)), "still remembered the same day")
-        XCTAssertTrue(center.receive(first, now: now.addingTimeInterval(25 * 60 * 60)), "remembered for a day only")
+        XCTAssertEqual(center.waitingCount, 0)
+        XCTAssertEqual(Set(store.saved.map(\.1)).count, WatchCaptureStaging.maximumFiles, "each capture's id is its draft's id")
+        XCTAssertEqual(try arrive(first, at: center, now: now.addingTimeInterval(23 * 60 * 60)), .inInbox)
+        XCTAssertEqual(try arrive(first, at: center, now: now.addingTimeInterval(6 * 24 * 60 * 60)), .inInbox,
+                       "remembered for as long as a watch can send it")
+        XCTAssertEqual(try arrive(first, at: center, now: now.addingTimeInterval(8 * 24 * 60 * 60)), .inInbox, "even when it is too old by then")
+        XCTAssertEqual(try arrive(first, at: center, now: now.addingTimeInterval(15 * 24 * 60 * 60)), .refused, "then its age refuses it")
+        XCTAssertEqual(center.process(into: store, now: now).saved, 0)
 
+        XCTAssertEqual(try arrive(capture(), at: center, now: now), .received)
         center.reset()
-        XCTAssertTrue(center.waiting.isEmpty)
-        XCTAssertEqual(center.savedSinceShown, 0)
+        XCTAssertEqual(center.waitingCount, 0)
+        XCTAssertEqual(center.process(into: store, now: now), WatchCaptureCenter.ProcessingResult())
     }
 
     func testAProcessedCaptureIsAnInboxDraftNotATransaction() throws {
         let p = try PersistenceService(inMemory: true)
         let drafts = InboxDraftRepository(context: p.context)
-        let center = WatchCaptureCenter()
-        center.receive(capture(), now: now)
-        XCTAssertEqual(try drafts.count(), 0, "nothing is written when a capture arrives")
+        let center = center()
+        let sent = capture()
+        XCTAssertEqual(try arrive(sent, at: center, now: now), .received)
+        XCTAssertEqual(try drafts.count(), 0, "no draft is written when a capture arrives")
         XCTAssertEqual(center.process(into: drafts, now: now).saved, 1)
         let saved = try XCTUnwrap(try drafts.drafts().first)
+        XCTAssertEqual(saved.id, sent.id)
         XCTAssertEqual(saved.source, .watch)
         XCTAssertEqual(saved.amountMinorUnits, 1_250)
         XCTAssertEqual(saved.title, "Synthetic lunch")
@@ -228,7 +246,13 @@ final class WatchLinkTests: XCTestCase {
     func testWithoutAWatchAppNothingIsSent() {
         let bridge = WatchBridge()
         XCTAssertFalse(bridge.canSend)
-        bridge.send(TallyGlance.placeholder(now: now))
-        bridge.erase()
+        let suite = "WatchLinkTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = WatchPreferences(defaults: defaults)
+        bridge.send(TallyGlance.placeholder(now: now), preferences: prefs)
+        bridge.confirm([WatchReceipt(id: UUID(), outcome: .inInbox)])
+        bridge.erase(preferences: prefs)
+        XCTAssertNil(prefs.lastSent, "nothing went out, so nothing says it did")
     }
 }

@@ -86,15 +86,18 @@ final class FinancialInboxTests: XCTestCase {
     }
 
     func testOnlyWorkingCaptureMethodsAreOffered() {
-        // Phase 8 made "Import Financial Screenshot" real, Phase 9 Tally Voice and Phase 10 Tally Tap's setup; the rest are later phases.
+        // Phase 8 made "Import Financial Screenshot" real, Phase 9 Tally Voice and Phase 10 Tally Tap's setup; "Add from
+        // Apple Watch", "Add with Siri or Shortcuts" and "Share from Photos or Files" say how to do it there. Now every
+        // way works, and each is offered.
         XCTAssertEqual(FinancialInboxCaptureMethod.available,
-                       [.camera, .photoLibrary, .files, .quickCaptureDraft, .bankingScreenshot, .voice, .shortcutsPayment])
+                       [.camera, .photoLibrary, .files, .quickCaptureDraft, .bankingScreenshot, .voice, .shortcutsPayment, .appIntent, .watch,
+                        .shareSheet])
         XCTAssertEqual(FinancialInboxCaptureMethod.bankingScreenshot.title, "Import Financial Screenshot")
         XCTAssertEqual(FinancialInboxCaptureMethod.voice.title, "Speak or Type an Entry")
         XCTAssertEqual(FinancialInboxCaptureMethod.shortcutsPayment.title, "Set Up Tally Tap Payment Capture")
-        for m in [FinancialInboxCaptureMethod.appIntent, .watch, .shareSheet] {
-            XCTAssertFalse(m.isAvailable, "\(m) is a later phase and must not look like it works")
-        }
+        XCTAssertEqual(FinancialInboxCaptureMethod.watch.title, "Add from Apple Watch")
+        XCTAssertEqual(FinancialInboxCaptureMethod.appIntent.title, "Add with Siri or Shortcuts")
+        XCTAssertEqual(FinancialInboxCaptureMethod.shareSheet.title, "Share from Photos or Files")
     }
 
     // MARK: Receipts

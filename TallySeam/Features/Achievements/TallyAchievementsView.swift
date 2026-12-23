@@ -48,10 +48,13 @@ extension View {
 }
 
 /// The achievements collection: what's earned, what's next, flexible streak figures and every medal
-/// by category. Nothing here is shared or compared with anyone, and nothing is earned by opening it.
+/// by category. Nothing is shared unless the person asks for a card, nothing is compared with anyone, and nothing is
+/// earned by opening it.
 struct TallyAchievementsView: View {
     @Environment(AppContainer.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var category: TallyAchievementCategory?
+    @State private var sharing: AchievementShareRequest?
 
     private var center: TallyAchievementCenter { app.achievements }
 
@@ -77,21 +80,30 @@ struct TallyAchievementsView: View {
         }
         .brandScreen()
         .navigationTitle("Achievements")
+        .achievementShare($sharing)
         .refreshesAchievements()
     }
 
     private func summary(_ snapshot: TallyAchievementSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 Text("\(snapshot.earnedCount) of \(snapshot.total)").font(.title.weight(.bold)).monospacedDigit()
-                Text("earned").font(.headline).foregroundStyle(.secondary)
+                Text("earned").font(.headline).foregroundStyle(Theme.textSecondary)
             }
             ProgressView(value: Double(snapshot.earnedCount), total: Double(max(snapshot.total, 1))).tint(Theme.brand)
             if !snapshot.recent.isEmpty {
                 Text("Recently earned").font(.subheadline.weight(.semibold))
                 ForEach(snapshot.recent) { p in
-                    NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
-                        .buttonStyle(.plain)
+                    // The share button goes under the row at the accessibility text sizes, where the name needs the width.
+                    let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                        : AnyLayout(HStackLayout(spacing: 4))
+                    layout {
+                        NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
+                            .buttonStyle(.plain)
+                        AchievementShareIconButton(name: p.definition.name) { sharing = center.shareRequest([p.id]) }
+                    }
                 }
             }
         }
@@ -101,7 +113,7 @@ struct TallyAchievementsView: View {
 
     private func upcoming(_ snapshot: TallyAchievementSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Up next").font(.headline)
+            Text("Up next").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(snapshot.upcoming) { p in
                 NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
                     .buttonStyle(.plain)
@@ -112,13 +124,18 @@ struct TallyAchievementsView: View {
 
     private func collection(_ snapshot: TallyAchievementSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Collection").font(.headline)
+            Text("Collection").font(.headline).accessibilityAddTraits(.isHeader)
             TallyCategoryFilter(selection: $category)
             let items = snapshot.filtered(category)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12, alignment: .top)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 96), spacing: 12, alignment: .top)], spacing: 16) {
                 ForEach(items) { p in
                     NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementCell(progress: p) }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            if p.isEarned {
+                                Button { sharing = center.shareRequest([p.id]) } label: { Label("Share Achievement", systemImage: "square.and.arrow.up") }
+                            }
+                        }
                 }
             }
         }
@@ -130,8 +147,8 @@ struct TallyAchievementsView: View {
             HStack {
                 Label("Celebrations", systemImage: "sparkles").font(.subheadline)
                 Spacer()
-                Text(center.celebrationsEnabled ? "On" : "Off").font(.subheadline).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                Text(center.celebrationsEnabled ? "On" : "Off").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -141,8 +158,8 @@ struct TallyAchievementsView: View {
     }
 
     private var footnote: some View {
-        Text("Achievements mark habits you kept. They aren't proof that your records are complete or accurate today. They stay on this iPhone and are never shared or compared with anyone.")
-            .font(.caption).foregroundStyle(.secondary)
+        Text("Achievements mark habits you kept. They aren't proof that your records are complete or accurate today. \(AchievementShareText.privacy) They are never compared with anyone.")
+            .font(.caption).foregroundStyle(Theme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -167,8 +184,8 @@ struct TallyCategoryFilter: View {
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .foregroundStyle(selected ? Theme.onBrand : Color.primary)
-                .background(Capsule().fill(selected ? Theme.brand : Color.secondary.opacity(0.12)))
+                .foregroundStyle(selected ? Theme.onBrand : Theme.textPrimary)
+                .background(Capsule().fill(selected ? Theme.brand : Theme.textSecondary.opacity(0.12)))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -183,7 +200,7 @@ struct TallyAchievementCell: View {
         VStack(spacing: 6) {
             TallyMedalView(artwork: progress.definition.artwork, state: progress.medalState, size: 64)
             Text(progress.definition.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2)
-            Text(progress.progressText).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(progress.progressText).font(.caption2).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             if !progress.isEarned && progress.availability.isAvailable {
                 ProgressView(value: progress.fraction).tint(Theme.brand).accessibilityHidden(true)
             }
@@ -200,22 +217,27 @@ struct TallyAchievementCell: View {
 /// A medal with its name, requirement or earned date, and progress.
 struct TallyAchievementRow: View {
     @Environment(AppContainer.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let progress: TallyAchievementProgress
 
     var body: some View {
-        HStack(spacing: 12) {
-            TallyMedalView(artwork: progress.definition.artwork, state: progress.medalState, size: 44)
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            TallyMedalView(artwork: progress.definition.artwork, state: progress.medalState, size: isLarge ? 64 : 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(progress.definition.name).font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                 if !progress.isEarned && progress.availability.isAvailable {
                     ProgressView(value: progress.fraction).tint(Theme.brand).accessibilityHidden(true)
                 }
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+            if !isLarge {
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
+            }
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(progress.accessibilityLabel)
@@ -231,6 +253,11 @@ struct TallyAchievementRow: View {
         let left = progress.remaining
         return "\(progress.count) of \(progress.definition.units(progress.target)) · \(left) to go"
     }
+}
+
+/// The promise about sharing, in the same words wherever it is made.
+enum AchievementShareText {
+    static let privacy = "Your achievements stay on this device unless you choose to share an achievement card. Your financial amounts are never included."
 }
 
 enum TallyAchievementText {
@@ -259,7 +286,7 @@ struct TallyAchievementsEmptyState: View {
             TallyMedalView(artwork: TallyAchievementService.definition(.firstStitch).artwork, state: .locked, size: 96)
             Text("Your first achievement is one review away").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text("Review today with Daily Tally to earn First Stitch. Achievements celebrate looking after your records, never how much you spend or save.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button { app.presentDailyReview() } label: {
                 Text("Review Today").font(.headline).frame(maxWidth: .infinity, minHeight: 44)

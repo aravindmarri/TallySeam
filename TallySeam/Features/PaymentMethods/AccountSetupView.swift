@@ -27,10 +27,10 @@ struct AccountSetupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            BrandForm {
                 Section {
                     if hasCash {
-                        Label("Cash is already added", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                        Label("Cash is already added", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.textSecondary)
                     } else {
                         Toggle(isOn: $includeCash) { Label("Cash", systemImage: PaymentMethodType.cash.symbol) }
                     }
@@ -44,7 +44,7 @@ struct AccountSetupView: View {
                 Section {
                     Label("Never enter a full card number, security code or online banking password. Only the last 4 digits are kept, and only if you add them.",
                           systemImage: "lock.shield")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
             .brandScreen()
@@ -68,7 +68,7 @@ struct AccountSetupView: View {
         Section(title) {
             ForEach(existing.filter { $0.type == type && $0.isActive }) { m in
                 Label(m.lastFourDigits.map { "\(m.name) •••• \($0)" } ?? m.name, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             ForEach($items) { $item in
                 if item.type == type {
@@ -80,7 +80,7 @@ struct AccountSetupView: View {
                             .multilineTextAlignment(.trailing)
                             .onChange(of: item.lastFour) { _, v in if v.count > 4 { item.lastFour = String(v.prefix(4)) } }
                         Button { remove(item.id) } label: {
-                            Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.destructive)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Rectangle())
                         }
@@ -108,11 +108,11 @@ struct AccountSetupView: View {
     }
 
     private func add(name: String, type: PaymentMethodType) {
-        withAnimation { items.append(AccountSetupItem(name: name, type: type)) }
+        withMotion(.expand) { items.append(AccountSetupItem(name: name, type: type)) }
     }
 
     private func remove(_ id: UUID) {
-        withAnimation { items.removeAll { $0.id == id } }
+        withMotion(.expand) { items.removeAll { $0.id == id } }
     }
 
     private func save() {

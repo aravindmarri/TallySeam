@@ -201,10 +201,27 @@ on. Local tools passed during the audit: `check_app_store.py`, `check_app_store.
 |---|---|
 | Schema 11.0.0 migration (V10 to V11, lightweight) and backups of the new data | Done: CI migration and backup tests |
 | App Shortcuts (Siri, Spotlight, Action button) | Done in the app target; **Device** |
-| Home Screen widgets | Built in CI, **not embedded**: **Maintainer** creates the App Group, App IDs and profiles ([WIDGETS_SETUP.md](WIDGETS_SETUP.md)) |
-| Apple Watch app and complications | Built in CI, **not embedded**: **Maintainer** setup as above ([WATCH_SETUP.md](WATCH_SETUP.md)); App Store screenshots for watchOS would then be needed |
+| Home Screen widgets | Embedded from 2.3: see [Version 2.3](#version-23) |
+| Apple Watch app and complications | Embedded from 2.3: see [Version 2.3](#version-23) |
 | Privacy policy updated for Tally Tap staging, Insights summary, Money Wrapped images and Family Sharing | Done in `site/privacy.html` (effective 12 December 2026); **Maintainer** publishes it with the release (manual Pages workflow) |
 | App Privacy answers | Unchanged: Data Not Collected. Family snapshots and Wrapped images leave the device only when the user shares them |
 | Metadata for the Momentum release | Drafts in [APP_STORE_METADATA_DRAFT.md](APP_STORE_METADATA_DRAFT.md); copy after device tests |
 | Independent pre-release security audit remediation | Separate from Momentum and unverified; **Maintainer** before public release |
+
+## Version 2.3
+
+The app is now five signed parts. The tables above were checked for 2.2.2; this is what 2.3 adds.
+
+| Item | Status |
+|---|---|
+| Widgets, Control Center buttons, share extension, Apple Watch app and complications are embedded in the app | Done in `project.yml`. The App Groups, App IDs, profiles and secrets were set up on 23 December 2026 ([APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md)) |
+| All tests pass on the commit that is submitted | **Maintainer** checks **iOS Build** on `main` before submitting. The TestFlight upload of 2.3 does not wait for the tests ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)) |
+| One privacy manifest for each part | Done, checked by `tools/check_app_store.py`. The share extension declares DiskSpace E174.1 and FileTimestamp C617.1; the other three embedded parts declare nothing; no tracking, no collected data |
+| App Privacy answers | Unchanged: Data Not Collected. The parts have no network code. The iPhone and its paired watch talk to each other directly |
+| Privacy policy: widgets, Apple Watch, shared files, Siri | Done in `site/privacy.html` (effective 23 December 2026); **Maintainer** publishes it before the release (manual Pages workflow) |
+| Description and review notes | Done: `appstore/` names the widgets, the Apple Watch app, sharing, and Siri and Shortcuts |
+| Apple Watch screenshots | **Maintainer.** App Store Connect asks for them because the app contains a watch app. `tools/check_app_store.py` doesn't check them |
+| iPhone screenshots | Taken before 2.3's new look; **Maintainer** runs `screenshots.yml` again and reviews them |
+| [4.4](https://developer.apple.com/app-store/review/guidelines/#4.4) Extensions | Written: help and settings are in Settings > Widgets, Settings > Apple Watch and the inbox's "Share from Photos or Files". The share screen shows only what was shared. No advertising in any part |
+| Everything only a device can show | **Device:** [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) sections 26 to 28 |
 
