@@ -84,8 +84,8 @@ final class WidgetsUITests: XCTestCase {
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.01))
             .press(forDuration: 0.1, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)))
         settle(2)
-        try tapFirst(["Edit Controls", "Edit", "Add"], on: board, step: "Control Center's plus button")
-        try tapFirst(["Add a Control", "Add Controls"], on: board, step: "Add a Control")
+        try tapFirst(["Add Controls", "Edit Controls", "Edit", "Add"], on: board, step: "Control Center's plus button")
+        try tapFirst(["Add a Control"], on: board, step: "Add a Control")
         let search = board.searchFields.firstMatch
         guard search.waitForExistence(timeout: 10) else { throw skipped("The search field of the controls gallery", on: board) }
         search.tap()
