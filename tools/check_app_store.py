@@ -8,7 +8,7 @@ annotations and the script exits 1. It checks:
 1. App Store metadata in appstore/metadata/en-US/*.txt (App Store Connect field limits) and
    appstore/review_notes.txt.
 2. Screenshots in appstore/screenshots/en-US/iPhone-6.9 (1320x2868), iPhone-6.3 (1206x2622) and
-   Apple-Watch (422x514):
+   Apple-Watch (410x502):
    PNG, no alpha, 1 to 10 per size. Missing or empty folders are allowed, with a notice, except
    with --release (run before submitting), where they are errors.
 3. The privacy manifests, one for each signed part (the app, the widgets, the Share extension, the
@@ -166,8 +166,8 @@ def check_metadata(root: Path) -> tuple[list[str], list[str]]:
 # 2. Screenshots
 # ---------------------------------------------------------------------------
 
-# The Apple Watch size is that of Apple Watch Ultra 3. App Store Connect wants one size for all of them.
-SCREENSHOT_SIZES = {"iPhone-6.9": (1320, 2868), "iPhone-6.3": (1206, 2622), "Apple-Watch": (422, 514)}
+# The Apple Watch size is that of Apple Watch Ultra 2. App Store Connect wants one size for all of them.
+SCREENSHOT_SIZES = {"iPhone-6.9": (1320, 2868), "iPhone-6.3": (1206, 2622), "Apple-Watch": (410, 502)}
 MIN_SCREENSHOTS = 1
 MAX_SCREENSHOTS = 10
 SCREENSHOT_NAME = re.compile(r"^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.png$")

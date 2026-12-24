@@ -79,6 +79,9 @@ final class AppStoreScreenshotTests: EntryUITestCase {
         openTab("Reports", in: app)
         waitForScreen("Reports", in: app)
         showLastThreeMonths(in: app)
+        XCTAssertTrue(reach(text("Monthly Income vs. Expenses", in: app), in: app))
+        swipeUp(app)
+        swipeUp(app)
         capture(Self.reports)
 
         // 7. Net Worth, from its card on Home.
@@ -95,6 +98,8 @@ final class AppStoreScreenshotTests: EntryUITestCase {
         settle()
         element("shared.review.0", in: app).tap()
         XCTAssertTrue(text("Document type", in: app).waitForExistence(timeout: 60), "The statement review did not open.")
+        XCTAssertTrue(reach(text("EXAMPLE PAYROLL", in: app), in: app))
+        swipeUp(app)
         capture(Self.statement)
 
         // 8. A check-in, as it appears over Home.

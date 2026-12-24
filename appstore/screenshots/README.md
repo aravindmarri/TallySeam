@@ -19,8 +19,8 @@ real data is ever on screen.
 
 ## Apple Watch
 
-`tools/ci_watch_screens.sh` opens the watch app with made-up figures on a simulator of Apple Watch Ultra 3 and saves five plain
-screens of 422 x 514: today, the keypad, an expense, a delivered payment and the waiting payments. Run the **UI audit** workflow with
+`tools/ci_watch_screens.sh` opens the watch app with made-up figures on a simulator of Apple Watch Ultra 2 and saves five plain
+screens of 410 x 502: today, the keypad, an expense, a delivered payment and the waiting payments. Run the **UI audit** workflow with
 suite `features` and group `watch`; the artifact `features-watch` has them in `app-store/`. Copy them into `en-US/Apple-Watch/`.
 
 ## Getting the images
