@@ -53,7 +53,9 @@ final class TallyGlobalTests: XCTestCase {
         XCTAssertEqual(ExchangeRateRules.parseRate("83.25"), Decimal(string: "83.25", locale: Locale(identifier: "en_US_POSIX")))
         XCTAssertEqual(ExchangeRateRules.parseRate(" 0.0123 "), Decimal(string: "0.0123", locale: Locale(identifier: "en_US_POSIX")))
         XCTAssertEqual(ExchangeRateRules.parseRate("150"), 150)
-        for bad in ["", "0", "0.000", "-1", "1,5", "1.2.3", ".5", "5.", "abc", "1e3", "１.５", "1234567890123", "1.12345678901"] {
+        // Digits of another script are read since 2.4.1, but never a mixture of two.
+        XCTAssertEqual(ExchangeRateRules.parseRate("１.５"), Decimal(string: "1.5", locale: Locale(identifier: "en_US_POSIX")))
+        for bad in ["", "0", "0.000", "-1", "1,5", "1.2.3", ".5", "5.", "abc", "1e3", "1.５", "1234567890123", "1.12345678901"] {
             XCTAssertNil(ExchangeRateRules.parseRate(bad), bad)
         }
     }
