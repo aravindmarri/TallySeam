@@ -12,9 +12,16 @@ real data is ever on screen.
    about three months of US dollar amounts, budgets and upcoming bills. Dates are counted from the day of the run. The
    real database is never opened, and Release builds don't contain demo mode at all.
 3. The simulator uses light appearance and a clean status bar (9:41, full Wi-Fi, cellular and battery).
-4. The test captures six screens: Home, Transactions, Reports, Budgets, Recurring Bills and Privacy. For each screen it
-   saves the plain screenshot and a captioned image: a short headline on the app's teal, with the screenshot below it.
+4. The test captures ten screens: Home, Quick Add, Daily Allowance, a statement being reviewed, Recurring Bills, Reports,
+   Net Worth, a check-in, Family Sharing and Privacy. For each screen it saves the plain screenshot and a captioned image: a
+   short headline on the app's forest green, with the screenshot below it.
 5. The workflow checks that every PNG has the exact App Store size and no alpha channel.
+
+## Apple Watch
+
+`tools/ci_watch_screens.sh` opens the watch app with made-up figures on a simulator of Apple Watch Ultra 3 and saves five plain
+screens of 422 x 514: today, the keypad, an expense, a delivered payment and the waiting payments. Run the **UI audit** workflow with
+suite `features` and group `watch`; the artifact `features-watch` has them in `app-store/`. Copy them into `en-US/Apple-Watch/`.
 
 ## Getting the images
 
@@ -38,4 +45,4 @@ a pull request. `python tools/check_app_store.py` checks their names, sizes and 
 
 - Synthetic data only. No real banks, merchants, brands or people.
 - Headlines describe only what the app does today. No "AI", no "bank sync".
-- Portrait PNG without alpha, 1 to 10 per size (we provide 6), named `NN-short-name.png`.
+- Portrait PNG without alpha, 1 to 10 per size (we provide 10 for iPhone and 5 for Apple Watch), named `NN-short-name.png`.

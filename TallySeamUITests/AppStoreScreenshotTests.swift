@@ -7,7 +7,7 @@ import UIKit
 ///
 /// Each screen is saved twice as a test attachment: the plain screenshot ("01-home") and a
 /// captioned App Store image ("01-home-captioned") at the same pixel size.
-final class AppStoreScreenshotTests: XCTestCase {
+final class AppStoreScreenshotTests: EntryUITestCase {
 
     private struct Shot: Sendable {
         let name: String
@@ -16,11 +16,15 @@ final class AppStoreScreenshotTests: XCTestCase {
 
     // Headlines must stay accurate: only what the app really does.
     private static let home = Shot(name: "01-home", headline: "Your money, only on your iPhone")
-    private static let transactions = Shot(name: "02-transactions", headline: "See where every dollar goes")
-    private static let reports = Shot(name: "03-reports", headline: "Reports in seconds")
-    private static let budgets = Shot(name: "04-budgets", headline: "Budgets that keep you on track")
+    private static let quickAdd = Shot(name: "02-quick-add", headline: "Add an expense in seconds")
+    private static let allowance = Shot(name: "03-daily-allowance", headline: "Know what you can spend today")
+    private static let statement = Shot(name: "04-statement", headline: "Check statements line by line")
     private static let bills = Shot(name: "05-bills", headline: "Stay ahead of every bill")
-    private static let privacy = Shot(name: "06-privacy", headline: "Private by design. Works offline.")
+    private static let reports = Shot(name: "06-reports", headline: "See where your money goes")
+    private static let netWorth = Shot(name: "07-net-worth", headline: "Track your net worth")
+    private static let checkIns = Shot(name: "08-check-ins", headline: "A short check-in when it helps")
+    private static let family = Shot(name: "09-family", headline: "Share only the totals you choose")
+    private static let privacy = Shot(name: "10-privacy", headline: "Private by design. Works offline.")
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -28,43 +32,109 @@ final class AppStoreScreenshotTests: XCTestCase {
 
     @MainActor
     func testCaptureAppStoreScreenshots() throws {
-        XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication()
-        app.launchArguments = ["--tallyseam-screenshots", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        var app = launch(nil)
 
-        // 1. Home dashboard.
+        // 1. Home.
         waitForScreen("Home", in: app, timeout: 90)
         capture(Self.home)
 
-        // 2. Transactions list.
+        // 2. Quick Add, with an expense typed in and the keyboard put away.
         openTab("Transactions", in: app)
-        waitForScreen("Transactions", in: app)
-        capture(Self.transactions)
+        app.buttons["Add transaction"].firstMatch.tap()
+        let amount = app.textFields["quickAdd.amount"].firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 15), "Quick Add did not open.")
+        fill(amount, with: "24.80", in: app)
+        let merchant = app.textFields["quickAdd.counterparty"].firstMatch
+        XCTAssertTrue(reach(merchant, in: app))
+        fill(merchant, with: "Corner Cafe", in: app)
+        hideKeyboard(in: app)
+        for _ in 0..<3 { swipeDown(app) }
+        capture(Self.quickAdd)
 
-        // 3. Reports, over the last three months when the period menu can be changed.
-        openTab("Reports", in: app)
-        waitForScreen("Reports", in: app)
-        showLastThreeMonths(in: app)
-        capture(Self.reports)
-
-        // 4. Budgets and 5. Recurring Bills, both opened from Settings.
+        // 3. Today's allowance, opened from Budgets.
+        app = launch(nil)
+        waitForScreen("Home", in: app, timeout: 90)
         openTab("Settings", in: app)
-        waitForScreen("Settings", in: app)
         openRow("Budgets", in: app)
         waitForScreen("Budgets", in: app)
-        capture(Self.budgets)
-        goBack(to: "Settings", in: app)
+        openRow("Daily Allowance", in: app)
+        waitForScreen("Daily Allowance", in: app)
+        capture(Self.allowance)
 
+        // 5. Recurring Bills.
+        app = launch(nil)
+        waitForScreen("Home", in: app, timeout: 90)
+        openTab("Settings", in: app)
         openRow("Recurring Bills", in: app)
         waitForScreen("Recurring Bills", in: app)
         capture(Self.bills)
         goBack(to: "Settings", in: app)
 
-        // 6. The Privacy screen, at the end of Settings.
+        // 10. The Privacy screen, at the end of Settings.
         openRow("Privacy", in: app)
         waitForScreen("Privacy", in: app)
         capture(Self.privacy)
+
+        // 6. Reports, over the last three months when the period menu can be changed.
+        openTab("Reports", in: app)
+        waitForScreen("Reports", in: app)
+        showLastThreeMonths(in: app)
+        capture(Self.reports)
+
+        // 7. Net Worth, from its card on Home.
+        openTab("Home", in: app)
+        let card = element("home.netWorth", in: app)
+        XCTAssertTrue(reach(card, in: app))
+        card.tap()
+        waitForScreen("Net Worth", in: app)
+        capture(Self.netWorth)
+
+        // 4. A statement being reviewed, shared to TallySeam as a PDF.
+        app = launch(nil, ["--tallyseam-share=statement"])
+        waitForScreen("Shared with TallySeam", in: app, timeout: 90)
+        settle()
+        element("shared.review.0", in: app).tap()
+        XCTAssertTrue(text("Document type", in: app).waitForExistence(timeout: 60), "The statement review did not open.")
+        capture(Self.statement)
+
+        // 8. A check-in, as it appears over Home.
+        app = launch(nil, ["--tallyseam-engagement=dailySome"])
+        XCTAssertTrue(element("checkIn.title", in: app).waitForExistence(timeout: 90), "No check-in.")
+        capture(Self.checkIns)
+
+        // 9. What goes into a family snapshot.
+        app = launch(nil)
+        waitForScreen("Home", in: app, timeout: 90)
+        openTab("Settings", in: app)
+        openRow("Family Sharing", in: app)
+        app.buttons["Share a Family Snapshot"].firstMatch.tap()
+        waitForScreen("Share a Snapshot", in: app)
+        capture(Self.family)
+    }
+
+    // MARK: Entry
+
+    /// Types and checks the result: a first key sent before the field has focus can be lost or doubled.
+    @MainActor
+    private func fill(_ field: XCUIElement, with words: String, in app: XCUIApplication) {
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        for _ in 0..<3 {
+            let value = (field.value as? String ?? "").replacingOccurrences(of: "$", with: "")
+            if value.hasPrefix(words) { return }
+            if !value.isEmpty, value != field.placeholderValue, value != "No amount" {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
+            }
+            field.typeText(words)
+        }
+        XCTAssertTrue((field.value as? String ?? "").contains(words), "The field holds \(String(describing: field.value)).")
+    }
+
+    @MainActor
+    private func hideKeyboard(in app: XCUIApplication) {
+        let done = app.buttons["quickAdd.keyboardDone"].firstMatch
+        if done.exists, done.isHittable { done.tap() }
+        settle()
     }
 
     // MARK: Navigation
@@ -178,7 +248,8 @@ final class AppStoreScreenshotTests: XCTestCase {
 
     @MainActor
     private func capture(_ shot: Shot) {
-        settle()
+        // Lets charts and navigation animations finish.
+        settle(3)
         let image: UIImage = XCUIScreen.main.screenshot().image
         guard let raw = Self.opaquePNG(image) else {
             XCTFail("Could not read the \(shot.name) screenshot.")
@@ -190,14 +261,6 @@ final class AppStoreScreenshotTests: XCTestCase {
             return
         }
         attach(captioned, name: shot.name + "-captioned")
-    }
-
-    /// Lets charts and navigation animations finish before a screenshot.
-    @MainActor
-    private func settle(seconds: TimeInterval = 2) {
-        let pause = expectation(description: "Wait for animations to finish")
-        pause.isInverted = true
-        wait(for: [pause], timeout: seconds)
     }
 
     @MainActor
@@ -242,8 +305,8 @@ final class AppStoreScreenshotTests: XCTestCase {
         let width = CGFloat(cgImage.width)
         let height = CGFloat(cgImage.height)
         let canvas = CGRect(x: 0, y: 0, width: width, height: height)
-        // Theme.brand in light mode: icon teal (15, 118, 110).
-        let brand = UIColor(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0, alpha: 1)
+        // Theme.brand in light mode: forest green (23, 78, 67).
+        let brand = UIColor(red: 23.0 / 255.0, green: 78.0 / 255.0, blue: 67.0 / 255.0, alpha: 1)
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center

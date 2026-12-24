@@ -81,6 +81,18 @@ for sizes in "40 41 42" "49 46 45"; do
   shoot fc-17d-watch-pending pending
   shoot fc-18-watch-complications complications
 
+  # The App Store set, from the large watch only: opaque copies of pictures taken above.
+  if [ "$SIZE" = 49mm ]; then
+    mkdir -p "$OUT/app-store"
+    for pair in 01-today:fc-13-watch-home 02-amount:fc-16-watch-keypad 03-expense:fc-14-watch-expense \
+                04-delivered:fc-17-watch-delivered 05-waiting:fc-17d-watch-pending; do
+      sips -s format jpeg -s formatOptions 100 "$OUT/${pair#*:}-$SIZE.png" --out "$OUT/app-store/tmp.jpg" >/dev/null
+      sips -s format png "$OUT/app-store/tmp.jpg" --out "$OUT/app-store/${pair%%:*}.png" >/dev/null
+    done
+    rm -f "$OUT/app-store/tmp.jpg"
+    sips -g pixelWidth -g pixelHeight -g hasAlpha "$OUT"/app-store/*.png
+  fi
+
   # The largest text the simulator offers. Older versions can't change it for a watch; then there is no picture.
   if xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large >/dev/null 2>&1; then
     shoot fc-13g-watch-home-largest-text home
