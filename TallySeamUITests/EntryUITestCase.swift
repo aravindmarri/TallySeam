@@ -89,7 +89,12 @@ class EntryUITestCase: XCTestCase {
             // An empty field gives its placeholder as its value.
             return value == field.placeholderValue ? "" : value
         }
-        for _ in 0..<3 where held() != words {
+        // A password field shows a dot for each character, so only their number can be checked. What it opens is checked by the test.
+        func holdsWords() -> Bool {
+            let value = held()
+            return field.elementType == .secureTextField ? value.count == words.count && !value.contains { $0 != "•" } : value == words
+        }
+        for _ in 0..<3 where !holdsWords() {
             if !app.keyboards.firstMatch.exists { field.tap() }
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard opens.")
             for _ in 0..<4 where !held().isEmpty {
@@ -101,8 +106,8 @@ class EntryUITestCase: XCTestCase {
             guard held().isEmpty else { continue }
             field.typeText(words)
         }
-        XCTAssertEqual(held(), words, "The field holds what was typed.")
-        return held() == words
+        XCTAssertTrue(holdsWords(), "The field holds what was typed, not \(held()).")
+        return holdsWords()
     }
 
     @MainActor

@@ -231,6 +231,8 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         let fields = names(kind, in: app), before = fields.count
         another.tap()
         settle()
+        // A busy simulator can miss the tap. The new field takes the keyboard, so without a keyboard nothing was added.
+        if fields.count == before, !app.keyboards.firstMatch.exists, another.isHittable { another.tap(); settle() }
         XCTAssertEqual(fields.count, before + 1, "One more \(kind).")
         guard fields.count > before else { return false }
         let field = fields.element(boundBy: before)
