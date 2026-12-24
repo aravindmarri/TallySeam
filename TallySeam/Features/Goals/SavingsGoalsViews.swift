@@ -230,7 +230,7 @@ struct GoalDetailView: View {
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
-                HStack {
+                ButtonRow {
                     Button { adding = .add(goalId: p.id, currencyCode: code) } label: { Label("Add Money", systemImage: "plus.circle.fill") }
                         .buttonStyle(.tally(.primary))
                     Button { adding = .withdraw(goalId: p.id, currencyCode: code) } label: { Label("Take Out", systemImage: "minus.circle") }

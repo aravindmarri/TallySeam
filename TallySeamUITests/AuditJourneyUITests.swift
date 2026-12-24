@@ -154,6 +154,13 @@ final class AuditJourneyUITests: XCTestCase {
             if add.waitForExistence(timeout: 5) {
                 add.press(forDuration: 1.2)
                 a.settle(1)
+                // On a busy simulator a hold can end as a tap, which opens Quick Add. Then it is closed and held again.
+                if a.app.navigationBars["Quick Add"].exists {
+                    a.log(.info, "Holding Add opened Quick Add instead of its menu.")
+                    a.back(); a.confirmDiscard()
+                    add.press(forDuration: 2)
+                    a.settle(1)
+                }
                 a.shot("add-menu")
                 if a.tapLabel("Quick Add Income", pages: 0) {
                     for k in ["2", "5", "0", "0"] { key(k) }
@@ -173,6 +180,11 @@ final class AuditJourneyUITests: XCTestCase {
                 a.dismissCelebration()
                 add.press(forDuration: 1.2)
                 a.settle(1)
+                if a.app.navigationBars["Quick Add"].exists {
+                    a.back(); a.confirmDiscard()
+                    add.press(forDuration: 2)
+                    a.settle(1)
+                }
                 if a.app.buttons["Transfer"].firstMatch.waitForExistence(timeout: 2), a.tapLabel("Transfer", pages: 0, required: false) {
                     a.shot("quick-add-transfer")
                     a.audit(screen: "Quick Add transfer", nodes: a.nodes())

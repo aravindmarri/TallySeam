@@ -428,7 +428,7 @@ struct CatchUpDayContent: View {
             // Momentum Phase 9: say it instead; dated this day unless another day is said.
             actionButton("Speak an Entry", systemImage: "mic.fill") { capture.start(.voice) }
                 .accessibilityHint("Say or type what you paid. You review it before anything is saved.")
-            HStack(spacing: 12) {
+            ButtonRow {
                 Menu {
                     if capture.cameraAvailable {
                         Button { capture.start(.camera) } label: { Label(FinancialInboxCaptureMethod.camera.title, systemImage: "camera") }
@@ -486,7 +486,7 @@ struct CatchUpDayContent: View {
     @ViewBuilder
     private var sessionButtons: some View {
         if let session {
-            HStack(spacing: 12) {
+            ButtonRow {
                 if model.summary?.state.isOutstanding == true {
                     Button { session.skip() } label: {
                         Text(session.isSkipped ? "Keep Skipped" : "Skip for Now")

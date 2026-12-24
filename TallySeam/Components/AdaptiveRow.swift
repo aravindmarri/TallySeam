@@ -119,3 +119,14 @@ extension View {
 
     func titleLine() -> some View { modifier(TitleLine()) }
 }
+
+/// Buttons side by side, and one under the other at the largest text sizes, where half a row breaks every word.
+struct ButtonRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout { content }
+    }
+}

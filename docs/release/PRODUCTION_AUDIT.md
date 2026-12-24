@@ -28,6 +28,7 @@ The audit before this one is [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md).
 | **Corrected screen tests:** design, privacy, Quick Add, sharing cards, largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | 2.4.1, `85f577c` | 24 | 24 | 0 | 0 | 0 | 0 |
 | The new setup in the same run, stopped by the time limit | 2.4.1, `85f577c` | 7 | 2 | 0 | 0 | 5 | 0 |
 | **Corrected screen tests:** the whole new setup, Home for someone's goals, profile, statement reminders ([run 51661455186](https://github.com/aravindmarri/tallyseam/actions/runs/51661455186)) | 2.4.1, `3e84a5c` | 7 | 6 | 1 | 0 | 0 | 0 |
+| **Every main screen at the largest text and the first journeys**, smallest iPhone ([run 51658090903](https://github.com/aravindmarri/tallyseam/actions/runs/51658090903)); it stops at the first failure | 2.4.1, `3e84a5c` | 3 | 2 | 1 | 0 | 0 | 0 |
 | Every Apple Watch screen, 40 and 49 mm ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)) | 2.4.1, `90139ee` | 14 screens | 14 | 0 | 0 | 0 | 0 |
 | Linux, stand-ins, during the audit | with the first corrections | 1,912 | 1,903 | 7 | 0 | 0 | 2 |
 | Python checks of the repository tools | with the corrections | 203 | 203 | 0 | 0 | 0 | 0 |
@@ -50,7 +51,7 @@ tap in the middle of the screen that opened a row (twice, the same journey), a p
 sharing from Photos and the arrival of a reminder were still unproven then. They stay unproven until rows 5 and 6 of [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) are done on an iPhone. The tests were
 corrected without removing a check. The cancelled ones ran into the time limit of the Mac. The seven tests of the new setup were
 among them. They ran later: six passed, and the seventh typed 2500 before the 4050.00 that was already there, so the budget became
-25,004,050.00 and the daily allowance, correctly, 806,582.25. All of them were corrected. The one failure on the final code is a tap on a switch that the busy simulator missed (its recording shows it); the same steps passed twice in that test, and the test now checks the switch. The ones that ran again on the final code are in the table; the others are repeated with the release.
+25,004,050.00 and the daily allowance, correctly, 806,582.25. All of them were corrected. The one failure on the final code is a tap on a switch that the busy simulator missed (its recording shows it); the same steps passed twice in that test, and the test now checks the switch. The other failure held the Add button, and the simulator ended the hold as a tap (also recorded); the test now holds it again. The ones that ran again on the final code are in the table; the others are repeated with the release.
 
 | Severity | Found | Fixed in 2.4.1 | Left |
 |---|---:|---:|---|
@@ -162,7 +163,7 @@ The audit left RA-20 to RA-34 open. They were worked on the same day, in 2.4.1. 
 | RA-27 | P3 | Two "Cash" after setting up and restoring | The Cash that TallySeam makes by itself has one fixed ID. Accounts that a person made are never joined | `NewInstallationTests` | Fixed, tested |
 | RA-28 | P3 | US dollars whatever the region | A new installation starts with the region's currency, USD when it isn't supported. Existing records never change | `NewInstallationTests` | Fixed, tested |
 | RA-29 | P3 | The forecast left out bills unpaid from earlier months | Every due date that passed without a payment is owed once, with its own section and a way to the bill | `SavingsGoalsTests` (5 new) | Fixed, tested |
-| RA-30 | P3 | Largest text: cut-off titles, short chart labels, a small amount in Quick Add, "Overall" broken in the word | Titles move into the bar, charts and choices change their layout, the amount grows with the text | `LargestTextTests`; pictures at the largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | Fixed, tested. Quick Add, Home and the choices seen; charts not yet |
+| RA-30 | P3 | Largest text: cut-off titles, short chart labels, a small amount in Quick Add, "Overall" broken in the word | Titles move into the bar, charts and choices change their layout, the amount grows with the text | `LargestTextTests`; pictures at the largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | Fixed, seen on the smallest iPhone. The two buttons of a savings goal, found in these pictures, now stand under each other |
 | RA-31 | P3 | Dates such as 20240131 were not read | Read as year, month, day. Impossible days are refused, and other orders without separators are never guessed | `NumberTextTests` | Fixed, tested |
 | RA-32 | P3 | Arabic, Hindi and other digits were refused | Every amount field reads them. Mixed or malformed numbers are still refused | `NumberTextTests` | Fixed, tested |
 | RA-33 | P3 | The maintainer's blog sends an incomplete certificate chain | No TallySeam page is affected: website, privacy policy and support load over HTTPS. The app no longer links to the blog. The server needs its intermediate certificate | Live check | App: done. Server: **open, maintainer** |
