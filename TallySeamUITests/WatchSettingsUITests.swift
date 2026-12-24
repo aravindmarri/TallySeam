@@ -79,7 +79,8 @@ final class WatchSettingsUITests: XCTestCase {
         settle()
         let row = app.descendants(matching: .any)["settings.appleWatch"].firstMatch
         let height = app.windows.firstMatch.frame.height
-        for _ in 0..<18 where !(row.exists && row.isHittable && row.frame.maxY < height - 40) { app.swipeUp(velocity: .slow); settle(0.6) }
+        // Settings is more than 18 screens long at the largest text.
+        for _ in 0..<40 where !(row.exists && row.isHittable && row.frame.maxY < height - 40) { app.swipeUp(velocity: .slow); settle(0.6) }
         guard row.exists, row.isHittable else { XCTFail("Apple Watch isn't in Settings."); return false }
         row.tap()
         let open = app.navigationBars["Apple Watch"].waitForExistence(timeout: 10)

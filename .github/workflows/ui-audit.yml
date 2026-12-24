@@ -20,9 +20,9 @@ on:
         options: [all, small, standard, large]
         default: all
       part:
-        description: "visual only: the checks, the pictures (with the audit and the recording on the standard size), or both."
+        description: "visual only: the checks, those of Getting Started, profile and statements (personal), the pictures (with the audit and the recording on the standard size), or all. All of it doesn't fit in the time limit of one Mac."
         type: choice
-        options: [all, checks, pictures]
+        options: [all, checks, personal, pictures]
         default: all
       group:
         description: "features only: one group of tests. Each group started by itself can be repeated by itself, also while another one runs."
@@ -256,15 +256,17 @@ jobs:
             grep -E "AUDIT\|(ISSUE|SKIP)|error:|Test Case .*(passed|failed)" "build/logs/visual-$1.log" | head -200 || true
             return "$rc"
           }
-          if [ "$PART" != pictures ]; then
+          if [ "$PART" = all ] || [ "$PART" = checks ]; then
             run rules VisualRefinementUITests || failed=1
             run design DesignSystemUITests || failed=1
             # Smart Check-Ins: its checks take the pictures too.
             run checkins SmartCheckInsUITests || failed=1
+          fi
+          if [ "$PART" = all ] || [ "$PART" = personal ]; then
             # Getting Started, profile, statements and named sharing.
             run personal PersonalizationUITests || failed=1
           fi
-          if [ "$PART" = checks ]; then exit "$failed"; fi
+          if [ "$PART" = checks ] || [ "$PART" = personal ]; then exit "$failed"; fi
           for t in testLight testDark testLightLargestText testDarkLargestText; do
             run "$t" "VisualReviewUITests/$t" || failed=1
           done
@@ -322,7 +324,7 @@ jobs:
       LABEL: ${{ matrix.label }}
       # The names people know, also used by the gallery. The iPhone SE has the smallest screen iOS 17 and later run on.
       DEVICE: ${{ fromJSON('{"small":"iPhone SE (3rd generation)","standard":"iPhone 17 Pro","large":"iPhone 17 Pro Max"}')[matrix.label] }}
-      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests DesignSystemUITests PersonalizationUITests"}')[matrix.part] }}
+      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests WholeJourneyUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests DesignSystemUITests PersonalizationUITests"}')[matrix.part] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

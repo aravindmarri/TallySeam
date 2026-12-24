@@ -122,6 +122,6 @@ struct TallyCelebrationSettingsView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Celebrations")
+        .screenTitle("Celebrations")
     }
 }

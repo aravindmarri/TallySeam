@@ -58,7 +58,8 @@ struct SavingsGoalsView: View {
 
     /// A figure from a part of the records would be wrong.
     private var cannotRead: Bool {
-        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+        RecordsRead.failed(_goals.fetchError, _contributions.fetchError, _transactions.fetchError, _splitShares.fetchError,
+                           _splitLedger.fetchError, $reportingLedger)
     }
 
     var body: some View {
@@ -108,7 +109,7 @@ struct SavingsGoalsView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Savings Goals")
+        .screenTitle("Savings Goals")
         .toolbar {
             Button { editing = .new(currencyCode: currency, kind: .goal) } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Add goal")
@@ -142,6 +143,7 @@ struct SavingsGoalsView: View {
 }
 
 struct GoalRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let progress: GoalProgress
 
     var body: some View {
@@ -158,8 +160,15 @@ struct GoalRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(progress.goal.title).font(.headline)
-                Text("\(progress.savedMinorUnits.money(code)) of \(progress.goal.targetMinorUnits.money(code))")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(progress.savedMinorUnits.money(code)).amountLine()
+                        Text("of \(progress.goal.targetMinorUnits.money(code))").amountLine()
+                    } else {
+                        Text("\(progress.savedMinorUnits.money(code)) of \(progress.goal.targetMinorUnits.money(code))")
+                    }
+                }
+                .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             if progress.isReached {
@@ -221,7 +230,7 @@ struct GoalDetailView: View {
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
-                HStack {
+                ButtonRow {
                     Button { adding = .add(goalId: p.id, currencyCode: code) } label: { Label("Add Money", systemImage: "plus.circle.fill") }
                         .buttonStyle(.tally(.primary))
                     Button { adding = .withdraw(goalId: p.id, currencyCode: code) } label: { Label("Take Out", systemImage: "minus.circle") }
@@ -279,7 +288,7 @@ struct GoalDetailView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(p.goal.title)
+        .screenTitle(p.goal.title)
         .sheet(item: $editing) { route in GoalEditorView(route: route) { try app.goals.save($0, now: .now) } }
         .sheet(item: $adding) { route in ContributionEditorView(route: route) { try app.goals.addContribution($0, now: .now) } }
         .alert("Delete \(p.goal.title)?", isPresented: $confirmDelete) {
@@ -546,9 +555,30 @@ struct CashFlowForecastView: View {
             .clampedSum()
     }
 
+    @ViewBuilder
+    private func overdueRow(_ line: ForecastOverdueBill) -> some View {
+        if let bill = bills.first(where: { $0.id == line.billId }) {
+            NavigationLink {
+                BillDetailView(bill: bill)
+            } label: {
+                AdaptiveRow {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(bill.title)
+                        Text(line.occurrences == 1 ? "Overdue since \(AllowanceText.day(line.since, calendar: calendar))"
+                             : "\(line.occurrences) payments overdue since \(AllowanceText.day(line.since, calendar: calendar))")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
+                } trailing: {
+                    Text(line.amountMinorUnits.map { $0.money(currency) } ?? "No amount").monospacedDigit().foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+    }
+
     /// A figure from a part of the records would be wrong.
     private var cannotRead: Bool {
-        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+        RecordsRead.failed(_transactions.fetchError, _bills.fetchError, _goals.fetchError, _contributions.fetchError, _loans.fetchError,
+                           _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
     }
 
     var body: some View {
@@ -585,10 +615,20 @@ struct CashFlowForecastView: View {
                 .chartFrame(height: 200)
                 .accessibilityLabel("Projected cash flow")
                 .accessibilityValue(f.months.last.map { "Running total after \(f.months.count) months: \($0.cumulativeMinorUnits.money(currency))" } ?? "")
+                .chartMonths(f.months.map(\.monthStart)) { AxisMarks() }
             } header: {
                 Text("Each Month and Running Total")
             } footer: {
                 Text("Bars: income minus spending, bills and anything below. Dashed line: the running total. It isn't your bank balance.")
+            }
+            if !f.overdueBills.isEmpty {
+                Section {
+                    ForEach(f.overdueBills) { overdueRow($0) }
+                } header: {
+                    Text("Overdue Bills")
+                } footer: {
+                    Text("Counted in this month, because they are still owed. If one was paid, mark it paid in Bills, or skip the period, so it isn't counted on top of your everyday spending.")
+                }
             }
             Section("What If") {
                 VStack(alignment: .leading) {
@@ -611,7 +651,7 @@ struct CashFlowForecastView: View {
                             Text(m.netMinorUnits >= 0 ? "+\(m.netMinorUnits.money(currency))" : "−\(m.netMinorUnits.magnitudeClamped.money(currency))")
                                 .monospacedDigit().foregroundStyle(m.netMinorUnits >= 0 ? Theme.income : Theme.expense)
                         }
-                        Text("Income \(m.incomeMinorUnits.money(currency)) · everyday \(m.everydaySpendingMinorUnits.money(currency)) · bills \(m.billsMinorUnits.money(currency))\(m.goalsMinorUnits > 0 ? " · goals \(m.goalsMinorUnits.money(currency))" : "")\(m.oneOffMinorUnits > 0 ? " · one-off \(m.oneOffMinorUnits.money(currency))" : "")")
+                        Text("Income \(m.incomeMinorUnits.money(currency)) · everyday \(m.everydaySpendingMinorUnits.money(currency)) · bills \(m.billsMinorUnits.money(currency))\(m.overdueBillsMinorUnits > 0 ? " (\(m.overdueBillsMinorUnits.money(currency)) overdue)" : "")\(m.goalsMinorUnits > 0 ? " · goals \(m.goalsMinorUnits.money(currency))" : "")\(m.oneOffMinorUnits > 0 ? " · one-off \(m.oneOffMinorUnits.money(currency))" : "")")
                             .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -627,6 +667,6 @@ struct CashFlowForecastView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Cash-Flow Forecast")
+        .screenTitle("Cash-Flow Forecast")
     }
 }

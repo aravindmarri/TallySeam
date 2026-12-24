@@ -23,7 +23,8 @@ struct BillsView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Recurring Bills")
+        .unavailable(when: RecordsRead.failed(_bills.fetchError))
+        .screenTitle("Recurring Bills")
         .toolbar {
             Button { editing = .new(currencyCode: currency) } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Add bill")

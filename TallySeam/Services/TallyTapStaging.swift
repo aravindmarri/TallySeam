@@ -71,13 +71,17 @@ struct TallyTapStaging: Sendable {
     /// misnamed, too old or dated ahead is deleted without being used. Oldest first.
     func pending(now: Date) -> [StagedPaymentCapture] {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { return [] }
+        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         var result: [StagedPaymentCapture] = []
         for url in files {
-            guard url.pathExtension == "json", let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-                  size <= Self.maximumFileBytes, let data = try? Data(contentsOf: url),
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let fits = url.pathExtension == "json" && (values?.fileSize.map { $0 <= Self.maximumFileBytes } ?? false)
+            let contents = fits ? try? Data(contentsOf: url) : nil
+            // It can't be read right now (the iPhone was locked meanwhile): it stays for the next look.
+            if fits, contents == nil, let written = values?.contentModificationDate, abs(now.timeIntervalSince(written)) <= Self.maximumAge { continue }
+            guard let data = contents,
                   let staged = try? decoder.decode(StagedPaymentCapture.self, from: data),
                   staged.version == StagedPaymentCapture.currentVersion, url.deletingPathExtension().lastPathComponent == staged.id.uuidString,
                   staged.capturedAt <= now.addingTimeInterval(Self.maximumClockSkew), now.timeIntervalSince(staged.capturedAt) <= Self.maximumAge
@@ -95,8 +99,11 @@ struct TallyTapStaging: Sendable {
         try? FileManager.default.removeItem(at: url(for: id))
     }
 
-    func removeAll() {
+    /// False when something is still there.
+    @discardableResult
+    func removeAll() -> Bool {
         try? FileManager.default.removeItem(at: folder)
+        return !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
     }
 
     private func url(for id: UUID) -> URL { folder.appending(path: "\(id.uuidString).json") }

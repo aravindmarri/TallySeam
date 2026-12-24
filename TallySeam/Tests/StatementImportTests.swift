@@ -131,6 +131,24 @@ final class DocumentReadingTests: XCTestCase {
         XCTAssertTrue(text.usedOCR)
     }
 
+    private struct BrokenRecognizer: ReceiptTextRecognizing {
+        let error: any Error & Sendable
+        func recognizeText(in image: CGImage) async throws -> [String] { throw error }
+    }
+
+    /// A page of a scanned statement that couldn't be read was left out without a word.
+    func testAPageThatCannotBeReadIsReported() async throws {
+        let first = Array(StatementFixtures.bankLines.prefix(10))
+        let data = StatementFixtures.searchablePDF(pages: [first, ["2"]])
+
+        let broken = try await PDFStatementReader(recognizer: BrokenRecognizer(error: CocoaError(.featureUnsupported))).read(data, password: nil, progress: nil)
+        XCTAssertEqual(broken.pages.count, 1)
+        XCTAssertEqual(broken.unreadPages, [1])
+
+        let blank = try await PDFStatementReader(recognizer: BrokenRecognizer(error: ReceiptOCRError.noTextFound)).read(data, password: nil, progress: nil)
+        XCTAssertEqual(blank.unreadPages, [], "a blank page is not a page that can't be read")
+    }
+
     func testPasswordProtectedPDF() async throws {
         let data = StatementFixtures.searchablePDF(pages: [["Synthetic protected statement text"]], password: "synthetic-pass")
         let reader = PDFStatementReader(recognizer: FixedTextRecognizer(lines: []))

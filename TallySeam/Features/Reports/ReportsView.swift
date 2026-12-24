@@ -10,6 +10,7 @@ struct ReportsView: View {
     @Query private var splitShares: [TransactionSplit]
     @Query private var splitLedger: [SplitLedgerEntry]
     @ReportingLedger private var reportingLedger
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model = ReportsViewModel()
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
@@ -74,12 +75,27 @@ struct ReportsView: View {
 
     // MARK: Sections
 
+    private var periodChoices: some View {
+        ForEach(ReportPeriod.allCases) { Text($0.displayName).tag($0) }
+    }
+
     private var periodPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Period", selection: $model.period) {
-                ForEach(ReportPeriod.allCases) { Text($0.displayName).tag($0) }
+            if dynamicTypeSize.isAccessibilitySize {
+                // A menu picker cuts off a name that needs two lines.
+                Menu {
+                    Picker("Period", selection: $model.period) { periodChoices }
+                } label: {
+                    Label(model.period.displayName, systemImage: "chevron.up.chevron.down")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: Theme.minTapTarget, alignment: .leading)
+                }
+                .accessibilityLabel("Period")
+                .accessibilityValue(model.period.displayName)
+            } else {
+                Picker("Period", selection: $model.period) { periodChoices }
+                    .pickerStyle(.menu)
             }
-            .pickerStyle(.menu)
             if model.period == .custom {
                 DateRow("From", date: $model.customStart)
                 DateRow("To", date: $model.customEnd)
@@ -207,7 +223,7 @@ struct ReportsView: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(CurrencyMath.format(current, currencyCode: currency)).monospacedDigit()
-                Label(changeText, systemImage: isUp ? "arrow.up.right" : "arrow.down.right")
+                Label(changeText, systemImage: good == nil ? "arrow.right" : isUp ? "arrow.up.right" : "arrow.down.right")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(good == nil ? Theme.textSecondary : (good! ? Theme.income : Theme.expense))
                     .labelStyle(.titleAndIcon)

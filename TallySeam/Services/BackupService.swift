@@ -342,8 +342,13 @@ struct DeleteAllDataResult: Equatable, Sendable {
     var remainingImageFiles: Int?
     /// Family snapshots still on this iPhone. Removed after the records, by the screen that asked.
     var remainingFamilyFiles = 0
+    /// True while files that waited outside the records couldn't be removed: ones shared with TallySeam, payments from
+    /// Apple Watch or Tally Tap, or the widgets' copy. Removed after the records too.
+    var remainingWaitingFiles = false
 
-    var isComplete: Bool { remainingImageFiles == 0 && remainingFamilyFiles == 0 }
+    var isComplete: Bool { remainingImageFiles == 0 && !canTryAgain }
+    /// What the screen that asked can try once more right away. Receipt images are when TallySeam next opens.
+    var canTryAgain: Bool { remainingFamilyFiles > 0 || remainingWaitingFiles }
 
     var message: String {
         if isComplete { return "All data was deleted." }
@@ -352,6 +357,7 @@ struct DeleteAllDataResult: Equatable, Sendable {
         if remainingFamilyFiles > 0 {
             parts.append(FamilySnapshotStore.NotRemoved(files: remainingFamilyFiles).errorDescription ?? "")
         }
+        if remainingWaitingFiles { parts.append("Files shared with TallySeam or payments waiting for the Financial Inbox couldn't be removed. Try again.") }
         return parts.joined(separator: " ")
     }
 }
@@ -764,6 +770,9 @@ final class BackupService {
                 summary.draftsAdded = r.added
                 summary.draftsSkipped = r.skipped
             }
+            if try AutomaticCash.settle(existing: existingMethods, incoming: Set(payload.paymentMethods.map(\.id)), context: context) {
+                summary.paymentMethodsAdded = Swift.max(0, summary.paymentMethodsAdded - 1)
+            }
             try context.save()
         } catch {
             context.rollback()
@@ -850,7 +859,7 @@ final class BackupService {
             try context.fetch(FetchDescriptor<PersonalDebt>()).forEach { context.delete($0) }
             DefaultCategories.makeAll().forEach { context.insert($0) }
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
-            let settings = AppSettings()
+            let settings = AppSettings(preferredCurrencyCode: CurrencyMath.startingCode())
             settings.requireBiometricUnlock = keepLock
             context.insert(settings)
             try context.save()

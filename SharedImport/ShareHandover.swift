@@ -193,8 +193,12 @@ struct ShareHandover: Sendable {
         discard(id)
     }
 
-    /// Delete All Data.
-    func removeAll() { try? FileManager.default.removeItem(at: folder) }
+    /// Delete All Data. False when something is still there.
+    @discardableResult
+    func removeAll() -> Bool {
+        try? FileManager.default.removeItem(at: folder)
+        return !FileManager.default.fileExists(atPath: folder.path)
+    }
 
     /// Where a waiting file is, for a small preview.
     func location(of file: SharedFile) -> URL { url(file.id, .file) }

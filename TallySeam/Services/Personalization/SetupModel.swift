@@ -50,9 +50,11 @@ final class SetupModel {
         original = current
         draft = current
         startingCurrency = current.currency
-        // A new person's region is a better guess than the app's own default. Only a suggestion: it can be
-        // changed on the first page, and skipping the whole guide keeps what was there.
-        if mode == .firstLaunch, let suggested = SetupDraft.suggestedCurrency(locale) {
+        // A new installation has the currency of its region already. This is for a guide that was left open before 2.4.1,
+        // when it started with US dollars everywhere. Only a suggestion: it can be changed on the first page. Records that
+        // are there already, such as a backup restored before the guide, keep their currency.
+        if mode == .firstLaunch, current.currency == CurrencyMath.defaultCode, !OnboardingDecision.hasUserData(app.persistence.context),
+           let suggested = SetupDraft.suggestedCurrency(locale) {
             startingCurrency = suggested
             draft.setCurrency(suggested)
         }

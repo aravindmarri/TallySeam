@@ -60,6 +60,26 @@ struct FamilySnapshot: Codable, Equatable, Sendable, Identifiable {
     var budgets: [BudgetLine]?
     var bills: [BillLine]?
     var goals: [GoalLine]?
+
+    /// The month and the due days as the sender sees them, whatever time zone the snapshot is opened in. `monthStart` is
+    /// the sender's midnight, so it lies at most 14 hours before and 12 hours after midnight UTC, and says which time
+    /// zone that is.
+    var monthName: String { Self.style(.gmt).month(.wide).year().format(monthStart.addingTimeInterval(14 * 3_600)) }
+
+    func dueDay(of bill: BillLine) -> String {
+        Self.style(senderTimeZone).month(.abbreviated).day().year().format(bill.dueDate)
+    }
+
+    private var senderTimeZone: TimeZone {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        let offset = utc.monthRange(containing: monthStart.addingTimeInterval(14 * 3_600)).start.timeIntervalSince(monthStart)
+        // A month of another calendar (Islamic, Hebrew) starts on another day, and says nothing about the time zone.
+        guard abs(offset) <= 14 * 3_600 else { return .current }
+        return TimeZone(secondsFromGMT: Int(offset)) ?? .current
+    }
+
+    private static func style(_ timeZone: TimeZone) -> Date.FormatStyle { Date.FormatStyle(timeZone: timeZone) }
 }
 
 struct FamilyShareOptions: Equatable, Sendable {
@@ -207,7 +227,9 @@ enum FamilySharingService {
             s.bills = input.bills.filter { $0.isActive && $0.currencyCode == code && $0.dueDate >= start && $0.dueDate < end }
                 .sorted { $0.dueDate != $1.dueDate ? $0.dueDate < $1.dueDate : $0.title < $1.title }
                 .prefix(FamilySnapshot.maximumLines)
-                .map { FamilySnapshot.BillLine(title: clip($0.title, FamilySnapshot.maximumTextLength), dueDate: $0.dueDate,
+                .map { FamilySnapshot.BillLine(title: clip($0.title, FamilySnapshot.maximumTextLength),
+                                               // Noon: far from both ends of the day, whatever the clocks do before it's due.
+                                               dueDate: calendar.date(bySettingHour: 12, minute: 0, second: 0, of: $0.dueDate) ?? $0.dueDate,
                                                amountMinorUnits: $0.amountMinorUnits) }
         }
         if options.includeGoals {

@@ -59,7 +59,7 @@ final class MomentumShowcaseUITests: XCTestCase {
                                      ("Money Wrapped", "Money Wrapped", "m12-money-wrapped")] where openButton(startingWith: start, in: app) {
             waitForTitle(title, in: app)
             capture(name)
-            if name == "m12-money-wrapped", openButton(startingWith: "Last Month", in: app) {
+            if name == "m12-money-wrapped", openButton(startingWith: "Monthly Review", in: app) {
                 settle(seconds: 3)
                 capture("m13-wrapped-story")
                 app.swipeLeft()

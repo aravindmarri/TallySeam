@@ -104,6 +104,35 @@ final class QuickAddObligationTests: XCTestCase {
         XCTAssertEqual(m.entry.minorUnits, 1_799)
     }
 
+    /// Repeating a euro expense after looking at a euro bill put Quick Add back to dollars and dropped the amount.
+    func testRepeatingAfterABillInAnotherCurrencyKeepsTheRepeatedOne() throws {
+        let s = try makeStore()
+        var d = TransactionDraft(currencyCode: "EUR", date: now)
+        d.amountText = "40"
+        d.merchant = "Synthetic Rent"
+        let rent = try s.obligations.record(TransactionComposition(draft: d, obligation: .create(ObligationSetup(kind: .bill, isPaid: false))),
+                                            categoryKinds: s.kinds, now: now).billId
+        let bakery = TransactionRecord(transactionDate: now, createdAt: now, updatedAt: now, amountMinorUnits: 1_250, currencyCode: "EUR",
+                                       title: "Synthetic Bakery", transactionType: .expense)
+        for favorite in [false, true] {
+            let m = try model(s)
+            m.payObligation(rent)
+            XCTAssertEqual(m.draft.currencyCode, "EUR")
+            XCTAssertNotNil(m.currencyNotice)
+            if favorite {
+                m.applyFavorite(QuickCaptureFavorite(id: "bakery", type: .expense, title: "Synthetic Bakery", merchant: nil, categoryId: nil, paymentMethodId: nil,
+                                                     currencyCode: "USD", lastAmountMinorUnits: 1_250, count: 3, lastDate: now, looksMonthly: false), now: now)
+                XCTAssertEqual(m.draft.currencyCode, "USD")
+            } else {
+                m.applyRepeat(bakery, now: now)
+                XCTAssertEqual(m.draft.currencyCode, "EUR")
+                XCTAssertEqual(m.entry.minorUnits, 1_250)
+            }
+            XCTAssertNil(m.currencyNotice, "nothing is said about the bill that was left")
+            XCTAssertEqual(m.obligation, .none)
+        }
+    }
+
     func testASchedulingEntryRecordsNoTransaction() throws {
         let s = try makeStore(), m = try model(s, .newObligation(.bill))
         XCTAssertEqual(m.composition.saveTitle, "Schedule Bill")

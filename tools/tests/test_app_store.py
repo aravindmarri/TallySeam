@@ -312,6 +312,8 @@ class ScreenshotTests(AppStoreTestCase):
         problems = self.repo.problems(release=True)
         self.assertTrue(any("iPhone-6.9/ has no screenshots yet" in p for p in problems), problems)
         self.assertTrue(any("iPhone-6.3/ has no screenshots yet" in p for p in problems), problems)
+        shutil.rmtree(Path(self.tmp) / "appstore/screenshots/en-US/Apple-Watch")
+        self.assertTrue(any("Apple-Watch/ has no screenshots yet" in p for p in self.repo.problems(release=True)))
         self.assertEqual(self.repo.problems(), [], "without --release they are notices")
 
     def test_release_flag_on_the_command_line(self):

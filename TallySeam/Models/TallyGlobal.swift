@@ -156,7 +156,7 @@ enum ExchangeRateRules {
     /// A plain positive decimal with at most 12 digits before and 10 after the point ("83.25", "0.012"). Commas aren't
     /// accepted, so a rate can't be misread between locales.
     static func parseRate(_ text: String) -> Decimal? {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let t = NumberText.western(text, fractionDigits: 10)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         let parts = t.split(separator: ".", omittingEmptySubsequences: false)
         guard (1...2).contains(parts.count), let whole = parts.first, !whole.isEmpty, whole.count <= 12,
               whole.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
@@ -166,6 +166,13 @@ enum ExchangeRateRules {
         }
         guard let value = Decimal(string: t, locale: Locale(identifier: "en_US_POSIX")), value > 0 else { return nil }
         return value
+    }
+
+    /// The text of the rate field while a person types. Where a comma is the decimal separator, the number pad has a
+    /// comma and no point, so the comma is read as the point. Elsewhere a comma stays and the rate is refused.
+    static func typed(_ text: String, locale: Locale = .current) -> String {
+        guard let text = NumberText.western(text, fractionDigits: 10) else { return text }
+        return locale.decimalSeparator == "," ? text.replacingOccurrences(of: ",", with: ".") : text
     }
 
     static func validate(_ r: ExchangeRateRecord) throws {

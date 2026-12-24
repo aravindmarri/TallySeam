@@ -12,6 +12,7 @@ struct StatementPreviewView: View {
     @State private var savedStatementId: UUID?
     @State private var duplicateOf: ImportedStatement?
     @State private var saveError: String?
+    @State private var matching = StatementMatchingRun()
 
     init(document: Binding<ImportedDocument>) { _document = document }
 
@@ -51,6 +52,7 @@ struct StatementPreviewView: View {
             duplicateOf = try? app.statements.duplicate(fingerprint: document.fingerprint)
             if saveAccountId == nil { saveAccountId = matchingAccountId }
         }
+        .matchingProgress(matching)
         .alert("Can't Save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(saveError ?? "") }
@@ -90,7 +92,7 @@ struct StatementPreviewView: View {
             }
             TextField("Last 4 digits", text: Binding(get: { preview.wrappedValue.header.lastFour ?? "" },
                                                      set: { v in
-                                                         let digits = String(v.filter(\.isNumber).prefix(4))
+                                                         let digits = String(NumberText.line(v).filter { $0.isASCII && $0.isNumber }.prefix(4))
                                                          preview.wrappedValue.header.lastFour = digits.isEmpty ? nil : digits
                                                      }))
                 .keyboardType(.numberPad)
@@ -136,7 +138,7 @@ struct StatementPreviewView: View {
                     }
                 }
                 Button("Save & Find Matches") { save(p) }
-                    .disabled(saveAccountId == nil || !p.kind.isStatement || p.parse.lines.isEmpty)
+                    .disabled(matching.isRunning || saveAccountId == nil || !p.kind.isStatement || p.parse.lines.isEmpty)
             }
         } header: {
             Text("Match with your transactions")
@@ -154,16 +156,14 @@ struct StatementPreviewView: View {
     private func save(_ p: StatementPreview) {
         // The file is taken out of "Shared with TallySeam" once it is saved, and with it the day it was shared.
         let sharedAt = app.sharedItems.items.first { $0.file.sha256 == document.fingerprint }?.file.sharedAt
-        do {
-            let s = try app.statements.saveStatement(p, filename: document.filename, fingerprint: document.fingerprint,
-                                                     paymentMethodId: saveAccountId, config: ReconciliationPreferences.config())
+        matching.start { progress in
+            let s = try await app.statements.importStatement(p, filename: document.filename, fingerprint: document.fingerprint, paymentMethodId: saveAccountId,
+                                                             config: ReconciliationPreferences.config(), progress: progress)
             app.statementFollowUps.statementSaved(s, issueDate: p.header.issueDate, issueSource: p.header.issueDateSource,
                                                   periodEndSource: p.header.periodEndSource, sharedAt: sharedAt)
             duplicateOf = s
             savedStatementId = s.id
-        } catch {
-            saveError = error.localizedDescription
-        }
+        } failed: { saveError = $0.localizedDescription }
     }
 
     private var periodSection: some View {
@@ -222,7 +222,7 @@ struct StatementPreviewView: View {
         } header: {
             Text("What was read")
         } footer: {
-            Text("Compare these with the statement totals above. Balance checks and matching come in later updates.")
+            Text("Compare these with the statement totals above. Once the statement is saved, its balance is checked and matches are suggested.")
         }
     }
 
@@ -242,7 +242,12 @@ struct StatementPreviewView: View {
 
     private func issuesSection(_ p: StatementPreview) -> some View {
         Section {
-            ForEach(p.parse.issues) { issue in
+            ForEach(p.parse.issues.filter(\.isWholePage)) { issue in
+                Label("Page \(issue.page) couldn't be read. Compare it with your statement and add its payments by hand.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(Theme.warning)
+            }
+            ForEach(p.parse.issues.filter { !$0.isWholePage }) { issue in
                 Button { editingLine = .issue(issue) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(issue.text).font(.callout.monospaced()).lineLimit(2).foregroundStyle(Theme.textPrimary)
@@ -254,7 +259,7 @@ struct StatementPreviewView: View {
         } header: {
             Text("Couldn't read (\(p.parse.issues.count))")
         } footer: {
-            Text("These lines looked like transactions but couldn't be read. They're kept here instead of being dropped.")
+            Text("What couldn't be read is kept here instead of being dropped. The balance can't be confirmed without it.")
         }
     }
 
@@ -347,6 +352,8 @@ struct OptionalMoneyRow: View {
                 .keyboardType(.numbersAndPunctuation)
                 .focused($focused)
                 .onAppear { text = display }
+                // Taken as it is typed: Save can be tapped while the keyboard is still up, and the field then never loses focus.
+                .onChange(of: text) { if focused { value = typed } }
                 .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                 .onSubmit(commit)
         }
@@ -357,9 +364,13 @@ struct OptionalMoneyRow: View {
         return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(v.magnitudeClamped, currencyCode: currencyCode)
     }
 
-    private func commit() {
+    private var typed: Int64? {
         let t = text.trimmingCharacters(in: .whitespaces)
-        value = t.isEmpty ? nil : CSVAmountParser.parseTyped(t, currencyCode: currencyCode)
+        return t.isEmpty ? nil : CSVAmountParser.parseTyped(t, currencyCode: currencyCode)
+    }
+
+    private func commit() {
+        value = typed
         text = display
     }
 }
@@ -381,7 +392,7 @@ struct ExtractedTextView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Extracted Text")
+        .screenTitle("Extracted Text")
     }
 }
 

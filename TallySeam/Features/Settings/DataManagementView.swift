@@ -133,7 +133,7 @@ struct DataManagementView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Backup & Data")
+        .screenTitle("Backup & Data")
         .disabled(working)
         .overlay { if working { ProgressView("Working…").padding().background(.regularMaterial, in: .tally(Radius.field)) } }
         .sheet(item: $passwordPurpose) { purpose in
@@ -199,11 +199,8 @@ struct DataManagementView: View {
                 app.catchUp.reset()
                 app.achievements.reset()
                 app.screenshots.clear()
-                // Files shared with TallySeam that were still waiting.
-                app.sharedItems.erase()
                 // Phase 10: Tally Tap's switch, default currency and card names, and anything waiting in memory.
                 TallyTapSettings().removeAll()
-                app.paymentCaptures.reset()
                 // Phase 11: daily allowance choices (carry-over, bills, Home card).
                 AllowancePreferences().reset()
                 // The weekly goal of Tally Rings and how many days apart a statement line may be from its transaction.
@@ -213,9 +210,9 @@ struct DataManagementView: View {
                 // Apple Watch: its choices, the payments from it still waiting here, and the date before which nothing
                 // noted on a watch is taken any more. Before the glance is erased, so the watch learns of it with that.
                 WatchPreferences().eraseEverything(now: .now)
-                WatchCaptureCenter.shared.reset()
-                // Phase 12: the widgets' copy and the widget choice.
-                TallyGlanceWriter.erase()
+                // Files shared with TallySeam that were still waiting, payments from Tally Tap and the watch, and the
+                // widgets' copy.
+                result.remainingWaitingFiles = !removeWaitingFiles()
                 WidgetPreferences().reset()
                 AppShortcutRouter.shared.reset()
                 // Smart Check-Ins: its choices, learned times and what was asked about.
@@ -228,8 +225,7 @@ struct DataManagementView: View {
                 for feature in IntelligenceFeature.allCases { UserDefaults.standard.removeObject(forKey: feature.preferenceKey) }
                 // Phase 18: family snapshots shared with this iPhone.
                 result.remainingFamilyFiles = Self.removeFamilySnapshots()
-                // Family snapshots can be tried again right here; receipt images are when TallySeam next opens.
-                if result.remainingFamilyFiles > 0 {
+                if result.canTryAgain {
                     incompleteDeletion = result
                     return nil
                 }
@@ -349,12 +345,18 @@ struct DataManagementView: View {
         }
     }
 
+    /// False when any of them is still there. All of them are tried.
+    private func removeWaitingFiles() -> Bool {
+        [app.sharedItems.erase(), app.paymentCaptures.reset(), WatchCaptureCenter.shared.reset(), TallyGlanceWriter.erase()].allSatisfy { $0 }
+    }
+
     private func finishDeleting(_ before: DeleteAllDataResult) {
         var result = before
         result.remainingFamilyFiles = Self.removeFamilySnapshots()
+        result.remainingWaitingFiles = !removeWaitingFiles()
         // After the alert that asked has closed, or it would close the next one too.
         Task {
-            if result.remainingFamilyFiles > 0 { incompleteDeletion = result } else { resultMessage = result.message }
+            if result.canTryAgain { incompleteDeletion = result } else { resultMessage = result.message }
         }
     }
 

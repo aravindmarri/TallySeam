@@ -231,6 +231,8 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         let fields = names(kind, in: app), before = fields.count
         another.tap()
         settle()
+        // A busy simulator can miss the tap. The new field takes the keyboard, so without a keyboard nothing was added.
+        if fields.count == before, !app.keyboards.firstMatch.exists, another.isHittable { another.tap(); settle() }
         XCTAssertEqual(fields.count, before + 1, "One more \(kind).")
         guard fields.count > before else { return false }
         let field = fields.element(boundBy: before)
@@ -244,11 +246,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
     /// Replaces what is in a field.
     @MainActor
     private func type(_ words: String, into field: XCUIElement) {
-        field.tap()
-        let old = field.value as? String ?? ""
-        // From the end, wherever the tap put the cursor.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + words)
+        _ = replaceText(in: field, with: words, app: XCUIApplication())
         settle()
     }
 

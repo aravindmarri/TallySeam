@@ -50,6 +50,7 @@ struct PersonalLendingView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: RecordsRead.failed($ledger))
         .navigationTitle("Lent & Borrowed")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $adding) { PersonalDebtEditorView(route: .new(direction: $0, currencyCode: preferredCurrency, transaction: nil)) }

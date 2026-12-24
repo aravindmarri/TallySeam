@@ -61,7 +61,8 @@ struct ReceiptParserService: Sendable {
         parse(lines: text.components(separatedBy: .newlines), defaultCurrency: defaultCurrency)
     }
 
-    func parse(lines rawLines: [String], defaultCurrency: String) -> ParsedReceipt {
+    func parse(lines printedLines: [String], defaultCurrency: String) -> ParsedReceipt {
+        let rawLines = printedLines.map(NumberText.line)
         let lines = rawLines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var result = ParsedReceipt(lines: lines)
         result.currencyCode = detectCurrency(lines, defaultCurrency: defaultCurrency)
@@ -232,9 +233,10 @@ struct ReceiptParserService: Sendable {
     /// Noon local time avoids the date shifting across midnight in other time zones. Rejects impossible
     /// dates (Feb 30) and dates more than a day in the future or ten years in the past.
     private func makeDate(_ y: Int, _ m: Int, _ d: Int) -> Date? {
+        let printed = calendar.forStoredYears
         guard (1...12).contains(m), (1...31).contains(d),
-              let date = calendar.forStoredYears.date(from: DateComponents(year: y, month: m, day: d, hour: 12)),
-              calendar.component(.month, from: date) == m, calendar.component(.day, from: date) == d,
+              let date = printed.date(from: DateComponents(year: y, month: m, day: d, hour: 12)),
+              printed.component(.month, from: date) == m, printed.component(.day, from: date) == d,
               let latest = calendar.date(byAdding: .day, value: 1, to: referenceDate),
               let earliest = calendar.date(byAdding: .year, value: -10, to: referenceDate),
               date <= latest, date >= earliest else { return nil }

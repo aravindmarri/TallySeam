@@ -80,6 +80,36 @@ class EntryUITestCase: XCTestCase {
         settle(0.6)
     }
 
+    /// Replaces what is in a field, and says whether the field then holds exactly `words`. Each step is checked: a busy
+    /// simulator can miss a tap, and where a tap puts the cursor depends on the length of the text.
+    @MainActor
+    func replaceText(in field: XCUIElement, with words: String, app: XCUIApplication) -> Bool {
+        func held() -> String {
+            let value = field.value as? String ?? ""
+            // An empty field gives its placeholder as its value.
+            return value == field.placeholderValue ? "" : value
+        }
+        // A password field shows a dot for each character, so only their number can be checked. What it opens is checked by the test.
+        func holdsWords() -> Bool {
+            let value = held()
+            return field.elementType == .secureTextField ? value.count == words.count && !value.contains { $0 != "•" } : value == words
+        }
+        for _ in 0..<3 where !holdsWords() {
+            if !app.keyboards.firstMatch.exists { field.tap() }
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard opens.")
+            for _ in 0..<4 where !held().isEmpty {
+                // Three taps select everything, wherever the cursor was.
+                field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+                field.typeText(XCUIKeyboardKey.delete.rawValue)
+                if !held().isEmpty { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held().count)) }
+            }
+            guard held().isEmpty else { continue }
+            field.typeText(words)
+        }
+        XCTAssertTrue(holdsWords(), "The field holds what was typed, not \(held()).")
+        return holdsWords()
+    }
+
     @MainActor
     func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

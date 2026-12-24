@@ -3,6 +3,7 @@ import SwiftData
 
 /// How each Tally Confidence indicator was worked out, with every numerator and denominator.
 struct TallyConfidenceDetailView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let report: TallyConfidenceReport
     let periodTitle: String
     @State private var showInfo = false
@@ -56,10 +57,18 @@ struct TallyConfidenceDetailView: View {
     private var overviewSection: some View {
         Section {
             if let a = report.aggregate {
-                HStack(spacing: 16) {
+                // Beside the ring there is no room for the word at the largest text sizes: it broke into "Over" and "all".
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+                layout {
                     ConfidenceRing(aggregate: a).accessibilityHidden(true)
-                    LabeledContent("Overall", value: "\(a.percent)%")
-                        .font(.headline)
+                    AdaptiveRow {
+                        Text("Overall")
+                    } trailing: {
+                        Text("\(a.percent)%").foregroundStyle(Theme.textSecondary)
+                    }
+                    .font(.headline)
+                    .accessibilityElement(children: .combine)
                 }
                 Text("The average of the \(a.basedOn.count) of \(a.possibleCount) indicators that could be measured for \(periodTitle), rounded down. Indicators that don't apply, or don't have enough records yet, are left out instead of counting as zero or as complete.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -238,6 +247,7 @@ struct TallyConfidenceInfoSheet: View {
 /// never part of any indicator or the overall figure, and unfinished entries are never records.
 struct FinancialInboxConfidenceSection: View {
     @Environment(AppContainer.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var inbox = FinancialInboxModel()
 
     var body: some View {

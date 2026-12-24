@@ -154,6 +154,10 @@ final class DesignSystemUITests: XCTestCase {
             XCTAssertTrue(retry.exists, name)
             if retry.isHittable { retry.tap(); settle() }
             XCTAssertTrue(app.navigationBars["Home"].exists, name)
+            app.tabBars.buttons["Transactions"].tap()
+            settle()
+            XCTAssertTrue(element("records.retry", in: app).exists, name)
+            XCTAssertFalse(app.staticTexts["No Transactions"].exists, name)
         }
     }
 
@@ -195,7 +199,7 @@ final class DesignSystemUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         settle()
         let row = app.buttons["Getting Started"].firstMatch
-        for _ in 0..<16 where !(row.exists && row.isHittable && row.frame.midY < app.windows.firstMatch.frame.height - 120) { swipeUp(app) }
+        for _ in 0..<40 where !(row.exists && row.isHittable && row.frame.midY < app.windows.firstMatch.frame.height - 120) { swipeUp(app) }
         guard row.exists, row.isHittable else { XCTFail("Getting Started can't be reached."); return false }
         row.tap()
         let isOpen = element("onboarding.primary", in: app).waitForExistence(timeout: 10)

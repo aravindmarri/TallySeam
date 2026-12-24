@@ -177,7 +177,7 @@ struct InsightsView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Tally Insights")
+        .screenTitle("Tally Insights")
     }
 
     private func weekSection(_ w: WeeklyReport) -> some View {

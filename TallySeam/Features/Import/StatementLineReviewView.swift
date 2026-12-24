@@ -10,7 +10,6 @@ struct StatementLineReviewView: View {
 
     @Query private var lines: [StatementTransaction]
     @Query private var matches: [ReconciliationMatch]
-    @Query private var transactions: [MoneyTransaction]
     @Query(sort: \SpendingCategory.displayOrder) private var categories: [SpendingCategory]
     @Query(sort: \PaymentMethod.name) private var methods: [PaymentMethod]
     @State private var useStatementAmount = false
@@ -24,9 +23,10 @@ struct StatementLineReviewView: View {
     }
 
     private var line: StatementTransaction? { lines.first }
-    /// Built once per body and passed down, not once per lookup.
+    /// The few transactions this line can show, looked up by id. Built once per body and passed down.
     private func transactionsById() -> [UUID: MoneyTransaction] {
-        Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = Set(matches.map(\.transactionId) + [line?.matchedTransactionId].compactMap { $0 })
+        return ids.reduce(into: [:]) { $0[$1] = try? app.statements.moneyTransaction(id: $1) }
     }
     private var suggestions: [ReconciliationMatch] {
         matches.filter { $0.status == .suggested }.sorted { ($0.isPrimary ? 1 : 0, $0.score) > ($1.isPrimary ? 1 : 0, $1.score) }
@@ -211,27 +211,10 @@ struct ChooseTransactionView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
     let lineId: UUID
-    @Query(sort: \MoneyTransaction.transactionDate, order: .reverse) private var transactions: [MoneyTransaction]
     @State private var message: String?
     @State private var search = ""
-    /// Transactions that fit the line before the search text is applied. Worked out when the screen
-    /// opens and when transactions change, not on every keystroke. Nil until loaded.
-    @State private var fittingIds: Set<UUID>?
-
-    private func loadFittingIds() {
-        guard let line = try? app.statements.fetchLine(id: lineId),
-              let statement = try? app.statements.fetchStatement(id: line.statementId),
-              let account = try? app.statements.financialAccount(id: statement.accountId) else { fittingIds = []; return }
-        let blocked = (try? app.statements.blockedTransactionIds(forAccount: account.id, excludingLine: line.id)) ?? []
-        let service = StatementReconciliationService()
-        let ra = ReconciliationAccount(paymentMethodId: account.linkedPaymentMethodId, isCreditCard: account.accountType == .creditCard, displayName: account.nickname)
-        let fitting = transactions.filter { t in
-            t.currencyCode == line.currencyCode && !blocked.contains(t.id)
-                && abs(service.calendarDays(from: t.transactionDate, to: line.transactionDate)) <= 10
-                && service.directionCompatibility(line: line.input, transaction: t.record, account: ra) != nil
-        }
-        fittingIds = Set(fitting.map(\.id))
-    }
+    /// Transactions that fit the line, before the search text is applied. nil until they are read.
+    @State private var fitting: [TransactionRecord]?
 
     /// The search filter used on the fitting transactions.
     nonisolated static func matchesSearch(_ search: String, merchant: String?, title: String) -> Bool {
@@ -239,11 +222,10 @@ struct ChooseTransactionView: View {
     }
 
     var body: some View {
-        let ids = fittingIds ?? []
-        let candidates = transactions.filter { ids.contains($0.id) && Self.matchesSearch(search, merchant: $0.merchant, title: $0.title) }
+        let candidates = (fitting ?? []).filter { Self.matchesSearch(search, merchant: $0.merchant, title: $0.title) }
         BrandList {
-            if fittingIds != nil, candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(Theme.textSecondary) }
-            ForEach(candidates) { t in
+            if fitting != nil, candidates.isEmpty { Text("No transactions within 10 days fit this line.").foregroundStyle(Theme.textSecondary) }
+            ForEach(candidates, id: \.id) { t in
                 Button {
                     do { try app.statements.confirm(lineId: lineId, transactionId: t.id); dismiss() }
                     catch { message = error.localizedDescription }
@@ -261,9 +243,9 @@ struct ChooseTransactionView: View {
             }
         }
         .searchable(text: $search)
-        .task(id: transactions) { loadFittingIds() }
+        .task { fitting = (try? app.statements.fittingTransactions(lineId: lineId)) ?? [] }
         .brandScreen()
-        .navigationTitle("Choose Transaction")
+        .screenTitle("Choose Transaction")
         .alert("Can't Confirm", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
@@ -350,7 +332,7 @@ struct NewTransactionFromLineView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(forceTransfer ? "Add Transfer" : "Add Transaction")
+        .screenTitle(forceTransfer ? "Add Transfer" : "Add Transaction")
         .task {
             load()
             await loadInsight()
@@ -396,18 +378,16 @@ struct BulkConfirmView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
     let statementId: UUID
-    @Query private var transactions: [MoneyTransaction]
     @State private var items: [BulkConfirmItem] = []
+    @State private var transactions: [UUID: TransactionRecord] = [:]
     @State private var message: String?
 
     var body: some View {
-        // One lookup table for the whole list, not a scan per item.
-        let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         NavigationStack {
             BrandList {
                 Section {
                     ForEach(items) { item in
-                        if let line = try? app.statements.fetchLine(id: item.lineId), let t = byId[item.transactionId] {
+                        if let line = try? app.statements.fetchLine(id: item.lineId), let t = transactions[item.transactionId] {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.originalDescription).titleLine()
                                 Text("→ \(t.merchant ?? t.title), \(t.transactionDate.formatted(date: .abbreviated, time: .omitted)), "
@@ -432,7 +412,10 @@ struct BulkConfirmView: View {
                     .disabled(items.isEmpty)
                 }
             }
-            .task { items = (try? app.statements.bulkConfirmCandidates(statementId: statementId)) ?? [] }
+            .task {
+                items = (try? app.statements.bulkConfirmCandidates(statementId: statementId)) ?? []
+                transactions = (try? app.statements.transactions(ids: Set(items.map(\.transactionId)))) ?? [:]
+            }
             .alert("Can't Confirm", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(message ?? "") }

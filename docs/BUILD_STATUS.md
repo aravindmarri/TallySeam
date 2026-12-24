@@ -1,8 +1,36 @@
 # Build Status
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-24_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-26` runner with Xcode 26.6 pinned, XcodeGen).
+
+## Version 2.4 and 2.4.1
+
+**2.4.1 is the release candidate. 2.4 (10008.3) must not be released:** it reads a card return as a purchase (RA-05).
+
+| Check | Result |
+|---|---|
+| 2.4: simulator compile and tests | **Pass: 2,169 of 2,169** (2,025 XCTest and 144 Swift Testing; iOS Build run 51501668105, commit `d5d4808`, the same files as `v2.4` at `72acd94`). Widgets, Share extension and Apple Watch app compiled |
+| 2.4: unsigned device archive | **Cancelled:** no Mac became free |
+| 2.4: iOS Build and Swift CodeQL on `main` | Cancelled. Swift CodeQL passed on `d5d4808` |
+| 2.4: TestFlight | Run 51505348863 passed the same 2,169 tests on 24 December. **Uploaded as 10008.3**, without the corrections of 2.4.1 |
+| 2.4: screen tests | 8 of 10 chosen ones passed on `79539ed`, before the last corrections. The 2 failures are in the tests. The rest did not run |
+| 2.4.1, first corrections: simulator compile and tests | **Pass: 2,191 of 2,191** (2,047 XCTest and 144 Swift Testing; [run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)). Widgets, Share extension and Apple Watch app compiled |
+| 2.4.1: XCTest on the oldest iOS of the Macs, 26.2 | Pass: 2,047 of 2,047 (run 51521637732) |
+| 2.4.1: unsigned device archive | **Pass**, all five parts (run 51518549959) |
+| 2.4.1: CodeQL, Swift and workflows | Pass (run 51518552793) |
+| 2.4.1, final app code: simulator compile and tests | **Pass: 2,238 of 2,238** (2,094 XCTest and 144 Swift Testing; [run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857), commit `62cf193`). Widgets, Share extension and Apple Watch app compiled |
+| 2.4.1, final app code: unsigned device archive | **Pass**, all five parts (same run) |
+| 2.4.1: screen tests on the final code | [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md) |
+| 2.4.1: tests on Linux with stand-ins, during the audit | 1,903 of 1,912 passed. The 9 others need Apple's frameworks |
+| Real iPhone | **Nothing reported.** [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md) |
+
+Findings and decision: [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md), [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md).
+
+## Version 2.3
+
+All 2,092 unit tests passed (iOS Build run 51391665641). Uploaded to TestFlight as 10007.1 on 23 December (run 51377047721). 72 of 82 screen tests of the
+new features passed, 9 failed and 1 was skipped; 8 of the failures were in the tests, 1 was a Close button that was too small, corrected in 2.4.
 
 ## Version 2.2 and the 2.2.2 release audit
 
@@ -12,7 +40,7 @@ Development happens on Windows. iOS builds and tests run on GitHub Actions (`.gi
 | 2.2: unsigned device build | **Pass:** verified, 7,099,582 bytes, privacy manifest present |
 | 2.2: iOS Build on `main` | Cancelled: no Mac became free |
 | 2.2.1 | Tagged, not uploaded. Its TestFlight run 51158297215 compiled the app and every test, then two tests failed: one split a loan payment, which is refused now, and one crashed, most likely because it closed its own database too early. The app's code is the same in 2.2.2 |
-| 2.2.2 | The tests in its TestFlight run. Findings and decision: [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md), [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md) |
+| 2.2.2 | Uploaded as 10006.3 on 22 December (run 51170668289). Findings: [release/PRODUCTION_AUDIT_2.2.md](release/PRODUCTION_AUDIT_2.2.md) |
 | Real iPhone | **Not done.** [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md) |
 
 Below is the history up to version 1.6.

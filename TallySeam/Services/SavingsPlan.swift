@@ -120,13 +120,31 @@ struct ForecastMonth: Equatable, Sendable, Identifiable {
     var monthStart: Date
     var incomeMinorUnits: Int64
     var everydaySpendingMinorUnits: Int64
+    /// Every bill of the month: paid, overdue and still to come.
     var billsMinorUnits: Int64
+    /// The part of `billsMinorUnits` already paid. Only the current month has any.
+    var paidBillsMinorUnits: Int64 = 0
+    /// The part of `billsMinorUnits` that was due before today and isn't paid, earlier months included. It is owed now,
+    /// so only the current month has any.
+    var overdueBillsMinorUnits: Int64 = 0
     var goalsMinorUnits: Int64
     var oneOffMinorUnits: Int64
     var netMinorUnits: Int64
     /// Net of this month and the ones before it in the forecast.
     var cumulativeMinorUnits: Int64
     var id: Date { monthStart }
+}
+
+/// A bill with due dates that passed without a payment.
+struct ForecastOverdueBill: Equatable, Sendable, Identifiable {
+    var billId: UUID
+    /// The oldest due date that isn't paid.
+    var since: Date
+    /// How many due dates passed.
+    var occurrences: Int64
+    /// What they come to, or nil when the bill has no expected amount, so it can't be included.
+    var amountMinorUnits: Int64?
+    var id: UUID { billId }
 }
 
 struct CashFlowForecast: Equatable, Sendable {
@@ -141,6 +159,8 @@ struct CashFlowForecast: Equatable, Sendable {
     var otherCurrencyBillCount: Int
     /// Bills without an expected amount, left out.
     var billsWithoutAmount: Int
+    /// Bills in this currency that are overdue today, the oldest first.
+    var overdueBills: [ForecastOverdueBill] = []
 
     var hasHistory: Bool { basedOnMonths > 0 }
 }
@@ -164,10 +184,14 @@ extension RecurringBill {
 
 enum CashFlowForecastService {
     static let maximumMonths = 12
+    /// Due dates followed for one bill: more than ten years of a daily one.
+    static let maximumSteps = 4_000
 
     /// Forecast for `monthsAhead` months starting with the current month. The current month's figures are the full
     /// month's averages; records already made this month aren't subtracted, so it's a plan for a typical month. Its bills
-    /// are the ones already paid this month and the ones still due, so paying a bill never changes the projection.
+    /// are the ones already paid this month and the ones still owed, so paying a bill never changes the projection. What
+    /// is still owed includes due dates of earlier months that were never paid or skipped: a bill keeps the oldest due date
+    /// that is open, so each is counted once and never again in a later month. Paused, cancelled and finished bills owe nothing.
     /// `loanPaymentsWithReminder` are payments of loans whose reminder is one of `bills`, recorded without it: they
     /// are bill payments too, not everyday spending on top of the bill.
     static func forecast(records: [TransactionRecord], bills: [ForecastBillInput], goalPlansPerMonthMinorUnits: Int64, currencyCode: String,
@@ -202,34 +226,47 @@ enum CashFlowForecastService {
         var cumulative: Int64 = 0
         let ahead = min(maximumMonths, max(1, monthsAhead))
         let active = bills.filter(\.isActive)
+        let overdue = active.filter { $0.currencyCode == currencyCode }.compactMap { overdueBill($0, before: calendar.startOfDay(for: now), calendar: calendar) }
+            .sorted { $0.since != $1.since ? $0.since < $1.since : $0.billId.uuidString < $1.billId.uuidString }
         for index in 0..<ahead {
             guard let start = calendar.date(byAdding: .month, value: index, to: thisMonth) else { break }
             let range = calendar.monthRange(containing: start)
+            // Everything before this month is owed now, so the first month also reaches back to the oldest open due date.
+            let owed = DateRange(start: index == 0 ? .distantPast : range.start, end: range.end)
             let stillDue = active.filter { $0.currencyCode == currencyCode }
-                .map { occurrences($0, in: range, calendar: calendar).multipliedClamped(by: CurrencyMath.clampedAmount($0.expectedAmountMinorUnits ?? 0)) }
+                .map { occurrences($0, in: owed, calendar: calendar).multipliedClamped(by: CurrencyMath.clampedAmount($0.expectedAmountMinorUnits ?? 0)) }
                 .clampedSum()
             let billTotal = index == 0 ? stillDue.addingClamped(paidThisMonth) : stillDue
             let oneOff = index == scenario.oneOffMonthIndex ? max(0, CurrencyMath.clampedAmount(scenario.oneOffExpenseMinorUnits)) : 0
             let net = income.subtractingClamped(adjustedEveryday).subtractingClamped(billTotal).subtractingClamped(goals).subtractingClamped(oneOff)
             cumulative = cumulative.addingClamped(net)
             months.append(ForecastMonth(monthStart: range.start, incomeMinorUnits: income, everydaySpendingMinorUnits: adjustedEveryday,
-                                        billsMinorUnits: billTotal, goalsMinorUnits: goals, oneOffMinorUnits: oneOff, netMinorUnits: net,
+                                        billsMinorUnits: billTotal, paidBillsMinorUnits: index == 0 ? paidThisMonth : 0,
+                                        overdueBillsMinorUnits: index == 0 ? overdue.compactMap(\.amountMinorUnits).clampedSum() : 0, goalsMinorUnits: goals, oneOffMinorUnits: oneOff, netMinorUnits: net,
                                         cumulativeMinorUnits: cumulative))
         }
         return CashFlowForecast(currencyCode: currencyCode, basedOnMonths: incomes.count, averageIncomeMinorUnits: averageIncome,
                                 averageEverydaySpendingMinorUnits: averageEveryday, months: months,
                                 otherCurrencyBillCount: active.filter { $0.currencyCode != currencyCode }.count,
-                                billsWithoutAmount: active.filter { $0.currencyCode == currencyCode && $0.expectedAmountMinorUnits == nil }.count)
+                                billsWithoutAmount: active.filter { $0.currencyCode == currencyCode && $0.expectedAmountMinorUnits == nil }.count,
+                                overdueBills: overdue)
     }
 
-    /// How many times a bill falls due inside `range`, following its schedule from its next due date (at most 31).
+    /// The due dates of a bill before `today` that nobody paid or skipped, or nil when it isn't overdue.
+    private static func overdueBill(_ bill: ForecastBillInput, before today: Date, calendar: Calendar) -> ForecastOverdueBill? {
+        guard bill.nextDueDate < today else { return nil }
+        let count = occurrences(bill, in: DateRange(start: .distantPast, end: today), calendar: calendar)
+        return ForecastOverdueBill(billId: bill.id, since: bill.nextDueDate, occurrences: count,
+                                   amountMinorUnits: bill.expectedAmountMinorUnits.map { count.multipliedClamped(by: CurrencyMath.clampedAmount($0)) })
+    }
+
+    /// How many times a bill falls due inside `range`, following its schedule from its next due date.
     static func occurrences(_ bill: ForecastBillInput, in range: DateRange, calendar: Calendar) -> Int64 {
         var due = bill.nextDueDate
         var count: Int64 = 0
         var steps = 0
-        while due < range.end && steps < 1_000 {
+        while due < range.end && steps < maximumSteps {
             if due >= range.start { count += 1 }
-            if count >= 31 { break }
             guard let next = BillSchedule.nextDueDate(after: due, rule: bill.rule, customIntervalDays: bill.customIntervalDays, calendar: calendar),
                   next > due else { break }
             due = next

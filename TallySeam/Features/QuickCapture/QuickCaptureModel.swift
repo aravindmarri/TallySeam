@@ -627,7 +627,7 @@ final class QuickCaptureModel {
 
     func applyFavorite(_ f: QuickCaptureFavorite, now: Date = .now) {
         guard phase == .editing else { return }
-        obligation = .none
+        leaveObligation()
         let keepAmount = f.currencyCode == entry.currencyCode ? entry : AmountEntry(currencyCode: f.currencyCode)
         var d = QuickCaptureDrafts.from(f, now: now)
         d.date = draft.date
@@ -642,6 +642,14 @@ final class QuickCaptureModel {
         if !userChoseCategory { applyMerchantCategory() }
     }
 
+    /// The entry becomes another one with a currency of its own, so there is no earlier currency to go back to.
+    private func leaveObligation() {
+        obligation = .none
+        filledFrom = nil
+        currencyBeforeSelection = nil
+        currencyNotice = nil
+    }
+
     /// Fills in the favorite's last amount, only when the user asks.
     func useAmount(_ minorUnits: Int64) {
         guard phase == .editing else { return }
@@ -651,7 +659,7 @@ final class QuickCaptureModel {
 
     func applyRepeat(_ r: TransactionRecord, now: Date = .now) {
         guard phase == .editing else { return }
-        obligation = .none
+        leaveObligation()
         draft = QuickCaptureDrafts.repeating(r, now: pinnedDate ?? now, categoryKinds: categoryKinds, activeMethodIds: Set(activeMethods.map(\.id)))
         entry = AmountEntry(minorUnits: r.amountMinorUnits, currencyCode: r.currencyCode)
         draft.amountText = entry.text

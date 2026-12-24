@@ -117,6 +117,7 @@ struct SmartCheckInsView: View {
             Picker("How Often", selection: Binding(get: { settings.frequency }, set: { value in engagement.change { $0.frequency = value } })) {
                 ForEach(EngagementFrequency.allCases) { Text($0.title).tag($0) }
             }
+            .longChoicePicker()
             .accessibilityIdentifier("checkIns.frequency")
             if settings.frequency != .daily {
                 WeekdayPicker(days: Binding(get: { settings.daily.weekdays }, set: { value in engagement.change { $0.daily.weekdays = value } }))

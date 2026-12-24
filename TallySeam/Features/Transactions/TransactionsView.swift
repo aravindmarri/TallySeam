@@ -66,7 +66,9 @@ struct TransactionsView: View {
                 }
             }
             .brandScreen()
-            .navigationTitle("Transactions")
+            // "No Transactions" would be wrong when they can't be read.
+            .unavailable(when: RecordsRead.failed(_transactions.fetchError))
+            .screenTitle("Transactions")
             .searchable(text: $filter.searchText, prompt: "Merchant or title")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

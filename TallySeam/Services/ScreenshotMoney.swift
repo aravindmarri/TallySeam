@@ -213,7 +213,7 @@ enum ScreenshotMoneyScanner {
 
     /// Narrow and thin spaces become plain spaces, and "Rs." becomes "Rs " (same length).
     static func prepared(_ line: String) -> String {
-        let spaced = line.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{2009}", with: " ")
+        let spaced = NumberText.line(line).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{2009}", with: " ")
         let text = NSMutableString(string: spaced)
         for m in rupeeAbbreviation.matches(in: spaced, range: NSRange(location: 0, length: text.length)).reversed() {
             text.replaceCharacters(in: m.range, with: "Rs ")

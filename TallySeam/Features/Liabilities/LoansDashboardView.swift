@@ -124,7 +124,8 @@ struct LoansDashboardView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Loans & Debts")
+        .unavailable(when: RecordsRead.failed($ledger))
+        .screenTitle("Loans & Debts")
         .toolbar {
             Button { showAdd = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Add loan")

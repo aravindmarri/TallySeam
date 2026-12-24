@@ -132,10 +132,11 @@ final class WatchCaptureCenter {
         return result
     }
 
-    /// Delete All Data: waiting captures go too.
-    func reset() {
-        staging.removeAll()
+    /// Delete All Data: waiting captures go too. False when one is still there.
+    @discardableResult
+    func reset() -> Bool {
         waitingCount = 0
+        return staging.removeAll()
     }
 
     /// The draft a capture becomes. An amount is kept only when it fits the currency exactly (no rounding); otherwise

@@ -457,7 +457,7 @@ struct LoanSetupView: View {
         if termText.trimmingCharacters(in: .whitespaces).isEmpty {
             l.termMonths = nil
         } else {
-            guard let t = Int(termText.trimmingCharacters(in: .whitespaces)) else { message = LiabilityError.invalidTerm.errorDescription; return }
+            guard let t = NumberText.wholeNumber(termText) else { message = LiabilityError.invalidTerm.errorDescription; return }
             l.termMonths = t
         }
         l.paymentMethodId = methodId

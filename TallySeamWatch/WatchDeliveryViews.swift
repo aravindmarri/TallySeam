@@ -18,16 +18,17 @@ struct WatchDeliveryView: View {
     var body: some View {
         Group {
             if let item = model.outbox[id] {
-                WatchDeliveryStatus(item: item)
+                WatchDeliveryStatus(item: item) { buttons }
             } else {
-                Text("This payment is no longer on your watch.").font(.footnote).foregroundStyle(WatchTheme.secondary)
-                    .multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    Text("This payment is no longer on your watch.").font(.footnote).foregroundStyle(WatchTheme.secondary)
+                        .multilineTextAlignment(.center)
+                    buttons
+                }
             }
         }
         .padding(.horizontal, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Always on the screen, whatever the watch's size: only the words above scroll.
-        .safeAreaInset(edge: .bottom, spacing: 4) { buttons }
         .navigationTitle("Quick Capture")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -52,14 +53,15 @@ struct WatchDeliveryView: View {
             .minimumScaleFactor(0.8)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 2)
     }
 }
 
-/// What became of a payment. The ring gets smaller, then goes, before the words have to scroll: they say the same.
-struct WatchDeliveryStatus: View {
+/// What became of a payment, and the buttons under it. The ring gets smaller, then goes, before the screen has to scroll:
+/// the words say the same. The buttons scroll with the words, so they never cover them.
+struct WatchDeliveryStatus<Buttons: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let item: WatchOutboxItem
+    @ViewBuilder let buttons: Buttons
 
     private var isDone: Bool { item.state == .inInbox || item.state == .received }
 
@@ -74,15 +76,22 @@ struct WatchDeliveryStatus: View {
     var body: some View {
         let words = WatchDeliveryWords(item)
         ViewThatFits(in: .vertical) {
-            status(words, ring: 56)
-            status(words, ring: 36)
-            status(words, ring: nil)
-            ScrollView { status(words, ring: nil) }
+            page(words, ring: 56)
+            page(words, ring: 36)
+            page(words, ring: nil)
+            ScrollView { page(words, ring: nil).padding(.bottom, 8) }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: item.state)
         // The words, not only the state: a try that failed leaves the state as it was, and brings Try Again.
         .onChange(of: words) { _, now in
             AccessibilityNotification.Announcement("\(now.title). \(now.detail)").post()
+        }
+    }
+
+    private func page(_ words: WatchDeliveryWords, ring size: CGFloat?) -> some View {
+        VStack(spacing: 8) {
+            status(words, ring: size)
+            buttons
         }
     }
 

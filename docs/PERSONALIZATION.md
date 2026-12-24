@@ -30,6 +30,16 @@ passcode succeeded.
 | Hidden amounts, widgets, watch | Their own keys | Settings |
 | Statement dates and reminders | `statementFollowUps.v1` | Settings > Statement Reminders |
 
+**Currency (2.4.1).** A new installation starts with the currency of the iPhone's region: USD, EUR, GBP, CAD, AUD, INR or JPY, and
+USD where TallySeam doesn't have the region's own. That holds when the guide is skipped too. It can be changed in the guide and in
+Settings. A currency that is there already is never changed, whatever the region, and no record is ever converted.
+
+**Cash (2.4.1).** The Cash made by the guide or by quick account setup has one fixed id (`AutomaticCash`). When a backup brings
+another cash account, the guide's Cash is removed if nothing uses it. If records use it, they move to the backup's Cash only when
+that one is just as plain; each keeps an account. An account with its own name is never joined with another, and two accounts
+made by people never are, whatever they are called. Before 2.4.1 the guide's Cash had a new id each time, so it can't be
+recognised on an iPhone that was set up earlier.
+
 There is no new schema version. What is in `UserDefaults` isn't in backups, and Delete All Data removes it.
 
 ## The budget preview

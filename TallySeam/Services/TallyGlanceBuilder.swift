@@ -201,10 +201,12 @@ enum TallyGlanceWriter {
         return today
     }
 
-    /// Delete All Data: the widgets' copy goes too.
-    static func erase(store: TallyGlanceStore = TallyGlanceStore(), watch: WatchBridge = .shared, redraw: () -> Void = redrawWidgets) {
-        store.delete()
+    /// Delete All Data: the widgets' copy goes too. False when it can still be read.
+    @discardableResult
+    static func erase(store: TallyGlanceStore = TallyGlanceStore(), watch: WatchBridge = .shared, redraw: () -> Void = redrawWidgets) -> Bool {
+        let isGone = store.delete()
         watch.erase()
         if store.isAvailable { redraw() }
+        return isGone
     }
 }

@@ -166,7 +166,8 @@ jobs:
 
           folder = os.environ["FOLDER"]
           want = (int(os.environ["WIDTH"]), int(os.environ["HEIGHT"]))
-          expected = ["01-home", "02-transactions", "03-reports", "04-budgets", "05-bills", "06-privacy"]
+          expected = ["01-home", "02-quick-add", "03-daily-allowance", "04-statement", "05-bills", "06-reports",
+                      "07-net-worth", "08-check-ins", "09-family", "10-privacy"]
           source = pathlib.Path("build/attachments")
           out = pathlib.Path("build/screenshots")
           captioned_dir = out / "en-US" / folder

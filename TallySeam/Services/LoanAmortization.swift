@@ -63,10 +63,10 @@ enum AmortizationProblem: Error, Equatable, Sendable {
     case nothingOwed
     case invalidInput
 
-    var message: String {
+    func message(currencyCode: String) -> String {
         switch self {
         case .paymentDoesNotCoverInterest(let interest):
-            "This payment doesn't cover one period's estimated interest (\(interest) in the smallest currency unit), so the balance would not go down."
+            "This payment doesn't cover one period's estimated interest (\(CurrencyMath.format(interest, currencyCode: currencyCode))), so the balance would not go down."
         case .tooLong: "At this payment the loan would take longer than 60 years, so no schedule is shown."
         case .nothingOwed: "Nothing is owed."
         case .invalidInput: "There isn't enough information for an estimate."

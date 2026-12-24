@@ -15,6 +15,12 @@ struct SplitLedgerValue: Hashable, Sendable {
     var linkedTransactionId: UUID?
 }
 
+/// What is left between the user and one person in one currency: positive when the person owes the user.
+struct SplitBalance: Hashable, Sendable {
+    var minorUnits: Int64
+    var currencyCode: String
+}
+
 enum SplitMath {
     /// Splits `total` equally between `count` people. Leftover cents go to the first people, so the
     /// shares always add up to the total exactly. Example: $10.00 by 3 → 3.34, 3.33, 3.33.
@@ -66,6 +72,22 @@ enum SplitMath {
             }
             return r.amountMinorUnits == 0 && (othersShare[r.id] != nil || repaid[r.id] != nil) ? nil : r
         }
+    }
+
+    /// `balances` in every currency something was shared or paid in: `mainCode` first, then the others by code, without those
+    /// that are settled. Amounts in different currencies are never added up.
+    static func openBalances(splits: [SplitShare], ledger: [SplitLedgerValue], transactions: [TransactionRecord],
+                             mainCode: String) -> [UUID: [SplitBalance]] {
+        let shared = Set(splits.map(\.transactionId))
+        let involved = transactions.filter { shared.contains($0.id) }
+        let others = Set(involved.map(\.currencyCode)).union(ledger.map(\.currencyCode)).subtracting([mainCode]).sorted()
+        var open: [UUID: [SplitBalance]] = [:]
+        for code in [mainCode] + others {
+            for (person, amount) in balances(splits: splits, ledger: ledger, transactions: involved, currencyCode: code) where amount != 0 {
+                open[person, default: []].append(SplitBalance(minorUnits: amount, currencyCode: code))
+            }
+        }
+        return open
     }
 
     /// What each person owes the user in `currencyCode` (positive) or the user owes them (negative).

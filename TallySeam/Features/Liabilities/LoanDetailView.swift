@@ -203,7 +203,7 @@ struct LoanDetailView: View {
                         Label("Extra Payment Simulator", systemImage: "slider.horizontal.3")
                     }
                 case .failure(let problem):
-                    Label(problem.message, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    Label(problem.message(currencyCode: loan.currencyCode), systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             } header: {
                 Text("Estimate")
@@ -462,6 +462,7 @@ struct LoanBalanceChartSection: View {
                 .chartFrame(height: 180)
                 .accessibilityLabel("Loan balance over time")
                 .accessibilityValue(summary)
+                .chartMonths((history + future).map(\.date)) { AxisMarks() }
                 if !projected.isEmpty { Toggle("Show estimate", isOn: $showProjection) }
             } header: {
                 Text("Balance Over Time")

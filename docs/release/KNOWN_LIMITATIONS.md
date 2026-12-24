@@ -1,4 +1,4 @@
-# Known limitations in 2.3
+# Known limitations in 2.4.1
 
 None loses data. Where the person could be surprised, the app says so.
 
@@ -11,6 +11,8 @@ None loses data. Where the person could be surprised, the app says so.
 - **A bill saved by an earlier version on a month's last day** (for example February 28) stays on the last day. Edit its due
   date to choose another day.
 - **Deleting a payment** puts the due date back only when that payment had moved it and nothing changed since.
+- **A bill overdue since before this month** is owed in the forecast and listed in Daily Allowance, but not taken off the day's share
+  until it is paid: most such bills were paid and not marked.
 - A tapped reminder opens its bill only when no other screen is open over TallySeam; otherwise the app just opens.
 
 ## Budgets and money
@@ -19,6 +21,9 @@ None loses data. Where the person could be surprised, the app says so.
 - Net worth uses cash and bank balances from the latest check-in. Blank balances are saved as 0, after saying so.
 - Daily Tally shows what was recorded, so money lent appears there as spent; reports don't count it.
 - Finish Later does not keep "Counts in" another month. Set it again when finishing.
+- What someone owes you in another currency is shown, but Settle Up records only your main currency.
+- Subscriptions lists only your main currency, and says so. Bills lists them all.
+- A CSV date without separators is read only as year, month, day (20240131). Other orders would be a guess, so they are shown as not read.
 - There is no yearly budget. Home's year adds up the monthly limits.
 - A holding's price is what was typed last, with its date. TallySeam never looks prices up.
 - Check Records compares records with each other. It can't know whether a balance matches the lender's, and it corrects nothing
@@ -27,10 +32,13 @@ None loses data. Where the person could be surprised, the app says so.
 ## App
 
 - **With the app lock on, leaving TallySeam clears an entry that isn't saved.** The setting says so. Finish Later keeps it.
+- A new installation starts with the currency of the iPhone's region when it is one of the seven TallySeam offers for this, else with US dollars.
+  Settings changes it. An update never changes it.
+- Two cash accounts that a person made are never joined by a restore, even with the same name.
 - Closing TallySeam in the middle of an entry loses that entry.
 - After a flight, days follow the new time zone once TallySeam has been closed and opened again. Stored times are right.
 - Currency, appearance, the first day of the week, Month or Year on Home, app lock, hidden amounts, reminder, Smart Check-Ins,
-  widget and Apple Watch settings are not in a backup.
+  widget and Apple Watch settings are not in a backup. Your name, goals and statement reminders aren't either.
 - The daily reminder is planned for a week at a time. Without opening TallySeam for a week, it stops.
 - A reminder can't know what happened after TallySeam was last open, so its words stay general.
 - iPhone only, portrait. The Apple Watch app needs the iPhone app.
@@ -56,8 +64,9 @@ None loses data. Where the person could be surprised, the app says so.
 
 ## Size
 
-- Tests time the work behind each screen up to 50,000 transactions. At that size Home and Catch-Up need two to three seconds
-  of work after a save, and search recalculates on each key. At 1,000 transactions both are well under a second.
-- Matching a statement with hundreds of lines pauses the screen for about a second. A very large restore does too.
+- Tests time the work behind each screen up to 50,000 transactions: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). Up to 1,000, everything is quick.
+- **From about 10,000 transactions** Home needs nearly a second after a save, at 50,000 about 4 seconds. Matching a long statement runs
+  in the background with progress; saving its lines at the end still holds the screen for a moment.
+- A very large restore stops the screen for a few seconds too.
 
-At the largest text sizes, charts keep their height, so their labels are crowded; the table under each chart has the values.
+At the largest text sizes charts show fewer labels; the table under each chart has every value.

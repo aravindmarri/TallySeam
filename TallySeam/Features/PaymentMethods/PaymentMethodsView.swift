@@ -30,7 +30,7 @@ struct PaymentMethodsView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Payment Methods")
+        .screenTitle("Payment Methods")
         .toolbar {
             Menu {
                 Button { editing = .new } label: { Label("Add One", systemImage: "plus") }

@@ -188,6 +188,153 @@ final class TallyDailyAllowanceTests: XCTestCase {
         XCTAssertEqual(carried.steps.first { $0.kind == .rollover }?.label, "Left over from last month")
     }
 
+    // MARK: Paying a bill (RA-24)
+
+    private func payment(_ amount: Int64, _ date: Date, currency: String = "USD") -> TransactionRecord {
+        TransactionRecord(transactionDate: date, amountMinorUnits: amount, currencyCode: currency, title: "Synthetic", transactionType: .expense,
+                          recurringBillId: UUID())
+    }
+
+    func testPayingABillThatWasSetAsideChangesNothingForToday() {
+        // $3,100 budget, a $1,000 bill due on the 20th, $20 of ordinary spending today.
+        let coffee = record(2_000, at(3, 10, 9))
+        let before = evaluate(records: [coffee], bills: [bill("Rent", 100_000, due: at(3, 20))])
+        let after = evaluate(records: [coffee, payment(100_000, at(3, 10, 14))], bills: [bill("Rent", 100_000, due: at(4, 20))])
+        XCTAssertEqual(before.availableMinorUnits, 210_000)
+        XCTAssertEqual(after.availableMinorUnits, 210_000, "the reserve goes and the payment comes, once")
+        XCTAssertEqual(after.dailyAllowanceMinorUnits, before.dailyAllowanceMinorUnits)
+        XCTAssertEqual(after.leftTodayMinorUnits, before.leftTodayMinorUnits)
+        XCTAssertEqual(after.status, .onTrack)
+        XCTAssertEqual(after.spentTodayMinorUnits, 2_000)
+        XCTAssertEqual(after.billsPaidTodayMinorUnits, 100_000)
+        XCTAssertEqual(after.spentThisMonthMinorUnits, 102_000, "the month still has every cent")
+        XCTAssertEqual(after.steps.first { $0.kind == .billsPaidToday }?.value, -100_000)
+        // And tomorrow nothing jumps: the payment only moves from "paid today" to "spent before today".
+        let tomorrow = evaluate(records: [coffee, payment(100_000, at(3, 10, 14))], bills: [bill("Rent", 100_000, due: at(4, 20))], now: at(3, 11))
+        XCTAssertEqual(tomorrow.availableMinorUnits, 208_000)
+        XCTAssertEqual(tomorrow.billsPaidTodayMinorUnits, 0)
+        XCTAssertNil(tomorrow.steps.first { $0.kind == .billsPaidToday })
+    }
+
+    func testADifferentAmountIsSpreadOverTheDaysLeft() {
+        let next = [bill("Power", 10_000, due: at(4, 12))]
+        let more = evaluate(records: [payment(12_200, at(3, 10))], bills: next), less = evaluate(records: [payment(7_800, at(3, 10))], bills: next)
+        let asExpected = evaluate(bills: [bill("Power", 10_000, due: at(3, 12))])
+        XCTAssertEqual(asExpected.dailyAllowanceMinorUnits, 13_636)
+        XCTAssertEqual(more.dailyAllowanceMinorUnits, 13_536, "22.00 more is 1.00 a day over 22 days")
+        XCTAssertEqual(less.dailyAllowanceMinorUnits, 13_736)
+        XCTAssertEqual(more.leftTodayMinorUnits, 13_536)
+    }
+
+    func testLateEarlyVariableAndNextMonthsBillsNeverMakeTodayLookOverspent() {
+        for (title, nextDue, expected) in [("overdue this month", at(4, 5), Int64?.some(150_000)), ("overdue from February", at(3, 28), 150_000),
+                                           ("April's, paid early", at(5, 1), 150_000), ("no expected amount", at(4, 10), nil)] {
+            let r = evaluate(records: [payment(150_000, at(3, 10))], bills: [bill("Rent", expected, due: nextDue)])
+            XCTAssertEqual(r.spentTodayMinorUnits, 0, title)
+            XCTAssertEqual(r.leftTodayMinorUnits, r.dailyAllowanceMinorUnits, title)
+            XCTAssertEqual(r.status, .onTrack, title)
+            XCTAssertEqual(r.spentThisMonthMinorUnits, 150_000, title)
+        }
+    }
+
+    func testSeveralBillsOnOneDay() {
+        let before = evaluate(bills: [bill("Rent", 100_000, due: at(3, 10)), bill("Phone", 6_000, due: at(3, 9)), bill("Video", 1_600, due: at(3, 25))])
+        let after = evaluate(records: [payment(100_000, at(3, 10)), payment(6_000, at(3, 10))],
+                             bills: [bill("Rent", 100_000, due: at(4, 10)), bill("Phone", 6_000, due: at(4, 9)), bill("Video", 1_600, due: at(3, 25))])
+        XCTAssertEqual(after.billsPaidTodayMinorUnits, 106_000)
+        XCTAssertEqual(after.billsMinorUnits, 1_600)
+        XCTAssertEqual(after.dailyAllowanceMinorUnits, before.dailyAllowanceMinorUnits)
+    }
+
+    func testAWeeklySubscriptionReleasesOnlyThePeriodThatWasPaid() {
+        let before = evaluate(bills: [bill("Class", 2_500, due: at(3, 10), rule: .weekly)])
+        let after = evaluate(records: [payment(2_500, at(3, 10))], bills: [bill("Class", 2_500, due: at(3, 17), rule: .weekly)])
+        XCTAssertEqual(before.billsMinorUnits, 10_000)
+        XCTAssertEqual(after.billsMinorUnits, 7_500)
+        XCTAssertEqual(after.leftTodayMinorUnits, before.leftTodayMinorUnits)
+    }
+
+    func testWithoutBillsSetAsideAPaymentIsOrdinarySpending() {
+        let r = evaluate(records: [payment(100_000, at(3, 10))], bills: [bill("Rent", 100_000, due: at(4, 20))], includeBills: false)
+        XCTAssertEqual(r.spentTodayMinorUnits, 100_000)
+        XCTAssertEqual(r.billsPaidTodayMinorUnits, 0)
+        XCTAssertEqual(r.status, .overToday, "nothing was set aside for it")
+    }
+
+    func testAPaymentInAnotherCurrencyBelongsToThatCurrency() {
+        let abroad = payment(9_000, at(3, 10), currency: "EUR")
+        let usd = evaluate(records: [abroad]), eur = evaluate(budget: 100_000, records: [abroad], currency: "EUR")
+        XCTAssertEqual(usd.billsPaidTodayMinorUnits, 0)
+        XCTAssertEqual(usd.availableMinorUnits, 310_000)
+        XCTAssertEqual(eur.billsPaidTodayMinorUnits, 9_000)
+        XCTAssertEqual(eur.leftTodayMinorUnits, 4_136)
+    }
+
+    func testRentPaidOnTheLastDayOfTheMonth() {
+        let r = evaluate(records: [record(200_000, at(3, 5)), payment(100_000, at(3, 31, 22))], bills: [bill("Rent", 100_000, due: at(4, 30))], now: at(3, 31, 23))
+        XCTAssertEqual(r.availableMinorUnits, 10_000)
+        XCTAssertEqual(r.leftTodayMinorUnits, 10_000)
+        let april = evaluate(records: [record(200_000, at(3, 5)), payment(100_000, at(3, 31, 22))], bills: [bill("Rent", 100_000, due: at(4, 30))], now: at(4, 1))
+        XCTAssertEqual(april.spentBeforeTodayMinorUnits, 0)
+        XCTAssertEqual(april.billsMinorUnits, 100_000, "April's rent is set aside from the first day")
+    }
+
+    func testABillThatDoesNotFitTheBudgetStillSaysSo() {
+        let r = evaluate(budget: 90_000, records: [payment(100_000, at(3, 10))])
+        XCTAssertEqual(r.availableMinorUnits, -10_000)
+        XCTAssertEqual(r.status, .budgetUsedUp)
+    }
+
+    func testThePaceLeavesBillsOut() throws {
+        let r = evaluate(records: [record(9_000, at(3, 2)), payment(150_000, at(3, 3)), payment(20_000, at(3, 10))], bills: [bill("Phone", 5_000, due: at(3, 25))])
+        let p = try XCTUnwrap(r.projection)
+        XCTAssertEqual(p.averagePerDayMinorUnits, 1_000, "90.00 in nine days; rent isn't paid every day")
+        XCTAssertEqual(p.projectedMonthMinorUnits, 159_000 + 22 * 1_000 + 20_000 + 5_000)
+    }
+
+    /// The same through the store: pay, change, delete, unlink, and the glance widgets and the watch get.
+    func testPayingEditingAndDeletingThroughTheStore() throws {
+        let s = try makeStore()
+        try s.persistence.seedDefaultsIfNeeded()
+        s.context.insert(Budget(categoryId: nil, amountMinorUnits: 310_000, currencyCode: "USD", effectiveStartMonth: at(3, 1, 0)))
+        let bills = BillRepository(context: s.context, calendar: calendar), transactions = TransactionRepository(context: s.context)
+        var draft = BillDraft(currencyCode: "USD", nextDueDate: at(3, 20))
+        draft.title = "Rent"; draft.amountText = "1000"
+        let rent = try bills.save(draft, now: now)
+        func report(_ now: Date? = nil) throws -> DailyAllowanceReport {
+            let reports = try DailyAllowanceLoader.reports(context: s.context, records: try DailyAllowanceLoader.personalRecords(context: s.context),
+                                                           preferredCurrency: "USD", now: now ?? self.now, calendar: calendar,
+                                                           preferences: AllowancePreferences(defaults: UserDefaults(suiteName: "allowance-\(UUID().uuidString)")!))
+            return try XCTUnwrap(reports.first)
+        }
+        let before = try report()
+        XCTAssertEqual(before.dailyAllowanceMinorUnits, 9_545, "210,000 / 22")
+        let paid = try bills.markPaid(billId: rent.id, payment: .newTransaction(amountMinorUnits: 100_000, date: now, paymentMethodId: nil), now: now)
+        let after = try report()
+        XCTAssertEqual(after.leftTodayMinorUnits, before.leftTodayMinorUnits)
+        XCTAssertEqual(after.billsPaidTodayMinorUnits, 100_000)
+        let glance = TallyGlanceBuilder.make(now: now, calendar: calendar, appLockOn: false, amountsShown: true, allowance: after, rings: nil, inboxCount: nil)
+        XCTAssertEqual(glance.allowance?.leftTodayMinorUnits, 9_545)
+        XCTAssertEqual(glance.allowance?.status, "onTrack")
+
+        var edited = TransactionDraft(editing: paid)
+        edited.amountText = "1220"
+        try transactions.save(edited, categoryKinds: [:], now: now)
+        XCTAssertEqual(try report().leftTodayMinorUnits, 8_545, "220.00 more over 22 days")
+
+        try transactions.delete(id: paid.id)
+        let deleted = try report()
+        XCTAssertEqual(deleted.billsPaidTodayMinorUnits, 0)
+        XCTAssertEqual(deleted.billsMinorUnits, 100_000, "due again, so set aside again")
+        XCTAssertEqual(deleted.leftTodayMinorUnits, before.leftTodayMinorUnits)
+
+        // A smaller payment, once confirmed, finishes the period: the rest is released.
+        try bills.markPaid(billId: rent.id, payment: .newTransaction(amountMinorUnits: 40_000, date: now, paymentMethodId: nil), allowing: [.amount], now: now)
+        let partly = try report()
+        XCTAssertEqual(partly.billsMinorUnits, 0)
+        XCTAssertEqual(partly.availableMinorUnits, 270_000)
+    }
+
     func testAUsedUpBudgetNeverShowsANegativeAllowance() {
         let r = evaluate(budget: 10_000, records: [record(12_000, at(3, 2)), record(500, at(3, 10, 8))])
         XCTAssertEqual(r.availableMinorUnits, -2_000)

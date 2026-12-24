@@ -379,9 +379,11 @@ struct ParsedStatementLine: Identifiable, Equatable, Sendable {
 struct StatementParseIssue: Identifiable, Equatable, Sendable {
     var id = UUID()
     var page: Int
+    /// 0 when the whole page couldn't be read.
     var line: Int
     var text: String
     var reason: String
+    var isWholePage: Bool { line == 0 }
 }
 
 struct StatementParseResult: Equatable, Sendable {
@@ -446,9 +448,12 @@ enum StatementLineParser {
     /// closest to (and not long after) the period end, so December lines in a January statement
     /// get the previous year.
     static func resolve(_ p: DateParts, periodEnd: Date, calendar: Calendar) -> Date? {
+        // The printed day is a Gregorian one, so it is checked in that calendar too: an iPhone set to the Islamic or Persian
+        // calendar gives the same date another day number, and every line would be refused.
+        let printed = calendar.forStoredYears
         func make(_ y: Int) -> Date? {
-            guard let d = calendar.forStoredYears.date(from: DateComponents(year: y, month: p.month, day: p.day, hour: 12)),
-                  calendar.component(.day, from: d) == p.day else { return nil }
+            guard let d = printed.date(from: DateComponents(year: y, month: p.month, day: p.day, hour: 12)),
+                  printed.component(.day, from: d) == p.day else { return nil }
             return d
         }
         if let y = p.year {
@@ -456,7 +461,7 @@ enum StatementLineParser {
             guard (1900...2200).contains(y) else { return nil }
             return make(y)
         }
-        let endYear = calendar.forStoredYears.component(.year, from: periodEnd)
+        let endYear = printed.component(.year, from: periodEnd)
         guard let d = make(endYear) else { return make(endYear - 1) }   // Feb 29 in a non-leap end year
         if let limit = calendar.date(byAdding: .day, value: 31, to: periodEnd), d > limit { return make(endYear - 1) }
         return d
@@ -544,7 +549,10 @@ enum StatementLineParser {
         let isCard = kind == .creditCardStatement
         let periodEnd = header.periodEnd ?? referenceDate
         var lines: [ParsedStatementLine] = []
-        var issues: [StatementParseIssue] = []
+        // A page that couldn't be read may hold transactions, so the statement never counts as complete without it.
+        var issues = text.unreadPages.map {
+            StatementParseIssue(page: $0 + 1, line: 0, text: "Page \($0 + 1)", reason: "The whole page couldn't be read")
+        }
 
         for page in text.pages {
             var section: StatementDirection? = nil
@@ -736,6 +744,10 @@ enum StatementLineParser {
         -> (StatementDirection, ParseConfidence, String?) {
         if t.isCreditMarked { return (.moneyIn, .high, nil) }
         if t.isDebitMarked { return (.moneyOut, .high, nil) }
+        // A minus among a card's purchases takes money off what was spent: a return or a credit.
+        if isCard, t.isNegative, section == .moneyOut {
+            return (.moneyIn, .medium, "Printed with a minus among the purchases, so it was read as a refund or credit")
+        }
         if let section { return (section, .high, nil) }
         if t.isNegative { return (isCard ? .moneyIn : .moneyOut, .high, nil) }
         if isCard { return (.moneyOut, .high, nil) }

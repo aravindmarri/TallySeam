@@ -39,4 +39,10 @@ struct FullLedger: DynamicProperty {
         LiabilityRepository.ledger(loans: loans, events: events, rateChanges: rateChanges, payments: payments, debts: debts,
                                    debtEntries: debtEntries, classifications: classifications, transactions: transactions)
     }
+
+    /// Why it couldn't be read, when it couldn't. The ledger is then empty or a part of what is saved.
+    var projectedValue: (any Error)? {
+        _loans.fetchError ?? _events.fetchError ?? _rateChanges.fetchError ?? _payments.fetchError ?? _debts.fetchError
+            ?? _debtEntries.fetchError ?? _classifications.fetchError ?? _transactions.fetchError
+    }
 }

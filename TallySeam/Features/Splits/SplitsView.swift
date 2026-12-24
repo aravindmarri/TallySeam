@@ -113,8 +113,8 @@ struct SplitsView: View {
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
     var body: some View {
-        let balances = SplitMath.balances(splits: shares.map(\.value), ledger: ledger.map(\.value),
-                                          transactions: transactions.map(\.record), currencyCode: currency)
+        let balances = SplitMath.openBalances(splits: shares.map(\.value), ledger: ledger.map(\.value),
+                                              transactions: transactions.map(\.record), mainCode: currency)
         BrandList {
             Section {
                 Text("Split an expense from its transaction screen. Only your share counts in reports and budgets, and money paid back to you isn't counted as income.")
@@ -123,11 +123,17 @@ struct SplitsView: View {
             Section("People") {
                 ForEach(people.filter(\.isActive)) { p in
                     NavigationLink { SplitPersonView(personID: p.id) } label: {
-                        HStack {
+                        AdaptiveRow {
                             Label(p.name, systemImage: "person.crop.circle")
-                            Spacer()
-                            Text(balanceLabel(balances[p.id] ?? 0)).font(.subheadline.monospacedDigit())
-                                .foregroundStyle(BalanceText.color(balances[p.id] ?? 0))
+                        } trailing: {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                let open = balances[p.id] ?? []
+                                if open.isEmpty { Text("settled").foregroundStyle(BalanceText.color(0)) }
+                                ForEach(open, id: \.currencyCode) { b in
+                                    Text(balanceLabel(b)).foregroundStyle(BalanceText.color(b.minorUnits))
+                                }
+                            }
+                            .font(.subheadline.monospacedDigit())
                         }
                     }
                 }
@@ -143,6 +149,7 @@ struct SplitsView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: RecordsRead.failed(_people.fetchError, _shares.fetchError, _ledger.fetchError, _transactions.fetchError))
         .navigationTitle("Splits")
         .sheet(item: $paymentRoute) { SplitPaymentView(route: $0) }
         .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -150,8 +157,8 @@ struct SplitsView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
-    private func balanceLabel(_ b: Int64) -> String {
-        b > 0 ? "owes you \(b.money(currency))" : (b < 0 ? "you owe \(b.magnitudeClamped.money(currency))" : "settled")
+    private func balanceLabel(_ b: SplitBalance) -> String {
+        b.minorUnits > 0 ? "owes you \(b.minorUnits.money(b.currencyCode))" : "you owe \(b.minorUnits.magnitudeClamped.money(b.currencyCode))"
     }
 
     private func addPerson() {
@@ -195,12 +202,14 @@ struct SplitPersonView: View {
         let mine = shares.filter { $0.personId == p.id }
         let entries = ledger.filter { $0.personId == p.id }
         let byId = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let balance = SplitMath.balances(splits: mine.map(\.value), ledger: entries.map(\.value),
-                                         transactions: transactions.map(\.record), currencyCode: currency)[p.id] ?? 0
+        let open = SplitMath.openBalances(splits: mine.map(\.value), ledger: entries.map(\.value),
+                                          transactions: transactions.map(\.record), mainCode: currency)[p.id] ?? []
         return BrandList {
             Section {
-                Text(BalanceText.text(p.name, balance, currency))
-                    .font(.title3.weight(.semibold)).foregroundStyle(BalanceText.color(balance))
+                ForEach(open.isEmpty ? [SplitBalance(minorUnits: 0, currencyCode: currency)] : open, id: \.currencyCode) { b in
+                    Text(BalanceText.text(p.name, b.minorUnits, b.currencyCode))
+                        .font(.title3.weight(.semibold)).foregroundStyle(BalanceText.color(b.minorUnits))
+                }
                 Button { paymentRoute = .new(personId: p.id) } label: { Label("Record a Payment or IOU", systemImage: "arrow.left.arrow.right") }
             }
             Section("Shared Expenses") {
@@ -427,6 +436,11 @@ struct SplitEditorView: View {
         return SplitMath.sharesFit(Array(out.values), within: transaction.amountMinorUnits) ? out : nil
     }
 
+    /// An empty or unreadable amount isn't too much money.
+    private var lacksAnAmount: Bool {
+        !equal && chosen.contains { CurrencyMath.parseTyped(customText[$0.id] ?? "", currencyCode: code) == nil }
+    }
+
     var body: some View {
         NavigationStack {
             BrandForm {
@@ -474,7 +488,7 @@ struct SplitEditorView: View {
                             LabeledContent("Your share", value: SplitMath.myShare(amount: transaction.amountMinorUnits, others: Array(s.values)).money(code))
                                 .fontWeight(.semibold)
                         } else {
-                            Text("Other people's shares add up to more than the total.").font(.footnote).foregroundStyle(Theme.expense)
+                            Text(lacksAnAmount ? "Enter an amount for each person." : "Other people's shares add up to more than the total.").font(.footnote).foregroundStyle(Theme.expense)
                         }
                     } footer: {
                         Text("Only your share counts in reports and budgets. The full amount stays on the transaction so it still matches your statement.")
@@ -487,7 +501,7 @@ struct SplitEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(shares == nil) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(shares == nil || !loaded) }
             }
             .onAppear(perform: load)
             .alert("Couldn't Save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -508,8 +522,15 @@ struct SplitEditorView: View {
     /// Opens an existing split as custom amounts so nothing shifts by a cent.
     private func load() {
         guard !loaded else { return }
+        let existing: [TransactionSplit]
+        do {
+            existing = try app.splits.shares(for: transaction.id)
+        } catch {
+            // Without the saved split, Save would replace it unseen. Save stays off.
+            errorMessage = "The split saved for this expense can't be read right now, so it can't be changed. Try again later."
+            return
+        }
         loaded = true
-        let existing = (try? app.splits.shares(for: transaction.id)) ?? []
         guard !existing.isEmpty else { return }
         selected = Set(existing.map(\.personId))
         equal = false

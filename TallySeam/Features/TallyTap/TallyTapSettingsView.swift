@@ -59,7 +59,7 @@ struct TallyTapSettingsView: View {
                 Section {
                     Label(waiting == 1 ? "1 capture is waiting to be saved." : "\(waiting) captures are waiting to be saved.", systemImage: "clock")
                 } footer: {
-                    Text("Captures wait in memory until TallySeam is unlocked, then become drafts. If TallySeam closes first, they are lost: record those payments by hand.")
+                    Text("Captures wait on this iPhone until TallySeam is unlocked, then become drafts. One that waits longer than 7 days is deleted: record that payment by hand.")
                 }
             }
             Section("Help") {
@@ -240,7 +240,7 @@ struct TallyTapTroubleshootingView: View {
                          text: "The action received no amount or merchant it could use, a currency TallySeam doesn't support, or a currency code that disagrees with the amount's symbol. Check which Shortcut Input fields go into the action."),
         TallyTapHelpLine(key: "\u{201C}Payment capture couldn't be saved.\u{201D}", text: "Too many captures were waiting. Open and unlock TallySeam so they are saved, then try again."),
         TallyTapHelpLine(key: "A capture never appeared",
-                         text: "Captures wait in memory until TallySeam is unlocked. If TallySeam was closed before that, the capture is gone: record the payment by hand."),
+                         text: "Unlock TallySeam: waiting captures become drafts then. One older than 7 days is not kept: record that payment by hand."),
         TallyTapHelpLine(key: "The amount is different from my card statement", text: "Tips, holds and currency conversion can change the final amount. Correct it in the review before you confirm."),
         TallyTapHelpLine(key: "The same payment appears twice",
                          text: "An automation can run more than once. The review shows the other entry as a possible match: discard the extra draft. Two real payments with the same amount are fine."),

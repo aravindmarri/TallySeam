@@ -89,6 +89,44 @@ private struct TitleLine: ViewModifier {
     func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? 3 : 1) }
 }
 
+/// The title of a screen that starts with a large title. A large title has one line: at the accessibility text sizes a longer
+/// one ended in "…" ("Achieveme…"). There it goes into the bar, where all of it fits, and holding it shows it large.
+private struct ScreenTitle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let title: String
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(ScreenTitleRules.fitsLarge(title, isAccessibilitySize: typeSize.isAccessibilitySize) ? .automatic : .inline)
+    }
+}
+
+/// A choice in a form whose names are long. At the accessibility text sizes the chosen name was cut in the middle
+/// ("Sele…Days"), so there every choice has a row of its own.
+private struct LongChoicePicker: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize { content.pickerStyle(.inline) } else { content.pickerStyle(.menu) }
+    }
+}
+
 extension View {
+    func screenTitle(_ title: String) -> some View { modifier(ScreenTitle(title: title)) }
+
+    func longChoicePicker() -> some View { modifier(LongChoicePicker()) }
+
     func titleLine() -> some View { modifier(TitleLine()) }
+}
+
+/// Buttons side by side, and one under the other at the largest text sizes, where half a row breaks every word.
+struct ButtonRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout { content }
+    }
 }

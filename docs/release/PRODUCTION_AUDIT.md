@@ -1,569 +1,182 @@
-# Production audit: 2.2, for release 2.2.2
+# Production audit: 2.4, for release 2.4.1
 
-Audited: `main` at `39908e98f4a6f529a1bf492cfb79a5b242e9263e` (tag `v2.2`, schema 14.0.0), 22 December 2026.
-Corrections: branch `release/2.2-production-audit`, version 2.2.2, no database change.
+Audited: `main` at `72acd944813e70b56560bc9b419a7dceb4be94f0` (tag `v2.4`, schema 14.0.0), 24 December 2026.
+Corrections: version 2.4.1, no database change. The first part of this page is the audit; "Settled after the audit" is the work that followed. **`v2.4` does not contain them.**
+The audit before this one is [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md). Its results are history, not evidence for 2.4.
 
 ## How it was checked
 
-- Six independent reviews of the code: money, saved data, bills and journeys, screens and accessibility, speed, privacy and the App Store.
-- A reference ledger worked out by a separate program ([FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md)).
-- The app's own tests on the simulator, new tests for each confirmed defect, and simulator screenshots.
-- "Read" means the code was followed by hand. Nothing here was run on a physical iPhone.
-
-| Severity | Found | Fixed in 2.2.2 | Left |
-|---|---|---|---|
-| P0 | 1 | 1 | None |
-| P1 | 16 | 15 | PA-01 |
-| P2 | 40 | 34 | FIN-06, UX-12, PERF-03, PERF-04, PERF-06, PERF-08 |
-| P3 | 19 | 8 | FIN-08, QA-14, PER-10, UX-14, UX-15, UX-16, UX-17, PERF-09, PERF-10, PA-12, PA-13 |
-
-P0: loss of data in ordinary use. P1: must be right before release. P2: should be right. P3: small.
-
-## Findings
-
-### PER-01 · P0 · Some edits to lent or borrowed money made later backups impossible to restore
-
-- **Feature:** Loans & Debts, Backup. **Where:** `Services/LiabilityRepository.swift` (update, delete entry, transaction edits), `Services/LiabilityBackup.swift`
-- **Steps:** Lend 100.00, record 80.00 repaid, edit the amount lent to 50.00, export a backup, import it on a new iPhone. Three more edits led to the same state: deleting an added amount, moving the linked transaction past the due date, changing the currency.
-- **Expected:** The edit is refused, or the backup restores. **Actual in 2.2:** The edit was saved and the app said the backup was saved. Restore refused the whole file.
-- **Cause:** Editing did not enforce the rules that restore checks, and restore is all or nothing. **Effect:** Everything in the backup was unreachable, not only the debt. Permanent if the iPhone was lost.
-- **Correction:** The edits are refused with a reason. Restore accepts such debts, so backups already made by 2.0 to 2.2 open. Export checks its own file and warns.
-- **Test:** `ReleaseIntegrityTests`: four edit tests and `testABackupWrittenWithAnOverpaidDebtStillOpens`. **Status:** Fixed
-
-### FIN-01 · P1 · A split settlement received in Quick Add counted as income
-
-- **Feature:** Quick Add, Splits. **Where:** `Services/MoneyMovement.swift`
-- **Steps:** Split 100.00 with Alex; record Alex's 50.00 as Income, Split settlement.
-- **Expected:** Income 0, Alex owes 0. **Actual in 2.2:** Income 50.00, Alex still owes 50.00.
-- **Cause:** The purpose was a label only; Settle Up decides the balance. **Effect:** Income and the balance owed were wrong.
-- **Correction:** The purpose is no longer offered for money received. Settle Up records it.
-- **Test:** `MoneyMovementTests`. **Status:** Fixed
-
-### FIN-02 · P1 · An expense already reduced by a loan or a reimbursement could also be split
-
-- **Feature:** Splits. **Where:** `Services/SplitRepository.swift`
-- **Steps:** Split a 662.77 loan payment whose interest is 100.00.
-- **Expected:** Refused. **Actual in 2.2:** Spending rose from 100.00 to 331.39.
-- **Cause:** Only the opposite order was guarded. **Effect:** Wrong spending in every report.
-- **Correction:** Splitting is refused with a reason. Removing a split is always allowed.
-- **Test:** `ReleaseIntegrityTests.testALoanPaymentOrAReimbursedExpenseCannotBeSplit`. **Status:** Fixed
-
-### PER-02 · P1 · Restore put an old split back on a transaction already on the iPhone
-
-- **Feature:** Restore. **Where:** `Services/SplitRepository.swift`
-- **Steps:** Export, remove a split, edit the expense, import.
-- **Expected:** Existing data is unchanged. **Actual in 2.2:** The old split returned with its old amounts.
-- **Cause:** Splits were restored without checking who added the transaction. **Effect:** A balance owed that no longer exists.
-- **Correction:** Splits are restored only for transactions added by that restore.
-- **Test:** `ReleaseIntegrityTests.testRestoringNeverPutsAnOldSplitBack`. **Status:** Fixed
-
-### PER-03 · P1 · A card tracked as a loan was lost on restore when its payment method had been deleted
-
-- **Feature:** Restore, Loans. **Where:** `Services/ReferenceDataRepository.swift`, `Services/LiabilityBackup.swift`
-- **Steps:** Track a card as a loan, delete the card, export, import on a new iPhone.
-- **Expected:** The loan is restored. **Actual in 2.2:** The loan and its history were skipped.
-- **Cause:** Deleting left a dangling reference; restore refused it. **Effect:** A debt disappeared.
-- **Correction:** Deleting clears the reference; restore clears an unknown card and keeps the loan.
-- **Test:** `ReleaseIntegrityTests.testACardLoanSurvivesTheDeletionOfItsCard`. **Status:** Fixed
-
-### PER-04 · P1 · A monthly check-in on the Japanese calendar made the backup impossible to restore
-
-- **Feature:** Check-in, Backup. **Where:** `Services/InvestmentCalculations.swift`, `Utilities/DateUtilities.swift`
-- **Steps:** Set the iPhone calendar to Japanese, check in, export, import.
-- **Expected:** The backup restores. **Actual in 2.2:** The month was stored as year 8, and restore refused the file.
-- **Cause:** Stored months used the device's calendar. **Effect:** Same data-loss class as PER-01, for few people.
-- **Correction:** Stored months are Gregorian on every calendar.
-- **Test:** `ReleaseIntegrityTests.testStoredMonthsAndExportsIgnoreTheDeviceCalendar`. **Status:** Fixed
-
-### PER-05 · P1 · A failed save could be written later, so a retry saved twice
-
-- **Feature:** Splits, investments, budgets, categories, settings. **Where:** Every repository without a rollback (also reported as PERF-02)
-- **Steps:** Fill the storage, record a settle-up, see the error, free space, record it again.
-- **Expected:** One entry. **Actual in 2.2:** Two entries.
-- **Cause:** The failed change stayed pending in the shared context. **Effect:** Duplicated money after a rare error.
-- **Correction:** One shared `saveOrRollBack()` used by every save.
-- **Test:** Existing repository tests. A failing disk was not reproduced; the fix was read, not observed. **Status:** Fixed
-
-### PER-06 · P1 · The update from 2.0 and 2.1 had no migration test
-
-- **Feature:** Migration. **Where:** `Tests/`
-- **Steps:** Search the tests for schema 12 and 13 stores.
-- **Expected:** Every upgrade is tested. **Actual in 2.2:** None existed.
-- **Cause:** Missing tests; no defect was found. **Effect:** The update most people will take was unproven.
-- **Correction:** Tests write 12.0.0 and 13.0.0 stores with loans, debts, bills and drafts and open them in the current version. A damaged store is shown to be left untouched.
-- **Test:** `ReleaseMigrationTests` (4). **Status:** Fixed
-
-### QA-01 · P1 · Choosing another bill kept the first bill's amount and name
-
-- **Feature:** Quick Add, full editor. **Where:** `Features/QuickCapture/QuickCaptureModel.swift`, `TransactionEditorView.swift`
-- **Steps:** Quick Add, Bill, Already Set Up, change Rent to Phone.
-- **Expected:** 60.00, Phone. **Actual in 2.2:** 1,500.00 named Rent, recorded against Phone.
-- **Cause:** The form could not tell its own values from typed ones. **Effect:** A wrong payment on a wrong bill.
-- **Correction:** Values the form filled in are replaced; typed ones stay.
-- **Test:** `ReleaseRegressionTests.testChoosingAnotherBill…`. **Status:** Fixed
-
-### QA-02 · P1 · A one-time bill stayed finished after its payment was deleted
-
-- **Feature:** Bills. **Where:** `Services/TransactionRepository.swift`, `BillRepository.swift`
-- **Steps:** Pay a one-time bill, delete the payment.
-- **Expected:** Owed again. **Actual in 2.2:** Finished, no reminder.
-- **Cause:** Deleting did not look at the bill. **Effect:** A forgotten bill.
-- **Correction:** Deleting makes it owed again.
-- **Test:** `ReleaseRegressionTests.testDeletingAOneTimeBillsPayment…`. **Status:** Fixed
-
-### QA-03 · P1 · Deleting a bill's latest payment skipped a month
-
-- **Feature:** Bills. **Where:** `Services/BillRepository.swift`
-- **Steps:** Bill due Dec 28: pay, delete, pay again.
-- **Expected:** Next due Jan 28. **Actual in 2.2:** Next due Feb 28 with one payment.
-- **Cause:** The due date stayed where the deleted payment had moved it. **Effect:** A missed bill.
-- **Correction:** The due date goes back when that payment had moved it. The delete question says so. Nothing is guessed when the schedule changed since.
-- **Test:** `ReleaseRegressionTests`, `ReleaseIntegrityTests.testDeletingAnOlderPaymentLeavesTheDueDate`. **Status:** Fixed
-
-### UX-01 · P1 · Paying a bill raised the forecast
-
-- **Feature:** Cash-Flow Forecast. **Where:** `Services/SavingsPlan.swift`
-- **Steps:** Open the forecast before and after paying this month's rent.
-- **Expected:** The same projection. **Actual in 2.2:** The balance rose by the rent, in every month.
-- **Cause:** This month counted only bills still ahead. **Effect:** An over-optimistic plan.
-- **Correction:** Bills paid this month stay in this month.
-- **Test:** `ReleaseIntegrityTests.testPayingABillLeavesTheForecastUnchanged`. **Status:** Fixed
-
-### UX-02 · P1 · Transaction rows were unreadable at the largest text sizes
-
-- **Feature:** Accessibility. **Where:** `Components/TransactionRow.swift`
-- **Steps:** Text size AX5, open Transactions.
-- **Expected:** Name and full amount. **Actual in 2.2:** "Cor…" and an amount split between its digits.
-- **Cause:** A fixed one-line row. **Effect:** The main list was unusable with large text.
-- **Correction:** Name and amount go under each other and the amount stays on one line.
-- **Test:** `PhaseFAccessibilityTests`, largest-text simulator tour. **Status:** Fixed
-
-### PERF-01 · P1 · A long statement froze its screen
-
-- **Feature:** Statement review. **Where:** `Features/Import/StatementDetailView.swift`
-- **Steps:** Open a 200-line statement with 12 statements saved.
-- **Expected:** Responds at once. **Actual in 2.2:** About 1 to 12 seconds for each update (measured on a copy of the lookup, not on an iPhone).
-- **Cause:** Every line looked through every saved match. **Effect:** The app looked hung.
-- **Correction:** Suggestions are grouped once per update.
-- **Test:** `ReleaseScreenRuleTests.testSuggestionsForALongStatement…`, `ReleasePerformanceTests`. **Status:** Fixed
-
-### PA-01 · P1 · The published privacy policy is older than the app
-
-- **Feature:** Website. **Where:** `site/privacy.html`
-- **Steps:** Settings, Privacy, Privacy Policy.
-- **Expected:** The policy for this version. **Actual in 2.2:** The 6 December text, without voice, Tally Tap or Family Sharing.
-- **Cause:** The website is published by hand. **Effect:** A guideline 5.1.1(i) risk.
-- **Correction:** The text is updated in the repository. **The maintainer must run "Publish website (manual)" after the merge.**
-- **Test:** `check_app_store.py`. **Status:** **Open: maintainer**
-
-### PA-02 · P1 · Review notes left out most features and were wrong about notifications
-
-- **Feature:** App Store. **Where:** `appstore/review_notes.txt`
-- **Steps:** Read the notes.
-- **Expected:** Every feature described. **Actual in 2.2:** Loans, voice, goals and more were missing.
-- **Cause:** Written for 1.6. **Effect:** A guideline 2.3.1 risk.
-- **Correction:** Rewritten for this version.
-- **Test:** `check_app_store.py`. **Status:** Fixed
-
-### PA-04 · P1 · The App Store screenshots showed the 1.6 interface
-
-- **Feature:** App Store. **Where:** `appstore/screenshots/`
-- **Steps:** Compare with the app.
-- **Expected:** The current screens. **Actual in 2.2:** The old Home and Reports.
-- **Cause:** Not replaced since 8 December. **Effect:** A guideline 2.3 risk.
-- **Correction:** Replaced with images from the 2.2 simulator runs; these six screens look the same in 2.2.2.
-- **Test:** `check_app_store.py` (size and format). **Status:** Fixed
-
-### QA-L1 · P2 · A bill on the 29th, 30th or 31st drifted after February
-
-- **Feature:** Bills, loans. **Where:** `Services/BillSchedule.swift`
-- **Steps:** Bill due Jan 30; pay January and February.
-- **Expected:** March 30. **Actual in 2.2:** March 31, and the 28th in some loan cases.
-- **Cause:** The day was not stored. **Effect:** Wrong due dates and reminders.
-- **Correction:** The day is kept in a field monthly and yearly bills did not use, so the database is unchanged. "Always on the last day of the month" is a choice.
-- **Test:** `ReleaseIntegrityTests`: six month-end tests. **Status:** Fixed
-
-### QA-L2 · P2 · A smaller payment silently finished the period
-
-- **Feature:** Bills. **Where:** `Services/BillRepository.swift`, `ObligationRepository.swift`
-- **Steps:** Pay 100.00 of a 150.00 bill.
-- **Expected:** The person is told. **Actual in 2.2:** The bill moved on without a word.
-- **Cause:** Partial payments are not tracked. **Effect:** A remainder forgotten.
-- **Correction:** A clear question names the remainder and the next due date. Cancel saves nothing.
-- **Test:** `ReleaseIntegrityTests.testASmallerPaymentIsAskedAbout…`. **Status:** Fixed
-
-### QA-L3 · P2 · A tapped reminder opened the app, not the bill
-
-- **Feature:** Reminders. **Where:** `App/TallySeamAppShortcuts.swift`, `BillsView.swift`
-- **Steps:** Tap a bill reminder.
-- **Expected:** The bill. **Actual in 2.2:** Home.
-- **Cause:** The tap was not handled. **Effect:** Extra searching.
-- **Correction:** The tap opens the bill once the app is unlocked and nothing else is open. The notification still carries no name or amount.
-- **Test:** `AppShortcutTests`; the tap itself needs an iPhone. **Status:** Fixed
-
-### QA-04 · P2 · No "already paid" question after a late payment
-
-- **Feature:** Bills. **Where:** `Services/BillSchedule.swift`
-- **Steps:** Bill due Dec 1, paid Dec 20, recorded again.
-- **Expected:** Asked. **Actual in 2.2:** Paid twice.
-- **Cause:** The check stopped near the next due date. **Effect:** Duplicate payment.
-- **Correction:** Also asked when a payment lies within a day and nothing is due.
-- **Test:** `ReleaseRegressionTests.testASecondPaymentOnTheSameDay…`. **Status:** Fixed
-
-### QA-05 · P2 · Payments of a deleted bill could never be linked again
-
-- **Feature:** Bills. **Where:** `Services/BillRepository.swift`
-- **Steps:** Delete a paid bill, create it again, link the payment.
-- **Expected:** Linked. **Actual in 2.2:** Refused.
-- **Cause:** A dead link counted as a link. **Effect:** Lost history.
-- **Correction:** A deleted bill counts as no link.
-- **Test:** `ReleaseRegressionTests.testAPaymentOfADeletedBill…`. **Status:** Fixed
-
-### QA-07 · P2 · A one-time bill stayed finished when its payment became income
-
-- **Feature:** Bills. **Where:** `Services/TransactionRepository.swift`
-- **Steps:** Edit the payment's type to Income.
-- **Expected:** Owed again. **Actual in 2.2:** Finished.
-- **Cause:** Same as QA-02. **Effect:** A forgotten bill.
-- **Correction:** Same fix.
-- **Test:** `ReleaseRegressionTests.testAOneTimeBillsPaymentThatBecomesIncome…`. **Status:** Fixed
-
-### QA-08 · P2 · CSV import missed a spoken entry that posted later
-
-- **Feature:** CSV. **Where:** `Services/CSVTransactionService.swift`
-- **Steps:** Voice entry Dec 21, bank row Dec 22.
-- **Expected:** Duplicate found. **Actual in 2.2:** Counted twice.
-- **Cause:** Voice entries were left out of the date window. **Effect:** Duplicate spending.
-- **Correction:** Included.
-- **Test:** `ReleaseRegressionTests.testAVoiceEntryMatches…`. **Status:** Fixed
-
-### QA-09 · P2 · Importing TallySeam's own CSV changed currencies (also PER-08)
-
-- **Feature:** CSV. **Where:** `Services/CSVTransactionService.swift`
-- **Steps:** Export 3,000 yen, import as USD.
-- **Expected:** Yen. **Actual in 2.2:** 3,000.00 dollars.
-- **Cause:** The Currency column was ignored. **Effect:** Wrong money.
-- **Correction:** The column is read; a currency TallySeam doesn't support is refused.
-- **Test:** `ReleaseRegressionTests.testReimportingAnExport…`. **Status:** Fixed
-
-### QA-10 · P2 · Unlinking and linking a late payment moved the bill twice
-
-- **Feature:** Bills. **Where:** `Services/ObligationRepository.swift`
-- **Steps:** Due Dec 1, paid Dec 20, unlink, link.
-- **Expected:** Jan 1. **Actual in 2.2:** Feb 1.
-- **Cause:** Unlink kept the date. **Effect:** A skipped month.
-- **Correction:** Unlinking puts the period back.
-- **Test:** `ReleaseRegressionTests.testUnlinkingAndRelinking…`. **Status:** Fixed
-
-### QA-11 · P2 · Skipping a loan's reminder left the loan a period behind
-
-- **Feature:** Loans. **Where:** `Services/BillRepository.swift`
-- **Steps:** Skip This Payment.
-- **Expected:** Both move. **Actual in 2.2:** Only the bill moved.
-- **Cause:** Two dates, one updated. **Effect:** Conflicting dates.
-- **Correction:** Both move in one save.
-- **Test:** `ReleaseRegressionTests.testSkippingALoansReminder…`. **Status:** Fixed
-
-### QA-12 · P2 · Add Another offered bills as they were before the save
-
-- **Feature:** Quick Add. **Where:** `QuickCaptureModel.swift`
-- **Steps:** Pay a one-time bill, Add Another.
-- **Expected:** Not offered. **Actual in 2.2:** Offered.
-- **Cause:** The list was not reloaded. **Effect:** Confusion.
-- **Correction:** Reloaded.
-- **Test:** `ReleaseRegressionTests.testAddAnother…`. **Status:** Fixed
-
-### QA-15 · P2 · A free trial was due on its start date
-
-- **Feature:** Subscriptions. **Where:** `Services/TransactionComposition.swift`
-- **Steps:** Trial ends Jan 20, date left alone.
-- **Expected:** Due Jan 20. **Actual in 2.2:** Due today.
-- **Cause:** The trial end was not used. **Effect:** A false overdue mark.
-- **Correction:** The trial end is the default due date.
-- **Test:** `ReleaseRegressionTests.testAnUnpaidTrial…`. **Status:** Fixed
-
-### FIN-03 · P2 · A family snapshot showed a different budget figure
-
-- **Feature:** Family Sharing. **Where:** `Services/FamilySharing.swift`
-- **Steps:** Share budgets with a loan payment recorded.
-- **Expected:** 662.77, as in Budgets. **Actual in 2.2:** 100.00.
-- **Cause:** Different counting rule. **Effect:** Conflicting figures.
-- **Correction:** The same rule as Budgets.
-- **Test:** `LedgerReconciliationTests`. **Status:** Fixed
-
-### FIN-04 · P2 · The forecast counted loan payments twice
-
-- **Feature:** Forecast. **Where:** `Services/SavingsPlan.swift`
-- **Steps:** Record payments, then turn on the reminder.
-- **Expected:** 662.77 a month. **Actual in 2.2:** 1,325.54.
-- **Cause:** Older payments had no bill. **Effect:** A too pessimistic plan.
-- **Correction:** Payments of a loan with a reminder count as bills.
-- **Test:** `ReleaseIntegrityTests.testLoanPaymentsRecordedBefore…`. **Status:** Fixed
-
-### FIN-05 · P2 · A false price increase on a loan bill
-
-- **Feature:** Insights. **Where:** `Services/TallyInsights.swift`
-- **Steps:** Two equal payments, one with a breakdown.
-- **Expected:** No increase. **Actual in 2.2:** "100.00 to 662.77".
-- **Cause:** It compared reduced amounts. **Effect:** A wrong insight.
-- **Correction:** Paid amounts are compared.
-- **Test:** `ReleaseIntegrityTests.testAnEqualPayment…`. **Status:** Fixed
-
-### FIN-06 · P2 · A new budget limit also changes past months
-
-- **Feature:** Budgets, allowance. **Where:** `Features/Budgets/BudgetsView.swift`
-- **Steps:** Carry-over on; change this month's budget.
-- **Expected:** Last month's limit stays. **Actual in 2.2:** Last month uses the new limit.
-- **Cause:** One row holds the limit for every month. **Effect:** Carry-over can be wrong. It is off by default.
-- **Correction:** The editor says it. A history of limits needs a database change.
-- **Test:** None. **Status:** Disclosed, see KNOWN_LIMITATIONS
-
-### FIN-07 · P2 · Net worth rose when money was lent
-
-- **Feature:** Net Worth. **Where:** `Services/NetWorthOverview.swift`
-- **Steps:** Check in, then lend 500.00.
-- **Expected:** Unchanged, or a note. **Actual in 2.2:** 500.00 higher, no note.
-- **Cause:** Cash is from the check-in; debts are live. **Effect:** A misleading total for up to a month.
-- **Correction:** The screen says money moved since the check-in.
-- **Test:** `NetWorthOverviewTests`. **Status:** Fixed
-
-### PER-07 · P2 · CSV export wrote other calendars' years
-
-- **Feature:** CSV. **Where:** `Services/CSVTransactionService.swift`
-- **Steps:** Buddhist calendar, export.
-- **Expected:** 2026-09-21. **Actual in 2.2:** 2569-09-21.
-- **Cause:** Device calendar. **Effect:** Unusable dates.
-- **Correction:** Gregorian dates.
-- **Test:** `ReleaseIntegrityTests.testStoredMonths…`. **Status:** Fixed
-
-### PER-09 · P2 · A restored loan came back without its payments, unmentioned
-
-- **Feature:** Restore. **Where:** `Services/LiabilityBackup.swift`
-- **Steps:** Export, delete a loan, import.
-- **Expected:** A clear note. **Actual in 2.2:** A generic count.
-- **Cause:** Restore adds only what is missing. **Effect:** An overstated debt.
-- **Correction:** The summary names how many loans need their balance checked.
-- **Test:** `ReleaseIntegrityTests.testARestoredLoan…`. **Status:** Fixed
-
-### UX-03 · P2 · Quick Add's bottom bar covered the form at the largest text
-
-- **Feature:** Accessibility. **Where:** `QuickCaptureView.swift`
-- **Steps:** AX5 with the keyboard up.
-- **Expected:** The form is usable. **Actual in 2.2:** Only the amount was visible.
-- **Cause:** Unlimited text size in the bar. **Effect:** Hard to use.
-- **Correction:** The bar's text size is limited and Later becomes an icon.
-- **Test:** Largest-text simulator tour. **Status:** Fixed
-
-### UX-04 · P2 · Other amounts broke between digits at the largest text
-
-- **Feature:** Accessibility. **Where:** Net Worth, Bills, Budgets, Home
-- **Steps:** AX5.
-- **Expected:** Whole numbers. **Actual in 2.2:** "$18,500.0" / "0".
-- **Cause:** Two-line amounts. **Effect:** Misreading an amount.
-- **Correction:** Amounts shrink on one line; bill and budget rows stack.
-- **Test:** `PhaseFAccessibilityTests`, simulator tour. **Status:** Fixed for money; chart height and the period menu remain
-
-### UX-05 · P2 · Swiping a receipt review closed lost the photo
-
-- **Feature:** Receipts. **Where:** `ReceiptReviewView.swift`
-- **Steps:** Import, take a photo, swipe down.
-- **Expected:** It stays. **Actual in 2.2:** Lost.
-- **Cause:** No guard. **Effect:** Lost work.
-- **Correction:** Only Save, Save for Later or Discard closes it.
-- **Test:** Read; needs a device check. **Status:** Fixed
-
-### UX-06 · P2 · Forms closed on a swipe and lost typing
-
-- **Feature:** 25 forms. **Where:** `Components/AdaptiveRow.swift` (`keepsTyping`)
-- **Steps:** Type in a form, swipe down.
-- **Expected:** It stays open. **Actual in 2.2:** Closed.
-- **Cause:** No guard. **Effect:** Lost typing.
-- **Correction:** A changed form stays open; Cancel closes it.
-- **Test:** Read; needs a device check. **Status:** Fixed
-
-### UX-07 · P2 · A blank check-in saved zeros
-
-- **Feature:** Check-in. **Where:** `InvestmentsView.swift`
-- **Steps:** Save an empty check-in.
-- **Expected:** Not possible. **Actual in 2.2:** Zeros recorded.
-- **Cause:** Blank meant 0. **Effect:** A false net worth.
-- **Correction:** At least one balance is needed, and blanks are named as 0.
-- **Test:** `ReleaseScreenRuleTests`. **Status:** Fixed
-
-### UX-08 · P2 · "Budget used up" when over budget
-
-- **Feature:** Daily Allowance. **Where:** `DailyAllowanceViews.swift`
-- **Steps:** Spend 900.00 over.
-- **Expected:** "Over budget". **Actual in 2.2:** "900.00 Budget used up".
-- **Cause:** The sign was dropped. **Effect:** Misreading.
-- **Correction:** The headline says it.
-- **Test:** `TallyDailyAllowanceTests`. **Status:** Fixed
-
-### UX-09 · P2 · Investments showed 0.00 while Net Worth showed the check-in
-
-- **Feature:** Investments. **Where:** `InvestmentsView.swift`
-- **Steps:** Check in with investments, no holdings.
-- **Expected:** The same amount. **Actual in 2.2:** 0.00.
-- **Cause:** Two sources. **Effect:** Conflicting figures.
-- **Correction:** The check-in amount and its month are shown.
-- **Test:** Simulator tour. **Status:** Fixed
-
-### UX-10 · P2 · An import's result could be lost
-
-- **Feature:** Import. **Where:** `ImportCenter.swift`
-- **Steps:** Import the only CSV file.
-- **Expected:** A result. **Actual in 2.2:** Its message had no screen left to appear on.
-- **Cause:** The message belonged to a list that emptied. **Effect:** Uncertainty, repeat imports.
-- **Correction:** The Import tab shows it.
-- **Test:** Read; needs a device check. **Status:** Fixed
-
-### UX-11 · P2 · Delete All Data did not name what it deletes
-
-- **Feature:** Settings. **Where:** `DataManagementView.swift`
-- **Steps:** Read the text.
-- **Expected:** Loans, goals and more named. **Actual in 2.2:** Not named.
-- **Cause:** Older text. **Effect:** An uninformed deletion.
-- **Correction:** Rewritten.
-- **Test:** `check_sources.py`. **Status:** Fixed
-
-### UX-12 · P2 · The app lock clears an unsaved entry, untold (also PERF-07)
-
-- **Feature:** App lock. **Where:** `DataManagementView.swift`
-- **Steps:** Lock on, type, leave the app.
-- **Expected:** The person knows. **Actual in 2.2:** Not mentioned.
-- **Cause:** Privacy by design. **Effect:** Lost typing.
-- **Correction:** The setting says so.
-- **Test:** Read. **Status:** Disclosed
-
-### UX-13 · P2 · Low contrast text
-
-- **Feature:** Accessibility. **Where:** Payment methods, paused budgets, receipt badges
-- **Steps:** Look at the rows.
-- **Expected:** Readable. **Actual in 2.2:** Pale teal on white.
-- **Cause:** Secondary text inside a tinted button. **Effect:** Hard to read.
-- **Correction:** Plain rows and the theme's text colours.
-- **Test:** Simulator tour. **Status:** Fixed
-
-### PERF-03 · P2 · Every save recalculates all of Home
-
-- **Feature:** Speed. **Where:** `Features/Dashboard/`
-- **Steps:** Save with 50,000 transactions.
-- **Expected:** No pause. **Actual in 2.2:** About 2 to 3 seconds of work in tests at 50,000; not noticeable at 1,000.
-- **Cause:** Everything is worked out live. **Effect:** A pause for very large histories only.
-- **Correction:** None before release.
-- **Test:** Performance tests. **Status:** Open, see KNOWN_LIMITATIONS
-
-### PERF-04 · P2 · Matching a large statement has no progress
-
-- **Feature:** Statements. **Where:** `StatementReconciliationService.swift`
-- **Steps:** 300 lines near 1,000 transactions.
-- **Expected:** Progress. **Actual in 2.2:** A pause of about a second.
-- **Cause:** Runs on the main thread. **Effect:** A short freeze.
-- **Correction:** None before release: the faster scorer was not proven identical.
-- **Test:** Performance tests. **Status:** Open, see KNOWN_LIMITATIONS
-
-### PERF-05 · P2 · Home and Budgets stayed on the old month after midnight
-
-- **Feature:** Home, Budgets. **Where:** `DashboardViewModel.swift`, `BudgetsView.swift`
-- **Steps:** Leave it open over December 31.
-- **Expected:** January. **Actual in 2.2:** December.
-- **Cause:** The month was set once. **Effect:** A new expense seemed missing.
-- **Correction:** The month follows unless another was chosen.
-- **Test:** `ReleaseScreenRuleTests.testHomeFollowsTheNewMonth`. **Status:** Fixed
-
-### PERF-06 · P2 · Totals use the old time zone until the app restarts
-
-- **Feature:** Travel. **Where:** `Services/FinanceCalculationService.swift`
-- **Steps:** Fly with the app open, record a purchase.
-- **Expected:** The local day. **Actual in 2.2:** The old zone's day until relaunch.
-- **Cause:** The calendar is read at launch. **Effect:** A purchase near midnight can sit in another month until relaunch. Stored data is right.
-- **Correction:** None before release.
-- **Test:** None. **Status:** Open, see KNOWN_LIMITATIONS
-
-### PERF-08 · P2 · Many screens load every transaction
-
-- **Feature:** Speed. **Where:** Transactions, Reports
-- **Steps:** Search 50,000 transactions.
-- **Expected:** Smooth. **Actual in 2.2:** Work on each key.
-- **Cause:** Simple queries. **Effect:** Very large histories only.
-- **Correction:** None before release.
-- **Test:** `ReleasePerformanceTests`. **Status:** Open, see KNOWN_LIMITATIONS
-
-### PA-03 · P2 · The App Store description was for 1.6
-
-- **Feature:** App Store. **Where:** `description.txt`
-- **Steps:** Read it.
-- **Expected:** Current. **Actual in 2.2:** No loans, voice or goals.
-- **Cause:** Old text. **Effect:** Guideline 2.3.
-- **Correction:** Rewritten.
-- **Test:** `check_app_store.py`. **Status:** Fixed
-
-### PA-05 · P2 · The privacy policy left out some records
-
-- **Feature:** Website. **Where:** `site/privacy.html`
-- **Steps:** Read it.
-- **Expected:** Complete. **Actual in 2.2:** Loans, goals, drafts missing.
-- **Cause:** Old text. **Effect:** Guideline 5.1.1.
-- **Correction:** Completed; publishing is PA-01.
-- **Test:** `check_app_store.py`. **Status:** Fixed
-
-### PA-06 · P2 · "Makes no network requests" was too absolute
-
-- **Feature:** Website, app. **Where:** `site/`, `SettingsView.swift`
-- **Steps:** Compare with Tally Voice.
-- **Expected:** Exact. **Actual in 2.2:** iOS can fetch speech files after a tap.
-- **Cause:** Old text. **Effect:** A false claim.
-- **Correction:** Reworded.
-- **Test:** Read. **Status:** Fixed
-
-### PA-07 · P2 · No message when the camera is refused
-
-- **Feature:** Receipts. **Where:** `ReceiptScannerView.swift`
-- **Steps:** Refuse the camera, tap Take Photo.
-- **Expected:** A message. **Actual in 2.2:** None from the app.
-- **Cause:** No check. **Effect:** A dead end.
-- **Correction:** A message with Open Settings.
-- **Test:** `ReleaseScreenRuleTests.testARefusedCamera…`. **Status:** Fixed
-
-### PA-08 · P2 · Release documents described 1.6
-
-- **Feature:** Documents. **Where:** `docs/`
-- **Steps:** Read them.
-- **Expected:** Current. **Actual in 2.2:** 1.6.
-- **Cause:** Not updated. **Effect:** A wrong submission.
-- **Correction:** Updated.
-- **Test:** Read. **Status:** Fixed
-
-## P3
-
-| ID | Finding | What was done | Status |
-|---|---|---|---|
-| FIN-08 | Daily Tally shows money lent as "Spent" | It shows what was recorded; documented | Open, wording |
-| FIN-09 | A rate change inside a promotion ended the promotional rate early | The change waits for the promotion's end | Fixed |
-| FIN-10 | "This Year" on February 28 compared with one day less | Same calendar day | Fixed |
-| FIN-11 | A day was an hour too long where clocks change at midnight | Days meet exactly | Fixed |
-| QA-06 | The bill screen did not ask about a payment already recorded | Same question as Quick Add | Fixed |
-| QA-13 | "Record anyway" stayed answered after the name changed | Asked again | Fixed |
-| QA-14 | Finish Later drops "Counts in" another month | Needs a database change | Open, KNOWN_LIMITATIONS |
-| QA-16 | A simulator journey looked for an old button and its failure was hidden | Finds the button by identifier; a failed journey now fails the run | Fixed |
-| PER-10 | Backup text, app-lock save, CSV sign for transfers, no retry button | Text and app-lock save fixed | Partly |
-| UX-14 | A pending receipt in the Import tab does nothing when tapped | It opens from the Financial Inbox | Open |
-| UX-15 | Some forms have no second-tap guard | Suspected only, never reproduced | Open |
-| UX-16 | "1 transactions" and "(s)" | Most corrected | Partly |
-| UX-17 | A shortcut may not open over a form | Suspected; needs an iPhone | Open |
-| PERF-09 | A large restore blocks the screen | One save, nothing half-written | Open |
-| PERF-10 | Settings relied on autosave | App lock is saved at once | Partly |
-| PA-10 | The build check ignored two privacy strings | Checked | Fixed |
-| PA-11 | A sealed family file could stay in temporary storage | Cleared at launch | Fixed |
-| PA-12 | blogs.aravindmarri.com sends an incomplete certificate chain | Server setting | **Open: maintainer** |
-| PA-13 | A Tally Tap capture can be dropped after the clock is set back | Very rare | Open |
+- The code was read: every money service, backup, lock, statements, sharing, widgets, watch and nearly every screen. Some
+  small parts were only skimmed: the Money Wrapped pages, the achievements screens, the Catch Up session, diagnostics.
+- The unit tests that need no Apple framework ran on Linux, against stand-ins for SwiftUI and SwiftData. That finds wrong
+  results, not what Xcode or an iPhone would do differently.
+- Xcode compiled the corrected code on GitHub's Macs and ran every unit test there.
+- **Nothing was run on a physical iPhone or Apple Watch.**
+
+| Test run | Code | Found | Passed | Failed | Skipped | Cancelled | Blocked |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Xcode 26.6, iPhone 17 Pro, iOS 26.5 simulator ([run 51501668105](https://github.com/aravindmarri/tallyseam/actions/runs/51501668105)) | `d5d4808`, same files as `v2.4` | 2,169 | 2,169 | 0 | 0 | 0 | 0 |
+| The same tests in the TestFlight run ([run 51505348863](https://github.com/aravindmarri/tallyseam/actions/runs/51505348863)) | `v2.4` | 2,169 | 2,169 | 0 | 0 | 0 | 0 |
+| The unsigned device archive in run 51501668105 | same | 1 job | 0 | 0 | 0 | 1 | 0 |
+| Xcode 26.6, iPhone 17 Pro, iOS 26.5 simulator ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)) | **with the corrections** | 2,191 | 2,191 | 0 | 0 | 0 | 0 |
+| XCTest on the oldest iOS those Macs have, 26.2 ([run 51521637732](https://github.com/aravindmarri/tallyseam/actions/runs/51521637732)) | with the corrections | 2,047 | 2,047 | 0 | 0 | 0 | 0 |
+| The same simulator, last code ([run 51539924341](https://github.com/aravindmarri/tallyseam/actions/runs/51539924341)) | 2.4.1, `0200cf3` | 2,191 | 2,191 | 0 | 0 | 0 | 0 |
+| The unsigned device archive, last code ([run 51539924341](https://github.com/aravindmarri/tallyseam/actions/runs/51539924341)) | 2.4.1, `0200cf3` | 1 job | 1 | 0 | 0 | 0 | 0 |
+| The unsigned device archive ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)) | with the corrections | 1 job | 1 | 0 | 0 | 0 | 0 |
+| **Final app code:** Xcode 26.6, iPhone 17 Pro, iOS 26.5 simulator ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)) | 2.4.1, `62cf193` | 2,238 | 2,238 | 0 | 0 | 0 | 0 |
+| **Final app code:** the unsigned device archive, all five parts (same run) | 2.4.1, `62cf193` | 1 job | 1 | 0 | 0 | 0 | 0 |
+| **Corrected screen tests:** design, privacy, Quick Add, sharing cards, largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | 2.4.1, `85f577c` | 24 | 24 | 0 | 0 | 0 | 0 |
+| The new setup in the same run, stopped by the time limit | 2.4.1, `85f577c` | 7 | 2 | 0 | 0 | 5 | 0 |
+| **Corrected screen tests:** the whole new setup, Home for someone's goals, profile, statement reminders ([run 51661455186](https://github.com/aravindmarri/tallyseam/actions/runs/51661455186)) | 2.4.1, `3e84a5c` | 7 | 6 | 1 | 0 | 0 | 0 |
+| **Every main screen at the largest text and the first journeys**, smallest iPhone ([run 51658090903](https://github.com/aravindmarri/tallyseam/actions/runs/51658090903)); it stops at the first failure | 2.4.1, `3e84a5c` | 3 | 2 | 1 | 0 | 0 | 0 |
+| **Cards, Family Sharing and Apple Watch settings** ([run 51642865921](https://github.com/aravindmarri/tallyseam/actions/runs/51642865921)); receipts and check-ins after them ran into the time limit | 2.4.1, `85f577c` | 9 | 5 | 4 | 0 | 0 | 0 |
+| Every Apple Watch screen, 40 and 49 mm ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)) | 2.4.1, `90139ee` | 14 screens | 14 | 0 | 0 | 0 | 0 |
+| Linux, stand-ins, during the audit | with the first corrections | 1,912 | 1,903 | 7 | 0 | 0 | 2 |
+| Python checks of the repository tools | with the corrections | 203 | 203 | 0 | 0 | 0 | 0 |
+| Every area and nine journeys on the simulator ([run 51518555818](https://github.com/aravindmarri/tallyseam/actions/runs/51518555818)) | 2.4.1, `c38e32f` | 9 | 8 | 1 | 0 | 0 | 0 |
+| Every area and the journeys, smallest iPhone and iPhone 17 Pro ([run 51539933416](https://github.com/aravindmarri/tallyseam/actions/runs/51539933416)) | 2.4.1, `0200cf3` | 12 | 11 | 1 | 0 | 0 | 0 |
+| The new setup, profile and statement reminders ([run 51588294931](https://github.com/aravindmarri/tallyseam/actions/runs/51588294931)) | 2.4.1, `ed9245a`, same app code | 7 | 6 | 1 | 0 | 0 | 0 |
+| Year page and record tools again, tests corrected ([run 51550502001](https://github.com/aravindmarri/tallyseam/actions/runs/51550502001)) | 2.4.1, `cbf1d4e`, same app code | 13 | 13 | 0 | 0 | 0 | 0 |
+| Loans, investments, bills, subscriptions, deleting, store pictures ([run 51539930193](https://github.com/aravindmarri/tallyseam/actions/runs/51539930193)) | 2.4.1, `0200cf3` | 17 | 16 | 1 | 0 | 0 | 0 |
+| Widgets, Siri, sharing, year page, record tools ([run 51521637732](https://github.com/aravindmarri/tallyseam/actions/runs/51521637732)) | 2.4.1, `c38e32f` | 40 | 38 | 2 | 0 | 0 | 0 |
+| Screen checks of Home, privacy, check-ins and design ([run 51521597698](https://github.com/aravindmarri/tallyseam/actions/runs/51521597698)) | 2.4.1, `c38e32f` | 46 | 34 | 5 | 0 | 7 | 0 |
+| The same ([run 51513075249](https://github.com/aravindmarri/tallyseam/actions/runs/51513075249)) | `v2.4` | 46 | 34 | 3 | 0 | 9 | 0 |
+| Screen tests, 10 chosen ones ([run 51485741082](https://github.com/aravindmarri/tallyseam/actions/runs/51485741082)) | `79539ed`, older than `v2.4` | 10 | 8 | 2 | 0 | 0 | 0 |
+
+Rows with a commit before the last one are the audit's own results and stay here as history.
+
+The 7 Linux failures and the 2 blocked tests (one class crashes) are the same without the corrections, and pass in Xcode. They
+need parts of Apple's frameworks that Linux doesn't have. The sixteen screen test failures were
+read as coming from the tests, not from the app: how a test types, an order of Home from 2.3, an old name in Money Wrapped, rows that were not scrolled into view, a
+tap in the middle of the screen that opened a row (twice, the same journey), a picture in Photos that the test could not open, a slow simulator, and a reminder whose time had passed before iOS was allowed to send it. So
+sharing from Photos and the arrival of a reminder were still unproven then. They stay unproven until rows 5 and 6 of [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) are done on an iPhone. The tests were
+corrected without removing a check. The cancelled ones ran into the time limit of the Mac. The seven tests of the new setup were
+among them. They ran later: six passed, and the seventh typed 2500 before the 4050.00 that was already there, so the budget became
+25,004,050.00 and the daily allowance, correctly, 806,582.25. All of them were corrected. The one failure on the final code is a tap on a switch that the busy simulator missed (its recording shows it); the same steps passed twice in that test, and the test now checks the switch. The other failure held the Add button, and the simulator ended the hold as a tap (also recorded); the test now holds it again. Of the four in Cards, Family Sharing and Apple Watch settings, two compared a password with the dots that its field shows, one stopped scrolling too early in Settings, and one saw one new card where two were expected; its recording is damaged, so whether the tap was missed isn't proven. The ones that ran again on the final code are in the table; the others are repeated with the release.
+
+| Severity | Found | Fixed in 2.4.1 | Left |
+|---|---:|---:|---|
+| P0 | 0 | 0 | None found |
+| P1 | 5 | 1, and RA-20 and RA-21 with the release | RA-22 (signed build) and RA-23 (device tests). Neither is a fault of the app's code |
+| P2 | 9 | 8 | None. RA-26 was settled in the repository settings |
+| P3 | 21 | 21 | None in the app. The blog's server (RA-33) is the maintainer's |
+
+P0: data loss, exposed amounts, wrong totals with real consequences. P1: blocks a release. P2: important. P3: small.
+
+"Fixed, tested" means a test fails without the correction or checks it directly, on Linux. "Fixed, unseen" means that the code
+was type-checked, but nobody has looked at the screen.
+
+## Fixed: P1
+
+### RA-05 · P1 · A return on a card statement was read as a purchase
+
+- **Feature:** Statement import. **Where:** `Services/StatementParsing.swift`
+- **Steps:** Import a card statement with -25.00 under "Purchases".
+- **Expected:** Money back. **Actual:** A purchase of 25.00, so spending was 50.00 too high once added. The review shows each line first.
+- **Cause:** The section heading won over the minus sign. **Correction:** A negative amount among purchases is money back.
+- **Test:** `ReleaseAuditTests.testAReturnAmongTheCardsPurchasesIsMoneyBack`. **Status:** Fixed, tested
+
+## Fixed: P2
+
+### RA-01 · P2 · Widgets and Apple Watch showed no figures with a Buddhist or Japanese calendar
+
+- **Feature:** Widgets, Apple Watch. **Where:** `Shared/TallyGlance.swift`
+- **Steps:** Set the iPhone's calendar to Buddhist, open TallySeam, look at a widget.
+- **Expected:** Today's allowance. **Actual:** The day was written with the year 2569 and compared with 2026, so it never matched.
+- **Cause:** The day was formatted with the person's calendar. **Correction:** Stored days always use the Gregorian calendar.
+- **Test:** `ReleaseAuditTests.testTheWidgetsFollowAnIPhoneWithAnotherCalendar`. **Status:** Fixed, tested
+
+### RA-02 · P2 · A family snapshot could name the wrong month in another time zone
+
+- **Feature:** Family Sharing. **Where:** `Services/FamilySharing.swift`, `Features/Family/FamilySharingViews.swift`
+- **Steps:** Share March from New York, open the snapshot in Los Angeles.
+- **Expected:** March, with the same due days. **Actual:** February, and bills due a day early.
+- **Cause:** The start of the month was shown in the reader's time zone. **Correction:** The month and days are the sender's.
+- **Test:** `ReleaseAuditTests.testAFamilySnapshotNamesTheSendersMonthAndDaysEverywhere`. **Status:** Fixed, tested
+
+### RA-03 · P2 · Delete All Data could say everything was deleted while waiting files remained
+
+- **Feature:** Delete All Data. **Where:** `Services/BackupService.swift`, `SharedItemsCenter.swift`, `WatchBridge.swift`,
+  `PaymentCaptureCenter.swift`, `TallyGlanceBuilder.swift`, `SharedImport/ShareHandover.swift`, `Features/Settings/DataManagementView.swift`
+- **Steps:** Make one waiting file (a shared receipt, a watch payment, widget data) impossible to delete, then delete all data.
+- **Expected:** The app says what is left. **Actual:** "All data was deleted."
+- **Cause:** Errors from deleting those files were dropped. **Correction:** Each step reports back. The app names what is left and
+  offers to try again.
+- **Test:** `ReleaseAuditTests.testDeleteAllDataNeverClaimsSuccessWhileWaitingFilesRemain`, `testRemovingWaitingFilesSaysWhetherTheyAreGone`.
+  **Status:** Fixed, tested
+
+### RA-06 · P2 · Printed dates were refused with an Islamic, Persian, Hebrew or Indian calendar
+
+- **Feature:** Statement import, receipts. **Where:** `Services/StatementParsing.swift`, `Services/ReceiptParserService.swift`
+- **Steps:** Use one of those calendars on the iPhone and read a statement line dated 31 January.
+- **Expected:** January 31. **Actual:** The date was refused, or checked against another calendar's months.
+- **Cause:** The day and month were checked with the person's calendar. **Correction:** Printed dates are Gregorian.
+- **Test:** `ReleaseAuditTests.testPrintedDatesAreReadWithEveryCalendar` (fails without the correction). **Status:** Fixed, tested
+
+### RA-07 · P2 · An exchange rate could not be typed where the decimal separator is a comma
+
+- **Feature:** Tally Global. **Where:** `Models/TallyGlobal.swift`, `Features/Global/TallyGlobalViews.swift`
+- **Steps:** Set the region to Germany, add the rate 83.25.
+- **Expected:** The rate is saved. **Actual:** The number pad has a comma and no point, a comma was refused, and Save stayed off.
+- **Cause:** Only a point was accepted. **Correction:** In those regions a comma is read as the point. Elsewhere "1,234" is still refused.
+- **Test:** `ReleaseAuditTests.testARateCanBeTypedWithTheCommaOfTheNumberPad`. **Status:** Fixed, tested
+
+### RA-18 · P2 · A page of a scanned statement that couldn't be read was left out without a word
+
+- **Feature:** Statement import. **Where:** `Services/DocumentReading.swift`, `Services/StatementParsing.swift`, `Features/Import/StatementPreviewView.swift`
+- **Steps:** Import a PDF with two pages where text recognition fails on the second.
+- **Expected:** The review names the page. **Actual:** The page's payments were missing. Only a balance that didn't add up could show it.
+- **Cause:** The error was treated as an empty page. **Correction:** The page is listed, and the balance can't count as proven without it. Blank pages are fine.
+- **Test:** `ReleaseAuditTests.testAStatementWithAnUnreadPageIsNeverComplete` (passes on Linux),
+  `DocumentReadingTests.testAPageThatCannotBeReadIsReported` (passes in Xcode). **Status:** Fixed, tested
+
+## Fixed: P3
+
+| ID | Feature | Steps, and what happened | Cause and correction | Files | Test and status |
+|---|---|---|---|---|---|
+| RA-04 | Apple Watch, Tally Tap | Open TallySeam while a waiting payment can't be read yet (iPhone locked): the payment was deleted | A read error was treated as damage. The file is kept and read next time | `WatchCaptureStaging.swift`, `TallyTapStaging.swift` | `testAWaitingPaymentThatCannotBeReadRightNowIsKept`. Fixed, tested |
+| RA-08 | Quick Add | Choose a bill in EUR, then repeat a favorite in USD: the currency changed and the amount was lost | The bill's currency stayed behind. It is put back when the bill is left | `QuickCaptureModel.swift` | `QuickAddObligationTests` (3 checks fail without it). Fixed, tested |
+| RA-09 | Splits | Alex owes 20 EUR and nothing in USD: the list said "settled" | Only the main currency was looked at. Every currency is listed | `SplitCalculations.swift`, `SplitsView.swift` | `testMoneyOwedInAnotherCurrencyIsNotSettled`. Fixed, tested |
+| RA-10 | Transactions, Bills, Subscriptions, Splits, Investments, Net Worth, Loans, Lent & Borrowed, Goals, Forecast, CSV import | When the database can't be read, these showed an empty list or 0.00. Saving could replace a split, and an import could add duplicates | The read error was dropped. They say that records can't be read right now, and those two don't save | Those views, `ReportingLedger.swift`, `RootTabView.swift` | `DesignSystemUITests` extended for Transactions, not run. Fixed, unseen |
+| RA-11 | Statement import | Correct a statement's balance and tap Save with the keyboard still up: the correction was lost | The value was taken only when the field was left. It is taken while typing | `StatementPreviewView.swift` | No test. Fixed, unseen |
+| RA-12 | Loan estimates | A payment below the interest was explained as "10000" instead of $100.00 | Cents were printed. The amount is formatted | `LoanAmortization.swift`, loan views | `testAPaymentBelowTheInterestIsExplainedInMoney`. Fixed, tested |
+| RA-13 | Largest text | Monthly check-in fields, watch status rows and the Money Wrapped page were cut off or crowded. Amounts in Savings Goals and Tally Global broke in the middle ("$1,800.0" and "0"), the period in Reports was cut off, and "Copy Passphrase" broke inside the word | Fixed rows. They stack, amounts stay on one line, and the page has room below | `ReportsView.swift`, `SavingsGoalsViews.swift`, `TallyGlobalViews.swift`, `FamilySharingViews.swift`, `InvestmentsView.swift`, `WatchPhoneViews.swift`, `MoneyWrappedViews.swift` | Goals, Tally Global and Reports: fixed, seen on the smallest iPhone. The others: fixed, unseen |
+| RA-35 | VoiceOver | "More" beside each row of Home's "Finish Setting Up", and the options of a catch-up session, could be read as an unnamed button | On iOS 26 a name set only on the menu can be lost. It is on the label too | `HomePersonalization.swift`, `CatchUpSessionView.swift` | The screen audit counts unnamed buttons. Fixed, unseen |
+| RA-14 | Reports | "No change" had an arrow pointing down | The arrow had two states. It has three | `ReportsView.swift` | Fixed, unseen |
+| RA-15 | Splits | An empty amount was called "more than the total" | Wrong message. It asks for an amount for each person | `SplitsView.swift` | Fixed, unseen |
+| RA-16 | Statement import | The preview said balance checks "come in later updates", but they exist | Old text. Corrected | `StatementPreviewView.swift` | Fixed, unseen |
+| RA-17 | Tally Global | A rate of 0.00004 was shown as 0 | Four decimals only. Small rates show their digits | `TallyGlobalViews.swift` | Fixed, unseen |
+| RA-19 | Tally Tap | The settings said that waiting payments are lost when TallySeam closes. They are kept for up to 7 days | Old text. Corrected | `TallyTapSettingsView.swift`, `PaymentCaptureCenter.swift` | Fixed, unseen |
+
+## Settled after the audit
+
+The audit left RA-20 to RA-34 open. They were worked on the same day, in 2.4.1. "Fixed, tested" means here that the tests passed in Xcode.
+
+| ID | Sev. | What was wrong | What was done | Test or evidence | Status |
+|---|---|---|---|---|---|
+| RA-20 | P1 | The published privacy policy was older than the app | The text in `site/` covers every part of 2.4.1. It is published after the merge | `tools/check_app_store.py --site-only` | Ready; published with the release |
+| RA-21 | P1 | The App Store screenshots showed 2.2.1, and there were none for Apple Watch | Ten iPhone screens in two sizes and five Apple Watch screens, taken from 2.4.1 | `appstore/screenshots/en-US` | Done, looked at |
+| RA-22 | P1 | No signed build with the corrections | The TestFlight run of `v2.4.1` signs and checks all five parts, after the maintainer's approval | The run of the tag | Open until that run |
+| RA-23 | P1 | Nothing was tried on an iPhone or Apple Watch | A simulator can't show it: [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) | None yet | **Open: maintainer** |
+| RA-24 | P2 | Paying a bill that Daily Allowance had set aside made today look overspent | The payment releases what was set aside and is taken off the month once, never off the day: [MOMENTUM.md](../MOMENTUM.md) | `TallyDailyAllowanceTests` (9 new), `FinancialAcceptanceTests` | Fixed, tested |
+| RA-25 | P2 | A large statement stopped the screen | Only transactions that can fit are compared, in the background, with progress and Cancel: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | `StatementScaleTests`; same matches as the old matcher | Fixed, tested |
+| RA-26 | P2 | The merge checks of `main` were relaxed | Required again since 24 December | Repository settings | Done |
+| RA-27 | P3 | Two "Cash" after setting up and restoring | The Cash that TallySeam makes by itself has one fixed ID. Accounts that a person made are never joined | `NewInstallationTests` | Fixed, tested |
+| RA-28 | P3 | US dollars whatever the region | A new installation starts with the region's currency, USD when it isn't supported. Existing records never change | `NewInstallationTests` | Fixed, tested |
+| RA-29 | P3 | The forecast left out bills unpaid from earlier months | Every due date that passed without a payment is owed once, with its own section and a way to the bill | `SavingsGoalsTests` (5 new) | Fixed, tested |
+| RA-30 | P3 | Largest text: cut-off titles, short chart labels, a small amount in Quick Add, "Overall" broken in the word | Titles move into the bar, charts and choices change their layout, the amount grows with the text | `LargestTextTests`; pictures at the largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | Fixed, seen on the smallest iPhone. The two buttons of a savings goal, found in these pictures, now stand under each other |
+| RA-31 | P3 | Dates such as 20240131 were not read | Read as year, month, day. Impossible days are refused, and other orders without separators are never guessed | `NumberTextTests` | Fixed, tested |
+| RA-32 | P3 | Arabic, Hindi and other digits were refused | Every amount field reads them. Mixed or malformed numbers are still refused | `NumberTextTests` | Fixed, tested |
+| RA-33 | P3 | The maintainer's blog sends an incomplete certificate chain | No TallySeam page is affected: website, privacy policy and support load over HTTPS. The app no longer links to the blog. The server needs its intermediate certificate | Live check | App: done. Server: **open, maintainer** |
+| RA-34 | P3 | On the 40 mm watch, text sat behind the button at the bottom | The button is at the end of the page and scrolls with it | Pictures of every watch screen on 40 and 49 mm were looked at ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)) | Fixed, seen |
 
 ## Checked and correct
 
-- Money is whole minor units everywhere, with clamped sums; transfers and card repayments count nowhere; currencies are never mixed.
-- One entry can't be saved twice by a repeated tap or a retry.
-- The database is never recreated or deleted when it can't be opened.
-- Backups: AES-256-GCM, PBKDF2 with 600,000 rounds. A wrong password or a damaged file changes nothing. Restoring twice adds nothing.
-- No network code, analytics or third-party packages. Speech is recognized on the iPhone only. The app lock covers sheets and shortcuts.
-- The privacy manifest and permission texts match the code. Demo data is in debug builds only.
-- Pull request #35 (2.1.1) holds nothing that is missing from `main`: only a changelog heading and an older version number.
+- **Money:** the twelve rules in [FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md), through the real store, on Linux.
+- **Restore:** a backup of a restored backup is the same, and restoring twice adds nothing.
+- **Privacy:** no networking code, no analytics, no third-party library: [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md).
+- **Apple Intelligence** only suggests a category and words. No code path lets it save, confirm or add up anything.
+- **Debug tools and demo data** are compiled only into debug builds. `ci_verify_app.sh` looks for them in the finished app.
+- **`WatchDeliveryTests`** pass in Xcode with the corrections.
+- **Both verification scripts** were read. They check all five parts, their signatures, App Groups and privacy manifests. Their
+  Python part is covered by `tools/tests/test_ci_products.py`.

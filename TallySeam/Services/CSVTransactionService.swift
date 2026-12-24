@@ -9,7 +9,7 @@ enum CSVDateOrder: String, CaseIterable, Identifiable, Sendable, Codable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .yearMonthDay: "Year-Month-Day (2024-01-31)"
+        case .yearMonthDay: "Year-Month-Day (2024-01-31 or 20240131)"
         case .monthDayYear: "Month/Day/Year (01/31/2024)"
         case .dayMonthYear: "Day/Month/Year (31/01/2024)"
         }
@@ -22,9 +22,10 @@ enum CSVDateParser {
     /// Parses the date part of a cell (any time after a space or "T" is ignored) to noon on that
     /// day in `calendar`, so time-zone and DST shifts never move it to another day.
     static func parse(_ raw: String, order: CSVDateOrder, calendar: Calendar) -> Date? {
-        var s = raw.trimmingCharacters(in: .whitespaces)
+        guard var s = NumberText.western(raw, fractionDigits: 0)?.trimmingCharacters(in: .whitespaces) else { return nil }
         if let t = s.firstIndex(of: "T"), s[..<t].count == 10 { s = String(s[..<t]) }
-        let tokens = s.split { !($0.isLetter || $0.isNumber) }.map(String.init)
+        var tokens = s.split { !($0.isLetter || $0.isNumber) }.map(String.init)
+        if let compact = compactDate(tokens, order: order) { tokens = compact }
         guard tokens.count >= 3 else { return nil }
 
         var y: Int?, m: Int?, d: Int?
@@ -61,6 +62,22 @@ enum CSVDateParser {
         return date
     }
 
+    /// "20240131" as year, month and day. Eight digits are only ever read with the year first: "01312024" and "31012024" are
+    /// different days to different banks. A time may follow, as another word or as "T093000". The result is checked like any
+    /// other date, so "20230229" and "20241301" are refused.
+    private static func compactDate(_ tokens: [String], order: CSVDateOrder) -> [String]? {
+        guard order == .yearMonthDay, let first = tokens.first else { return nil }
+        let digits = first.prefix(8), rest = first.dropFirst(8)
+        guard digits.count == 8, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        if let t = rest.first {
+            guard t == "T" || t == "t", let next = rest.dropFirst().first, next.isASCII, next.isNumber else { return nil }
+        } else if let second = tokens.dropFirst().first {
+            // A time: "093000" or the hour of "09:30". Another number means that this isn't a date.
+            guard second.allSatisfy({ $0.isASCII && $0.isNumber }), [2, 4, 6].contains(second.count), let hour = Int(second.prefix(2)), hour < 24 else { return nil }
+        }
+        return [String(digits.prefix(4)), String(digits.dropFirst(4).prefix(2)), String(digits.dropFirst(6))]
+    }
+
     /// Orders that read the most samples (a few bad rows don't hide the format). Year-first wins
     /// when possible; when month-first and day-first read equally many, the region decides which comes first.
     static func candidateOrders(samples: [String], calendar: Calendar, locale: Locale) -> [CSVDateOrder] {
@@ -92,6 +109,7 @@ enum CSVAmountParser {
     /// "12.50 CR" / "12.50 DR", "+12.50", currency symbols and codes, and grouping separators.
     /// Returns nil when the cell is empty or not a number.
     static func parse(_ raw: String, currencyCode: String) -> Int64? {
+        guard let raw = NumberText.western(raw, fractionDigits: CurrencyMath.exponent(for: currencyCode)) else { return nil }
         var s = String(raw.trimmingCharacters(in: .whitespaces).map { CurrencyMath.minusSigns.contains($0) ? "-" : $0 })
         guard s.contains(where: { $0.isASCII && $0.isNumber }) else { return nil }
         var negative = false
@@ -455,7 +473,7 @@ enum CSVTransactionImporter {
         var countedMonth: Int?
         let countedText = cell(mapping.countedMonth)
         if type.categoryKind != nil, !countedText.isEmpty {
-            let parts = countedText.split { !$0.isNumber }.compactMap { Int($0) }
+            let parts = NumberText.line(countedText).split { !$0.isNumber }.compactMap { Int($0) }
             // Range-check before building the key: year * 100 would overflow on a huge number.
             guard parts.count == 2, (1900...2200).contains(parts[0]), (1...12).contains(parts[1]),
                   CountedMonth.date(forKey: CountedMonth.key(year: parts[0], month: parts[1]), calendar: calendar) != nil else {

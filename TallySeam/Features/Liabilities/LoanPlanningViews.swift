@@ -200,7 +200,7 @@ struct ExtraPaymentSimulatorView: View {
         case .success(let s):
             switch ExtraPaymentSimulator.compare(base: base, scenario: s, calendar: calendar) {
             case .failure(let problem):
-                Section { Label(problem.message, systemImage: "info.circle").font(.footnote) }
+                Section { Label(problem.message(currencyCode: currencyCode), systemImage: "info.circle").font(.footnote) }
             case .success(let c):
                 Section {
                     comparisonRow("Estimated payoff", now: LoanText.month(c.baseline.payoffDate), then: LoanText.month(c.scenario.payoffDate),

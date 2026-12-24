@@ -194,6 +194,7 @@ enum LoanRate {
 
     /// Parses "6.875", "6,5" or "7". Returns nil for anything else, a negative rate or more than three decimals.
     static func parse(_ text: String) -> Int? {
+        guard let text = NumberText.western(text, fractionDigits: 3) else { return nil }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "%", with: "").replacingOccurrences(of: ",", with: ".")
         guard !t.isEmpty, t.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "." }), t.filter({ $0 == "." }).count <= 1 else { return nil }
         let parts = t.split(separator: ".", omittingEmptySubsequences: false)

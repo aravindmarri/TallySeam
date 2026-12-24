@@ -227,7 +227,7 @@ struct RootTabView: View {
             ReadsAgain { DashboardView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .tag(AppTab.home)
-            TransactionsView()
+            ReadsAgain { TransactionsView() }
                 .tabItem { Label("Transactions", systemImage: "list.bullet.rectangle") }
                 .tag(AppTab.transactions)
             ReceiptScannerView()

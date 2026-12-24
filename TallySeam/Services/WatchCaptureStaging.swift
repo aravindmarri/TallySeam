@@ -73,7 +73,11 @@ struct WatchCaptureStaging: Sendable {
                 continue
             }
             let name = url.deletingPathExtension().lastPathComponent
-            guard let size = values?.fileSize, size <= WatchCapture.maximumBytes, let data = try? Data(contentsOf: url),
+            let fits = values?.fileSize.map { $0 <= WatchCapture.maximumBytes } ?? false
+            let contents = fits ? try? Data(contentsOf: url) : nil
+            // It can't be read right now (the iPhone was locked meanwhile): it stays for the next look.
+            if fits, contents == nil, let written = values?.contentModificationDate, abs(now.timeIntervalSince(written)) < Self.maximumAge { continue }
+            guard let data = contents,
                   let capture = WatchLinkCoding.decode(WatchCapture.self, from: data, maximumBytes: WatchCapture.maximumBytes),
                   capture.id.uuidString == name,
                   let checked = WatchCaptureRules.validated(capture, now: now, maximumAge: Self.maximumAge)
@@ -109,8 +113,12 @@ struct WatchCaptureStaging: Sendable {
     /// Removes a file whose capture was already handled.
     func discard(_ id: UUID) { try? FileManager.default.removeItem(at: url(for: id)) }
 
-    /// Delete All Data.
-    func removeAll() { try? FileManager.default.removeItem(at: folder) }
+    /// Delete All Data. False when something is still there.
+    @discardableResult
+    func removeAll() -> Bool {
+        try? FileManager.default.removeItem(at: folder)
+        return !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+    }
 
     // MARK: Files
 

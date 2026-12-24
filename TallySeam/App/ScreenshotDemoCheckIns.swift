@@ -13,7 +13,7 @@ enum DemoEngagement: String, CaseIterable {
     case everything
     // Settings, with nothing shown on Home.
     case fixed, smart, paused
-    /// The real iOS notifications, at a fixed time three minutes from now, off until the test turns them on.
+    /// The real iOS notifications, at a fixed time eight minutes from now, off until the test turns them on.
     case notification
 
     static let argumentPrefix = "--tallyseam-engagement="
@@ -84,7 +84,8 @@ enum DemoEngagement: String, CaseIterable {
             case .smartTime:
                 // "Later" at noon on three days points to noon.
                 for daysAgo in [8, 6, 4] { history.record(.snoozed, kind: .nothingYet, minute: 12 * 60, on: today.adding(days: -daysAgo)) }
-            case .notification: settings.daily.minuteOfDay = RoutineClock.minute(of: now.addingTimeInterval(180), calendar: calendar)
+            // Long enough for a busy simulator to open the app, reach the settings and answer iOS before it is due.
+            case .notification: settings.daily.minuteOfDay = RoutineClock.minute(of: now.addingTimeInterval(480), calendar: calendar)
             default: break
             }
         }

@@ -75,7 +75,7 @@ enum VoiceText {
     // MARK: Tokens
 
     static func tokenize(_ input: String) -> [VoiceToken] {
-        var text = String(input.prefix(maximumCharacters))
+        var text = NumberText.line(String(input.prefix(maximumCharacters)))
         text = text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
         // "twenty-five" → "twenty five"; "9-5" is left alone.
         text = text.replacingOccurrences(of: #"(?<=\p{L})-(?=\p{L})"#, with: " ", options: .regularExpression)
