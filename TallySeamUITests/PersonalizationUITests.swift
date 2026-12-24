@@ -146,7 +146,12 @@ final class PersonalizationUITests: EntryUITestCase {
             capture("ps-profile-\(look)")
             let include = app.switches["profile.includeName"].firstMatch
             guard reach(include, in: app) else { continue }
-            include.switches.firstMatch.exists ? include.switches.firstMatch.tap() : include.tap()
+            // A busy simulator can miss a tap, so the switch itself has to say that it is on.
+            for _ in 0..<3 where include.value as? String != "1" {
+                include.switches.firstMatch.exists ? include.switches.firstMatch.tap() : include.tap()
+                settle()
+            }
+            XCTAssertEqual(include.value as? String, "1", "Include My Name When Sharing is on, \(look)")
             app.navigationBars.buttons.firstMatch.tap()
             settle()
             guard openSettings(app.buttons["Family Sharing"].firstMatch, in: app, page: "Family Sharing") else { continue }
