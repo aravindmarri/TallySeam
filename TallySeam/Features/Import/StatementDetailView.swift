@@ -87,6 +87,7 @@ struct StatementDetailView: View {
                             StatementMatchRow(line: line, match: suggestions.primary(line.id), alternatives: suggestions.alternatives(line.id), transactionsById: review.transactions)
                         }
                         .foregroundStyle(Theme.textPrimary)
+                        .accessibilityIdentifier("statement.line.\(line.sourcePage).\(line.sourceLine)")
                     }
                 } header: {
                     Text("Lines (\(lines.count))")

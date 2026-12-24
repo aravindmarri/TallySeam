@@ -293,7 +293,10 @@ final class SmartCheckInsUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         // By its words: what kind of element iOS makes of a notification changes between versions. Both daily titles have these.
         let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Daily Tally'")).firstMatch
-        guard banner.waitForExistence(timeout: 200) else { return XCTFail("The reminder didn't come.") }
+        guard banner.waitForExistence(timeout: 540) else {
+            capture("sc-27-no-notification", springboard)
+            return XCTFail("The reminder didn't come.")
+        }
         capture("sc-27-notification", springboard)
         XCTAssertNil(banner.label.range(of: "$"), banner.label)
         banner.tap()

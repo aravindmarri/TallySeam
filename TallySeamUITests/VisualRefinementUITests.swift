@@ -303,38 +303,47 @@ final class VisualRefinementUITests: XCTestCase {
     }
 
     @MainActor func testACelebrationOffersSharingContinuingAndTheList() throws {
-        for (extra, name) in [([String](), "standard"), (Self.largest, "largest")] {
-            let app = launch(extra)
-            guard openAchievements(app) else { continue }
-            let earned = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Getting Started, '")).firstMatch
-            guard reach(earned, in: app, pages: 20) else { continue }
-            earned.tap()
-            settle()
-            let replay = app.buttons["Replay Celebration"].firstMatch
-            guard reach(replay, in: app, pages: 12) else { continue }
-            replay.tap()
-            let share = element("celebration.share", in: app)
-            XCTAssertTrue(share.waitForExistence(timeout: 10))
-            settle()
-            capture("vr-celebration-\(name)", app)
-            XCTAssertTrue(app.buttons["Continue"].firstMatch.exists)
-            let all = app.buttons["See Achievements"].firstMatch
-            XCTAssertTrue(all.exists)
-            guard name == "standard" else {
-                // The card scrolls when it is taller than the screen, so its last button can be reached.
-                for _ in 0..<6 where !all.isHittable { swipeUp(app, x: 0.5) }
-                XCTAssertTrue(all.isHittable, "The last button can be reached.")
-                capture("vr-celebration-end-\(name)", app)
-                continue
-            }
-            app.buttons["Continue"].firstMatch.tap()
-            settle()
-            XCTAssertFalse(share.exists, "Continue closes it.")
-            replay.tap()
-            settle()
-            all.tap()
-            XCTAssertTrue(app.navigationBars["Achievements"].waitForExistence(timeout: 10), "See Achievements opens the list.")
-        }
+        let app = launch()
+        guard let (replay, share, all) = replayCelebration(app, name: "standard") else { return }
+        app.buttons["Continue"].firstMatch.tap()
+        settle()
+        XCTAssertFalse(share.exists, "Continue closes it.")
+        replay.tap()
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        settle()
+        all.tap()
+        XCTAssertTrue(app.navigationBars["Achievements"].waitForExistence(timeout: 10), "See Achievements opens the list.")
+    }
+
+    /// The same at the largest text: the card scrolls when it is taller than the screen, so its last button can be reached.
+    @MainActor func testACelebrationAtTheLargestText() throws {
+        let app = launch(Self.largest)
+        guard let (_, _, all) = replayCelebration(app, name: "largest") else { return }
+        for _ in 0..<6 where !all.isHittable { swipeUp(app, x: 0.5) }
+        XCTAssertTrue(all.isHittable, "The last button can be reached.")
+        capture("vr-celebration-end-largest", app)
+    }
+
+    /// Opens an earned achievement and plays its celebration again: Replay, Share and See Achievements.
+    @MainActor
+    private func replayCelebration(_ app: XCUIApplication, name: String) -> (XCUIElement, XCUIElement, XCUIElement)? {
+        guard openAchievements(app) else { return nil }
+        // By its identifier: comparing the words of every element on this long page took longer than a query may.
+        let earned = element("achievement.getting-started", in: app)
+        guard reach(earned, in: app, pages: 20) else { return nil }
+        earned.tap()
+        settle()
+        let replay = app.buttons["Replay Celebration"].firstMatch
+        guard reach(replay, in: app, pages: 12) else { return nil }
+        replay.tap()
+        let share = element("celebration.share", in: app)
+        XCTAssertTrue(share.waitForExistence(timeout: 10))
+        settle()
+        capture("vr-celebration-\(name)", app)
+        XCTAssertTrue(app.buttons["Continue"].firstMatch.exists)
+        let all = app.buttons["See Achievements"].firstMatch
+        XCTAssertTrue(all.exists)
+        return (replay, share, all)
     }
 
     // MARK: Getting Started and Family Sharing

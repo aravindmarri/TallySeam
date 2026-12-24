@@ -34,18 +34,28 @@ final class ShareUITests: XCTestCase {
             // On a slow simulator the first tap can come while the question is still moving in.
             for _ in 0..<4 where refuse.exists { refuse.tap(); settle(3) }
         }
-        let pictures = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Image'"))
-        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 30), "The simulator has sample pictures.")
-        var picture: XCUIElement?
-        for _ in 0..<5 where picture == nil {
-            picture = pictures.allElementsBoundByIndex.last(where: \.isHittable)
-            if picture == nil { settle(2) }
-        }
-        guard let picture else { return XCTFail("No picture can be opened.") }
-        picture.tap()
-        settle(2)
+        let pictures = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Image' OR identifier BEGINSWITH 'PXG'"))
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 60), "The simulator has sample pictures.")
         let share = photos.buttons["Share"].firstMatch
-        guard share.waitForExistence(timeout: 15) else { return XCTFail("Photos shows no Share button.") }
+        // Photos moves its grid while it sorts the pictures, and shows its first pages and questions late on a busy simulator.
+        for _ in 0..<8 where !share.exists {
+            for name in ["Continue", "Not Now", "Get Started", "Close"] where photos.buttons[name].firstMatch.exists && photos.buttons[name].firstMatch.isHittable {
+                photos.buttons[name].firstMatch.tap()
+                settle(2)
+            }
+            if refuse.exists { refuse.tap(); settle(2) }
+            let screen = photos.windows.firstMatch.frame.insetBy(dx: 0, dy: 120)
+            // One in the middle of the screen, clear of the bars that lie over the grid.
+            let visible = pictures.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 40 && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+            guard let picture = visible.last(where: \.isHittable) ?? visible.last else { settle(3); continue }
+            if picture.isHittable { picture.tap() } else { picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = share.waitForExistence(timeout: 8)
+        }
+        guard share.exists else {
+            capture("fc-24-photos-without-a-picture", photos)
+            print("AUDIT|NOTE|" + photos.debugDescription.replacingOccurrences(of: "\n", with: " / ").prefix(6_000))
+            return XCTFail("No picture can be opened in Photos.")
+        }
         share.tap()
         settle(3)
 

@@ -101,6 +101,7 @@ struct TallyAchievementsView: View {
                         : AnyLayout(HStackLayout(spacing: 4))
                     layout {
                         NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
+                            .accessibilityIdentifier("achievement.\(p.id.rawValue)")
                             .buttonStyle(.plain)
                         AchievementShareIconButton(name: p.definition.name) { sharing = center.shareRequest([p.id]) }
                     }
@@ -116,6 +117,7 @@ struct TallyAchievementsView: View {
             Text("Up next").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(snapshot.upcoming) { p in
                 NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementRow(progress: p) }
+                    .accessibilityIdentifier("achievement.\(p.id.rawValue)")
                     .buttonStyle(.plain)
             }
         }
@@ -130,6 +132,7 @@ struct TallyAchievementsView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 96), spacing: 12, alignment: .top)], spacing: 16) {
                 ForEach(items) { p in
                     NavigationLink { TallyAchievementDetailView(id: p.id) } label: { TallyAchievementCell(progress: p) }
+                        .accessibilityIdentifier("achievement.\(p.id.rawValue)")
                         .buttonStyle(.plain)
                         .contextMenu {
                             if p.isEarned {

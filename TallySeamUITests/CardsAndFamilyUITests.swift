@@ -244,11 +244,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
     /// Replaces what is in a field.
     @MainActor
     private func type(_ words: String, into field: XCUIElement) {
-        field.tap()
-        let old = field.value as? String ?? ""
-        // From the end, wherever the tap put the cursor.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + words)
+        _ = replaceText(in: field, with: words, app: XCUIApplication())
         settle()
     }
 

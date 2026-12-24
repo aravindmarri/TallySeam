@@ -44,14 +44,12 @@ final class PersonalizationUITests: EntryUITestCase {
         monthly.tap()
         let amount = element("setup.budget.amount", in: app)
         guard amount.waitForExistence(timeout: 5) else { return XCTFail("No amount to type.") }
-        // At the end of the amount: a tap in the middle can put the cursor before it.
-        amount.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
-        let old = amount.value as? String ?? ""
-        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2) + "2500")
+        guard replaceText(in: amount, with: "2500", app: app) else { return }
         app.buttons["Done"].firstMatch.tap()
         let preview = element("setup.budget.preview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         // By the real length of this month: $80.64, $83.33, $86.20 or $89.28.
+        XCTAssertEqual(amount.value as? String, "2500", "The budget is what was typed.")
         let days = Calendar.current.range(of: .day, in: .month, for: .now)?.count ?? 0
         let cents = 250_000 / max(1, days)
         XCTAssertTrue(preview.label.contains("$\(cents / 100).\(String(format: "%02d", cents % 100))"), preview.label)
