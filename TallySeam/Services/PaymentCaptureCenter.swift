@@ -2,10 +2,10 @@ import Foundation
 import Observation
 
 // Momentum Phase 10: Tally Tap's queue and the step that turns an accepted capture into an unconfirmed inbox draft.
-// The Shortcuts action only adds to the queue, in memory. The app saves the queue only inside the app lock (the
-// root view isn't on screen while TallySeam is locked), so nothing is written, read or shown before the user
-// unlocks TallySeam. If TallySeam is closed before that, waiting captures are lost; that is documented, and no
-// background store keeps them (a write-only background inbox needs the maintainer's approval first).
+// The Shortcuts action only adds to the queue. The app saves the queue as drafts only inside the app lock (the
+// root view isn't on screen while TallySeam is locked), so no record is written, read or shown before the user
+// unlocks TallySeam. `TallyTapStaging` keeps what waits in protected files, at most 7 days, so closing TallySeam
+// doesn't lose it.
 
 /// What the app knows when it saves a capture: the user's default currency, payment methods, remembered card names
 /// and categories. Read inside the app lock only.
@@ -232,14 +232,15 @@ final class PaymentCaptureCenter {
         if waiting.isEmpty { lastProblem = nil }
     }
 
-    /// Delete All: everything waiting or remembered in memory is forgotten.
-    func reset() {
-        staging.removeAll()
+    /// Delete All: everything waiting or remembered in memory is forgotten. False when a file is still there.
+    @discardableResult
+    func reset() -> Bool {
         waiting = []
         toReview = []
         contexts = [:]
         eventIds = [:]
         lastProblem = nil
+        return staging.removeAll()
     }
 
     private func trimContexts() {

@@ -18,7 +18,8 @@ Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with 
 subscriptions in one place (version 2.2), the corrections from the 2.2 release audit (version 2.2.2), version 2.3:
 a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home by month or year, widgets and
 Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts, and version 2.4: a personal
-Getting Started, reminders for the next statement, your name on what you share, and one design for every screen.
+Getting Started, reminders for the next statement, your name on what you share, and one design for every screen. Version 2.4.1 has the corrections
+from the 2.4 release audit.
 
 ### Added
 
@@ -268,6 +269,20 @@ Getting Started, reminders for the next statement, your name on what you share, 
 
 ### Fixed
 
+- Version 2.4.1:
+  - A return listed among a card's purchases is read as money back when a statement is imported, not as a purchase.
+  - A family snapshot says the sender's month and due dates, also in another time zone.
+  - Delete All Data says so when a waiting file could not be removed, and offers to try again.
+  - A payment waiting from Apple Watch or Tally Tap is kept when it can't be read yet.
+  - Widgets and the watch show figures, and printed dates are read, with any calendar chosen on the iPhone.
+  - An exchange rate can be typed with a comma where that is the decimal separator, and very small rates aren't shown as 0.
+  - Splits lists what is owed in every currency instead of saying "settled", and asks for a missing amount.
+  - Repeating an entry in Quick Add after a bill in another currency keeps its currency and amount.
+  - A corrected statement balance is kept when you save with the keyboard open.
+  - Lists and totals say when records can't be read, instead of showing none or zero. A split or an import isn't saved over them.
+  - A page of a scanned statement that can't be read is named, instead of being left out.
+  - Saving and matching a large statement takes less time.
+  - Loan estimates name amounts as money, "no change" in Reports has no arrow down, and more layouts fit the largest text without breaking an amount.
 - Version 2.4: when records or settings can't be read, TallySeam says so and tries again by itself. Home, reports, budgets
   and the Daily Allowance show no amounts instead of $0.00, and widgets and the watch show none either.
 - Version 2.4, Apple Watch: Send to iPhone and Done are always fully on the screen, on every watch size. Before, they could be cut

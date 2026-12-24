@@ -168,6 +168,12 @@ enum ExchangeRateRules {
         return value
     }
 
+    /// The text of the rate field while a person types. Where a comma is the decimal separator, the number pad has a
+    /// comma and no point, so the comma is read as the point. Elsewhere a comma stays and the rate is refused.
+    static func typed(_ text: String, locale: Locale = .current) -> String {
+        locale.decimalSeparator == "," ? text.replacingOccurrences(of: ",", with: ".") : text
+    }
+
     static func validate(_ r: ExchangeRateRecord) throws {
         guard isCurrency(r.fromCurrency), isCurrency(r.toCurrency) else { throw TallyGlobalError.invalidCurrency }
         guard r.fromCurrency != r.toCurrency else { throw TallyGlobalError.sameCurrency }

@@ -498,8 +498,10 @@ final class AuditJourneyUITests: XCTestCase {
         let monitor = a.monitorSystemAlerts(allow: false)
         let reminders = a.app.switches["Bill Reminders"].firstMatch
         if a.find(reminders) != nil {
+            // Clear of the tab bar, or the tap opens the row that slides in under it.
+            if reminders.frame.maxY > a.app.windows.firstMatch.frame.height - 140 { a.swipeUpGently() }
             reminders.tap(); a.settle(2)
-            a.app.tap() // lets the interruption monitor run
+            a.app.navigationBars.firstMatch.tap() // lets the interruption monitor run; the middle of the screen would open a row
             a.settle(1)
             a.shot("bill-reminders-denied")
             a.log(.info, "Bill Reminders after refusing notifications: value=\((reminders.value as? String) ?? "?").")

@@ -158,10 +158,17 @@ struct AppleWatchSettingsView: View {
 
 /// How the watch and this iPhone stand, in one line and one sentence.
 struct WatchStatusRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let status: WatchConnectionStatus
 
+    /// The picture goes above the words at the accessibility text sizes, where "Connected" broke in two beside it.
+    private var layout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        layout {
             Image(systemName: status.systemImage)
                 .font(.title3)
                 .foregroundStyle(status.isWorking ? Theme.income : Theme.textSecondary)

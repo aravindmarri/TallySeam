@@ -134,9 +134,12 @@ struct TallyGlance: Codable, Equatable, Sendable {
     /// True when it describes a day other than `today` (yyyy-MM-dd), so its figures are out of date.
     func isStale(today: String) -> Bool { day != today }
 
-    /// yyyy-MM-dd for `date` in `calendar`, the form `day` uses.
+    /// yyyy-MM-dd for `date` in the time zone of `calendar`, the form `day` uses. Always the Gregorian day, as TallySeam
+    /// writes it: an iPhone or a watch can be set to the Buddhist or Japanese calendar, whose year for 2026 is 2569 or 8.
     static func dayString(for date: Date, calendar: Calendar) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let c = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }

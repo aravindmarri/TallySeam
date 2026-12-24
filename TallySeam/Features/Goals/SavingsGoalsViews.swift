@@ -58,7 +58,8 @@ struct SavingsGoalsView: View {
 
     /// A figure from a part of the records would be wrong.
     private var cannotRead: Bool {
-        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+        RecordsRead.failed(_goals.fetchError, _contributions.fetchError, _transactions.fetchError, _splitShares.fetchError,
+                           _splitLedger.fetchError, $reportingLedger)
     }
 
     var body: some View {
@@ -142,6 +143,7 @@ struct SavingsGoalsView: View {
 }
 
 struct GoalRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let progress: GoalProgress
 
     var body: some View {
@@ -158,8 +160,15 @@ struct GoalRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(progress.goal.title).font(.headline)
-                Text("\(progress.savedMinorUnits.money(code)) of \(progress.goal.targetMinorUnits.money(code))")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(progress.savedMinorUnits.money(code)).amountLine()
+                        Text("of \(progress.goal.targetMinorUnits.money(code))").amountLine()
+                    } else {
+                        Text("\(progress.savedMinorUnits.money(code)) of \(progress.goal.targetMinorUnits.money(code))")
+                    }
+                }
+                .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             if progress.isReached {
@@ -548,7 +557,8 @@ struct CashFlowForecastView: View {
 
     /// A figure from a part of the records would be wrong.
     private var cannotRead: Bool {
-        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+        RecordsRead.failed(_transactions.fetchError, _bills.fetchError, _goals.fetchError, _contributions.fetchError, _loans.fetchError,
+                           _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
     }
 
     var body: some View {

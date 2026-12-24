@@ -117,7 +117,7 @@ struct FamilySnapshotRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(FamilyText.month(snapshot.monthStart)).font(.headline)
+            Text(snapshot.monthName).font(.headline)
             // Who it is from sets two snapshots of the same month apart.
             if let from = SharingAttribution.sharedBy(snapshot.senderName) { Text(from).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
             Text(FamilyText.day(snapshot.createdAt)).font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -216,7 +216,7 @@ struct FamilySnapshotView: View {
         BrandList {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(FamilyText.month(snapshot.monthStart)).font(.title2.weight(.bold))
+                    Text(snapshot.monthName).font(.title2.weight(.bold))
                     Text("Monthly Financial Snapshot").font(.subheadline).foregroundStyle(Theme.textSecondary)
                     if let from = SharingAttribution.sharedBy(snapshot.senderName) {
                         Text(from).font(.headline).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
@@ -282,8 +282,8 @@ struct FamilySnapshotView: View {
     }
 
     private func billText(_ b: FamilySnapshot.BillLine, code: String) -> String {
-        guard let amount = b.amountMinorUnits else { return FamilyText.day(b.dueDate) }
-        return FamilyText.day(b.dueDate) + ", " + amount.money(code)
+        guard let amount = b.amountMinorUnits else { return snapshot.dueDay(of: b) }
+        return snapshot.dueDay(of: b) + ", " + amount.money(code)
     }
 }
 
@@ -452,6 +452,7 @@ struct FamilyShareComposerView: View {
 
 /// The passphrase, which can be edited, with a button to copy it and one to make another.
 struct FamilyPassphraseSection: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var passphrase: String
     @State private var feedback = FamilySharingService.CopyFeedback()
 
@@ -491,7 +492,8 @@ struct FamilyPassphraseSection: View {
         } label: {
             // Both labels keep their room, so nothing moves while "Copied!" is shown.
             ZStack {
-                Label("Copy Passphrase", systemImage: "doc.on.doc").opacity(feedback.isShown ? 0 : 1)
+                // The section is named "Passphrase", so the short name says enough where the long one would break inside the word.
+                Label(dynamicTypeSize.isAccessibilitySize ? "Copy" : "Copy Passphrase", systemImage: "doc.on.doc").opacity(feedback.isShown ? 0 : 1)
                 Label("Copied!", systemImage: "checkmark.circle.fill").opacity(feedback.isShown ? 1 : 0)
             }
             .frame(maxWidth: .infinity)

@@ -1,7 +1,7 @@
 # App Store submission
 
-Step by step, from enrollment to a manual release. The answers below were written for TallySeam 2.2.2, planned as the first App
-Store version. For 2.3 use its version number and tag instead, and do these as well: the App IDs, App Groups and profiles of all
+Step by step, from enrollment to a manual release. The answers below are for TallySeam 2.4.1, planned as the first App
+Store version. The app has five parts, so do these as well: the App IDs, App Groups and profiles of all
 five parts ([APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md)), Apple Watch screenshots, and the website with the new privacy
 policy (section 2). The other answers stay the same.
 Apple's pages were read on 2026-12-06; check them again if App Store Connect looks different.
@@ -47,7 +47,7 @@ Related documents: [APP_STORE_READINESS.md](APP_STORE_READINESS.md) (checklist a
 ## 3. Signing and the first TestFlight build (Maintainer)
 
 Follow [RELEASE_SIGNING.md](RELEASE_SIGNING.md): register the App ID, create the app record, the certificate, profile and
-API key, set up the `app-store` environment, then push the `v2.2.2` tag and approve the deployment. Before the first install,
+API key, set up the `app-store` environment, then push the `v2.4.1` tag and approve the deployment. Before the first install,
 create a TestFlight internal testing group, add yourself (and the owner of any second test device) and accept the
 invitation: [RELEASE_SIGNING.md, Each release, step 7](RELEASE_SIGNING.md#each-release). Then test the TestFlight build
 with [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md).
@@ -157,9 +157,9 @@ without a status are not shown on EU storefronts. See Apple's
 
 Never put the contact details from this step in the repository.
 
-## 10. Version 2.2.2 page
+## 10. Version 2.4.1 page
 
-**App Store tab > iOS App > 2.2.2.**
+**App Store tab > iOS App > 2.4.1.**
 
 | Field | Source |
 |---|---|
@@ -172,7 +172,7 @@ Never put the contact details from this step in the repository.
 | Keywords | `appstore/metadata/en-US/keywords.txt` |
 | Support URL | `appstore/metadata/en-US/support_url.txt` |
 | Marketing URL | `appstore/metadata/en-US/marketing_url.txt` |
-| Version | `2.2.2` |
+| Version | `2.4.1` |
 | Copyright | `appstore/metadata/en-US/copyright.txt` |
 | What's New | Not shown for the first version. Later versions use `release_notes.txt` |
 | Build | The TestFlight build that passed the device acceptance tests |

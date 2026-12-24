@@ -49,9 +49,9 @@ final class YearDashboardUITests: XCTestCase {
 
         // The same parts in the same order.
         let parts = [app.buttons["Previous year"], summary("Income", in: app), summary("Spent of Income", in: app), app.buttons["Add"],
-                     element("home.today.rings", in: app), app.buttons["All bills"], app.staticTexts["Recent Transactions"],
-                     app.staticTexts["Budget Progress"], app.staticTexts["Spending Breakdown"], app.staticTexts["Cash Flow"],
-                     element("home.netWorth", in: app)]
+                     element("home.today.rings", in: app), app.staticTexts["Budget Progress"], element("home.netWorth", in: app),
+                     app.buttons["All bills"], app.staticTexts["Recent Transactions"], app.staticTexts["Spending Breakdown"],
+                     app.staticTexts["Cash Flow"]]
         var last: CGFloat = -.infinity
         for part in parts {
             guard part.firstMatch.waitForExistence(timeout: 5) else { XCTFail("Missing: \(part)"); continue }

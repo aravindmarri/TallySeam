@@ -34,10 +34,14 @@ enum StatementMerchantNormalizer {
         "netflix com": "netflix", "spotify usa": "spotify",
     ]
 
+    // Longest first. Sorted once: a statement is compared with thousands of names.
+    private static let prefixesLongestFirst = prefixes.sorted { $0.count > $1.count }
+    private static let aliasesLongestFirst = builtInAliases.sorted { $0.key.count > $1.key.count }
+
     static func normalize(_ description: String, learnedAliases: [String: String] = [:]) -> String {
         var s = MerchantName.normalize(description.replacingOccurrences(of: "*", with: " "))
         // Drop dates such as "on 10 04" that survive as words after normalization (digits are removed).
-        for p in prefixes.sorted(by: { $0.count > $1.count }) where s == p || s.hasPrefix(p + " ") {
+        for p in prefixesLongestFirst where s == p || s.hasPrefix(p + " ") {
             s = String(s.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
         }
         var words = s.split(separator: " ").map(String.init)
@@ -45,7 +49,7 @@ enum StatementMerchantNormalizer {
         if words.count >= 3, let last = words.last, states.contains(last) { words.removeLast(2) }
         let joined = words.joined(separator: " ")
         if let learned = learnedAliases[joined] { return learned }
-        for (alias, merchant) in builtInAliases.sorted(by: { $0.key.count > $1.key.count })
+        for (alias, merchant) in aliasesLongestFirst
         where joined == alias || joined.hasPrefix(alias + " ") {
             return merchant
         }
@@ -188,10 +192,16 @@ struct StatementReconciliationService: Sendable {
             .map { (day: dayNumber($0.transactionDate), record: $0) }
             .sorted { $0.day < $1.day }
         let poolDays = pool.map(\.day)
-        var transactionKeys: [UUID: [String]] = [:]
-        for t in pool.map(\.record) {
-            transactionKeys[t.id] = [t.merchant, t.title].compactMap { $0 }.map { StatementMerchantNormalizer.normalize($0, learnedAliases: learnedAliases) }
+        // The same merchants come back month after month, so each spelling is worked out once.
+        var keys: [String: String] = [:]
+        func key(_ name: String) -> String {
+            if let known = keys[name] { return known }
+            let key = StatementMerchantNormalizer.normalize(name, learnedAliases: learnedAliases)
+            keys[name] = key
+            return key
         }
+        var transactionKeys: [UUID: [String]] = [:]
+        for t in pool.map(\.record) { transactionKeys[t.id] = [t.merchant, t.title].compactMap { $0 }.map(key) }
         func lowerBound(_ value: Int) -> Int {
             var lo = 0, hi = poolDays.count
             while lo < hi { let mid = (lo + hi) / 2; if poolDays[mid] < value { lo = mid + 1 } else { hi = mid } }
@@ -204,10 +214,15 @@ struct StatementReconciliationService: Sendable {
             let start = lowerBound((lineDays.min() ?? 0) - reach), end = lowerBound((lineDays.max() ?? 0) + reach + 1)
             let lineKey = StatementMerchantNormalizer.normalize(line.description, learnedAliases: learnedAliases)
             all[line.id] = pool[start..<end].compactMap {
-                candidate(line: line, transaction: $0.record, account: account, aliases: learnedAliases,
-                          lineKey: lineKey, transactionKeys: transactionKeys[$0.record.id])
+                let day = $0.day
+                return candidate(line: line, transaction: $0.record, account: account, aliases: learnedAliases,
+                                 lineKey: lineKey, transactionKeys: transactionKeys[$0.record.id], dayDifferences: lineDays.map { $0 - day })
             }
-            .sorted { ($0.score, -abs($0.dateDifferenceDays), $0.transactionId.uuidString) > ($1.score, -abs($1.dateDifferenceDays), $1.transactionId.uuidString) }
+            .sorted { a, b in
+                if a.score != b.score { return a.score > b.score }
+                if abs(a.dateDifferenceDays) != abs(b.dateDifferenceDays) { return abs(a.dateDifferenceDays) < abs(b.dateDifferenceDays) }
+                return a.transactionId.uuidString > b.transactionId.uuidString
+            }
         }
 
         // Assign best-first across the whole statement so one transaction is never suggested for two
@@ -245,7 +260,7 @@ struct StatementReconciliationService: Sendable {
     /// Scores one pair, or nil when a hard rule rules it out.
     func candidate(line: StatementLineInput, transaction t: TransactionRecord, account: ReconciliationAccount,
                    aliases: [String: String] = [:], lineKey precomputedLineKey: String? = nil,
-                   transactionKeys precomputedKeys: [String]? = nil) -> MatchCandidate? {
+                   transactionKeys precomputedKeys: [String]? = nil, dayDifferences precomputedDays: [Int]? = nil) -> MatchCandidate? {
         guard t.currencyCode == line.currencyCode else { return nil }
         guard let directionReason = directionCompatibility(line: line, transaction: t, account: account) else { return nil }
 
@@ -255,69 +270,68 @@ struct StatementReconciliationService: Sendable {
         guard ratio <= config.maximumAmountDifference else { return nil }
 
         // Date: calendar days, preferring the transaction date, also trying the posting date.
-        let dates = [line.transactionDate] + (line.postingDate.map { [$0] } ?? [])
-        let diffs = dates.map { calendarDays(from: t.transactionDate, to: $0) }
+        let diffs = precomputedDays
+            ?? ([line.transactionDate] + (line.postingDate.map { [$0] } ?? [])).map { calendarDays(from: t.transactionDate, to: $0) }
         let dayDiff = diffs.min { abs($0) < abs($1) } ?? 0
         let window = config.window.rawValue
         guard abs(dayDiff) <= window + config.extendedSearchDays else { return nil }
-        var reasons: [String] = []
-        let dateScore: Double
-        if abs(dayDiff) <= window {
-            dateScore = window == 0 ? 1 : 1 - Double(abs(dayDiff)) / Double(window + 1)
-            reasons.append(dayDiff == 0 ? "Same date" : "\(abs(dayDiff)) day\(abs(dayDiff) == 1 ? "" : "s") apart (within ± \(window))"
-                           + (line.postingDate != nil && diffs.count > 1 && abs(diffs[1]) < abs(diffs[0]) ? ", using the posting date" : ""))
-        } else {
-            dateScore = 0
-            reasons.append("\(abs(dayDiff)) days apart: outside your ± \(window)-day window, so confidence is lower")
-        }
+        let inWindow = abs(dayDiff) <= window
+        let dateScore = !inWindow ? 0 : window == 0 ? 1 : 1 - Double(abs(dayDiff)) / Double(window + 1)
 
         // Amount: exact is best; small differences (tips, adjustments) need review.
-        let amountScore: Double
-        if diff == 0 {
-            amountScore = 1
-            reasons.append("Same amount")
-        } else {
-            amountScore = max(0, 0.6 * (1 - ratio / config.maximumAmountDifference))
-            let shown = CurrencyMath.format(abs(diff), currencyCode: line.currencyCode)
-            reasons.append(diff > 0 ? "Statement is \(shown) more: a tip or adjusted charge? Review before confirming"
-                                    : "Statement is \(shown) less: a partial or adjusted charge? Review before confirming")
-        }
+        let amountScore = diff == 0 ? 1 : max(0, 0.6 * (1 - ratio / config.maximumAmountDifference))
 
         // Merchant.
         let lineKey = precomputedLineKey ?? StatementMerchantNormalizer.normalize(line.description, learnedAliases: aliases)
         let names = precomputedKeys ?? [t.merchant, t.title].compactMap { $0 }.map { StatementMerchantNormalizer.normalize($0, learnedAliases: aliases) }
         let merchant = names.map { StatementMerchantNormalizer.similarity(lineKey, $0) }.max() ?? 0
-        if merchant >= 0.99 { reasons.append("Same merchant (\(lineKey))") }
-        else if merchant >= 0.6 { reasons.append("Similar merchant names") }
-        else { reasons.append("Merchant names differ") }
 
         // Account / payment method.
-        let accountScore: Double
+        let accountScore: Double, accountReason: String
         let methods = [t.paymentMethodId, t.transferDestinationPaymentMethodId].compactMap { $0 }
         if let pm = account.paymentMethodId, methods.contains(pm) {
-            accountScore = 1; reasons.append("Recorded on \(account.displayName)")
+            accountScore = 1; accountReason = "Recorded on \(account.displayName)"
         } else if methods.isEmpty || account.paymentMethodId == nil {
-            accountScore = 0.5; reasons.append("No payment method to compare")
+            accountScore = 0.5; accountReason = "No payment method to compare"
         } else {
-            accountScore = 0; reasons.append("Recorded on a different payment method")
+            accountScore = 0; accountReason = "Recorded on a different payment method"
         }
-        reasons.append(directionReason)
 
         let raw = config.amountWeight * amountScore + config.merchantWeight * merchant + config.dateWeight * dateScore + config.accountWeight * accountScore
         let score = Int((raw * 100).rounded())
         // Strong needs an exact amount, a date inside the window AND a matching merchant or account:
         // amount and date alone are never enough.
-        let strength: MatchStrength?
-        if score >= ReconciliationConfig.strongScore, diff == 0, abs(dayDiff) <= window, merchant >= 0.6 || accountScore == 1 {
+        let strength: MatchStrength
+        if score >= ReconciliationConfig.strongScore, diff == 0, inWindow, merchant >= 0.6 || accountScore == 1 {
             strength = .strong
         } else if score >= ReconciliationConfig.possibleScore {
             strength = .possible
         } else if score >= ReconciliationConfig.weakScore {
             strength = .weak
         } else {
-            strength = nil
+            return nil
         }
-        guard let strength else { return nil }
+
+        // The words are written only for a pair that is offered. Most pairs aren't, and formatting money takes longest.
+        var reasons: [String] = []
+        if inWindow {
+            reasons.append(dayDiff == 0 ? "Same date" : "\(abs(dayDiff)) day\(abs(dayDiff) == 1 ? "" : "s") apart (within ± \(window))"
+                           + (line.postingDate != nil && diffs.count > 1 && abs(diffs[1]) < abs(diffs[0]) ? ", using the posting date" : ""))
+        } else {
+            reasons.append("\(abs(dayDiff)) days apart: outside your ± \(window)-day window, so confidence is lower")
+        }
+        if diff == 0 {
+            reasons.append("Same amount")
+        } else {
+            let shown = CurrencyMath.format(abs(diff), currencyCode: line.currencyCode)
+            reasons.append(diff > 0 ? "Statement is \(shown) more: a tip or adjusted charge? Review before confirming"
+                                    : "Statement is \(shown) less: a partial or adjusted charge? Review before confirming")
+        }
+        if merchant >= 0.99 { reasons.append("Same merchant (\(lineKey))") }
+        else if merchant >= 0.6 { reasons.append("Similar merchant names") }
+        else { reasons.append("Merchant names differ") }
+        reasons.append(accountReason)
+        reasons.append(directionReason)
         return MatchCandidate(transactionId: t.id, score: score, strength: strength, reasons: reasons, dateDifferenceDays: dayDiff,
                               amountDifferenceMinorUnits: diff, merchantSimilarity: Int((merchant * 100).rounded()))
     }

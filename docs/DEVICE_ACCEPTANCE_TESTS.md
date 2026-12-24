@@ -549,6 +549,17 @@ Use made-up names and records. Statement rows need a test statement whose date i
 | DEV-SHR-21 | Turn the name off for one snapshot, one achievement and one monthly card. | None of the three has a name. Personal Profile is unchanged. | | |
 | DEV-DEL-10 | Delete All Data. | The name, goals, statement reminders and Apple Intelligence choices are gone. | | |
 
+## 31. Version 2.4.1: corrections of the release audit
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-REL-10 | iPhone Settings > General > Language & Region > Calendar > Buddhist. Open TallySeam, then look at a widget and the watch. | Both show today's figures. | | |
+| DEV-REL-11 | Region Germany. Reports > Tally Global, add a rate and type 83,25. | Save is available, and the rate is 83.25. | | |
+| DEV-REL-12 | Import a made-up card statement with a negative amount among the purchases. | It is shown as money back, with a note. | | |
+| DEV-REL-13 | In a statement's preview, change the closing balance and tap Save & Find Matches with the keyboard open. | The saved statement has the new balance. | | |
+| DEV-REL-14 | Note a payment on the watch, restart the iPhone, unlock it and open TallySeam. | The payment is in the Financial Inbox, once. | | |
+| DEV-REL-15 | Largest text: the monthly check-in, Settings > Apple Watch and Money Wrapped. | Nothing is cut off or covered. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its

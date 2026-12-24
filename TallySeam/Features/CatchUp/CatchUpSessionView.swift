@@ -76,7 +76,7 @@ struct CatchUpSessionView: View {
                     Button { pause() } label: { Label("Pause Session", systemImage: "pause.circle") }
                     Button(role: .destructive) { confirmEnd = true } label: { Label("End Session", systemImage: "stop.circle") }
                 } label: {
-                    Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+                    Label("Session options", systemImage: "ellipsis.circle").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Session options")
             }

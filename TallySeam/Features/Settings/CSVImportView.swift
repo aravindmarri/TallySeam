@@ -50,6 +50,8 @@ struct CSVImportView: View {
     @State private var isPlanning = false
     /// Transactions already in the app, read once when the sheet opens. They can't change while it is open.
     @State private var existingRecords: [TransactionRecord] = []
+    /// Without them, duplicates can't be found, so nothing is imported.
+    @State private var canFindDuplicates = false
     @State private var isSaving = false
 
     private static let previewLimit = 300
@@ -87,7 +89,7 @@ struct CSVImportView: View {
                     if isSaving {
                         ProgressView()
                     } else {
-                        Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || count == 0 || isPlanning)
+                        Button("Import") { confirmImport = true }.disabled(!mapping.isComplete || count == 0 || isPlanning || !canFindDuplicates)
                     }
                 }
             }
@@ -262,7 +264,12 @@ struct CSVImportView: View {
     private func prepare() {
         guard !prepared else { return }
         prepared = true
-        existingRecords = (try? app.transactions.allRecords()) ?? []
+        do {
+            existingRecords = try app.transactions.allRecords()
+            canFindDuplicates = true
+        } catch {
+            errorMessage = "Your transactions can't be read right now, so duplicates can't be found. Nothing was imported. Try again later."
+        }
         options.currencyCode = settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         if let saved = CSVMappingStore().mapping(for: source) {
             mapping = saved

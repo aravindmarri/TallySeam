@@ -1,9 +1,9 @@
 # App Store readiness
 
-Checklist for submitting TallySeam 2.2.2, mapped to the
+Checklist for submitting TallySeam 2.4.1, mapped to the
 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) (last updated 16 October 2026) and
 Apple's [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/). First checked on 2026-12-06 for 1.6, and
-again on 2026-12-22. The result and what is open are in
+again on 2026-12-22 for 2.2.2. On 2026-12-24 the rows that 2.4 changes were checked: [Version 2.4](#version-24). The result and what is open are in
 [release/APP_STORE_FINAL_CHECKLIST.md](release/APP_STORE_FINAL_CHECKLIST.md) and
 [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md).
 
@@ -90,7 +90,7 @@ look finished, but App Store Connect was not looked at again.
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
 | Screenshots: 1 to 10 per size (we provide 6), PNG or JPEG, no alpha ([specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)) | Done: 1320 x 2868 and 1206 x 2622; no iPad screenshots needed |
 | Metadata limits ([app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information), [version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)) | Done: checked by `tools/check_app_store.py` |
-| Version 2.2.2, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
+| Version 2.4.1, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
 | Bundle ID registered as an explicit App ID | **Maintainer** |
 
 ## App Store Connect answers
@@ -111,9 +111,9 @@ look finished, but App Store Connect was not looked at again.
 
 | Item | Status |
 |---|---|
-| No stored property of a shipped SwiftData model changed; 2.2.2 uses schema 14.0.0 | Done |
+| No stored property of a shipped SwiftData model changed; 2.4.1 uses schema 14.0.0 | Done |
 | Upgrade tests from schema V1 to V13 stores | Done (CI) |
-| Installing 2.2.2 over an earlier version keeps all data | **Device** (DEV-UPD and DEV-UPG tests) |
+| Installing 2.4.1 over an earlier version keeps all data | **Device** (DEV-UPD and DEV-UPG tests) |
 | Bundle ID unchanged, so sideloaded data carries over to the App Store build | **Maintainer** (App ID) and **Device** |
 | Restore asks before restoring amounts above the limit; Cancel imports nothing | Done; **Device** |
 | Users are told that TallySeam 1.5 and earlier releases cannot open backups made by 1.6 or later | Done: on the support page (App Store Connect does not show What's New for a first version; `release_notes.txt` is kept for the next version) |
@@ -225,3 +225,13 @@ The app is now five signed parts. The tables above were checked for 2.2.2; this 
 | [4.4](https://developer.apple.com/app-store/review/guidelines/#4.4) Extensions | Written: help and settings are in Settings > Widgets, Settings > Apple Watch and the inbox's "Share from Photos or Files". The share screen shows only what was shared. No advertising in any part |
 | Everything only a device can show | **Device:** [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) sections 26 to 28 |
 
+## Version 2.4
+
+| Item | Status |
+|---|---|
+| Name and goals are typed by the person and stay on the iPhone. A name leaves it only inside something the person shares, after a preview | Done. App Privacy stays Data Not Collected |
+| Description and review notes match 2.4 | Done |
+| Privacy policy: name, statement reminders, achievement cards | Done in `site/privacy.html`; **Maintainer** publishes it. On 24 December the live page was still older |
+| iPhone and Apple Watch screenshots | **Maintainer.** The iPhone set shows 2.2.1. There is none for Apple Watch |
+| Device archive with all five parts | Done for 2.4.1, unsigned (run 51518549959) |
+| Everything only a device can show | **Device:** [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) sections 26 to 31 |

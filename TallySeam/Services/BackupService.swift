@@ -342,8 +342,13 @@ struct DeleteAllDataResult: Equatable, Sendable {
     var remainingImageFiles: Int?
     /// Family snapshots still on this iPhone. Removed after the records, by the screen that asked.
     var remainingFamilyFiles = 0
+    /// True while files that waited outside the records couldn't be removed: ones shared with TallySeam, payments from
+    /// Apple Watch or Tally Tap, or the widgets' copy. Removed after the records too.
+    var remainingWaitingFiles = false
 
-    var isComplete: Bool { remainingImageFiles == 0 && remainingFamilyFiles == 0 }
+    var isComplete: Bool { remainingImageFiles == 0 && !canTryAgain }
+    /// What the screen that asked can try once more right away. Receipt images are when TallySeam next opens.
+    var canTryAgain: Bool { remainingFamilyFiles > 0 || remainingWaitingFiles }
 
     var message: String {
         if isComplete { return "All data was deleted." }
@@ -352,6 +357,7 @@ struct DeleteAllDataResult: Equatable, Sendable {
         if remainingFamilyFiles > 0 {
             parts.append(FamilySnapshotStore.NotRemoved(files: remainingFamilyFiles).errorDescription ?? "")
         }
+        if remainingWaitingFiles { parts.append("Files shared with TallySeam or payments waiting for the Financial Inbox couldn't be removed. Try again.") }
         return parts.joined(separator: " ")
     }
 }

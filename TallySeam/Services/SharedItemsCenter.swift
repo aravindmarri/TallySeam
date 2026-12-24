@@ -117,10 +117,11 @@ final class SharedItemsCenter {
         set(items.filter { $0.id != id })
     }
 
-    /// Delete All Data.
-    func erase() {
-        store?.removeAll()
+    /// Delete All Data. False when a file is still there.
+    @discardableResult
+    func erase() -> Bool {
         set([])
+        return store?.removeAll() ?? true
     }
 
     // MARK: Opening

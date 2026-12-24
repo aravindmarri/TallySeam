@@ -90,6 +90,8 @@ struct DocumentPage: Equatable, Sendable {
 
 struct DocumentText: Equatable, Sendable {
     var pages: [DocumentPage]
+    /// Pages (from 0) that couldn't be drawn or read. A blank page isn't one of them.
+    var unreadPages: [Int] = []
     var allLines: [String] { pages.flatMap(\.lines) }
     var usedOCR: Bool { pages.contains { $0.source == .ocr } }
 }
@@ -167,11 +169,12 @@ struct PDFStatementReader: DocumentReading {
         guard count <= DocumentLimits.maximumPages else { throw DocumentReadError.tooManyPages(count) }
 
         var pages: [DocumentPage] = []
+        var unreadPages: [Int] = []
         var characters = 0
         for i in 0..<count {
             try Task.checkCancellation()
             progress?(i + 1, count)
-            guard let page = document.page(at: i) else { continue }
+            guard let page = document.page(at: i) else { unreadPages.append(i); continue }
             let pageText = page.string ?? ""
             characters += pageText.utf16.count
             guard characters <= DocumentLimits.maximumTextCharacters else { throw DocumentReadError.tooMuchText }
@@ -180,13 +183,22 @@ struct PDFStatementReader: DocumentReading {
                 pages.append(DocumentPage(index: i, lines: embedded, source: .embeddedText))
                 continue
             }
-            guard let image = render(page) else { continue }
-            let lines = (try? await recognizer.recognizeText(in: image)) ?? []
+            guard let image = render(page) else { unreadPages.append(i); continue }
+            let lines: [String]
+            do {
+                lines = try await recognizer.recognizeText(in: image)
+            } catch ReceiptOCRError.noTextFound {
+                lines = []   // a blank page
+            } catch {
+                try Task.checkCancellation()
+                unreadPages.append(i)
+                continue
+            }
             pages.append(DocumentPage(index: i, lines: lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
                                       source: .ocr))
         }
         guard pages.contains(where: { !$0.lines.isEmpty }) else { throw DocumentReadError.noText }
-        return DocumentText(pages: pages)
+        return DocumentText(pages: pages, unreadPages: unreadPages)
     }
 
     static func lines(from text: String) -> [String] {

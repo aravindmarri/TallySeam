@@ -18,9 +18,9 @@ final class VisualRefinementUITests: XCTestCase {
         let app = launch()
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "home.today.rings").count, 1, "Today is shown once.")
         let parts = [app.buttons["Previous month"], summary("Income", in: app), summary("Spent of Income", in: app), app.buttons["Add"],
-                     element("home.today.rings", in: app), app.buttons["All bills"], app.staticTexts["Recent Transactions"],
-                     app.staticTexts["Budget Progress"], app.staticTexts["Spending Breakdown"], app.staticTexts["Cash Flow"],
-                     element("home.netWorth", in: app)]
+                     element("home.today.rings", in: app), app.staticTexts["Budget Progress"], element("home.netWorth", in: app),
+                     app.buttons["All bills"], app.staticTexts["Recent Transactions"], app.staticTexts["Spending Breakdown"],
+                     app.staticTexts["Cash Flow"]]
         // The page is not a lazy one, so what is below the screen has its place already.
         var last: CGFloat = -.infinity
         for part in parts {
@@ -391,7 +391,9 @@ final class VisualRefinementUITests: XCTestCase {
             guard openSettings(app), reach(methods, in: app, pages: 40) else { continue }
             methods.tap()
             let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic Gold'")).firstMatch
-            XCTAssertTrue(saved.waitForExistence(timeout: 10), "In Payment Methods at once, \(name).")
+            settle()
+            // At the largest text the card is below the first screen.
+            XCTAssertTrue(reach(saved, in: app), "In Payment Methods at once, \(name).")
         }
     }
 

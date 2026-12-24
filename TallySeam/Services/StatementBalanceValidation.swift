@@ -215,7 +215,7 @@ enum StatementBalanceValidator {
                 ?? "The figures don't add up. See the checks below for where the difference is."
         } else if s.unreadLineCount > 0 {
             verdict = .notEnoughInformation
-            explanation = "\(s.unreadLineCount) line(s) couldn't be read, so the balance can't be proven until they're entered."
+            explanation = "\(s.unreadLineCount.counted("part")) of the statement couldn't be read, so the balance can't be proven."
         } else if main?.isBalanced == true {
             verdict = .verified
             explanation = "The transactions read add up exactly to the statement's balance."

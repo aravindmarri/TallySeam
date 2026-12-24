@@ -49,6 +49,7 @@ struct InvestmentsView: View {
             .padding(.bottom, Theme.spacing)
         }
         .brandScreen()
+        .unavailable(when: RecordsRead.failed(_investments.fetchError, _snapshots.fetchError))
         .navigationTitle("Investments")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -428,6 +429,7 @@ struct MonthlyCheckInView: View {
     var pastMonth: Int?
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \MonthlySnapshot.month, order: .reverse) private var snapshots: [MonthlySnapshot]
     @Query private var investments: [Investment]
     @Query private var settings: [AppSettings]
@@ -518,10 +520,19 @@ struct MonthlyCheckInView: View {
         (SnapshotMonth.date(for: month, calendar: app.finance.calendar) ?? .now).formatted(.dateTime.month(.abbreviated).year())
     }
 
+    /// The name beside the amount, or above it at the accessibility text sizes, where a long name was cut off.
+    @ViewBuilder
     private func field(_ title: String, systemImage: String, text: Binding<String>) -> some View {
-        LabeledContent {
-            TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-        } label: { Label(title, systemImage: systemImage) }
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(title, systemImage: systemImage).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                TextField("0", text: text).keyboardType(.decimalPad).accessibilityLabel(title)
+            }
+        } else {
+            LabeledContent {
+                TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            } label: { Label(title, systemImage: systemImage) }
+        }
     }
 
     private func prefill() {

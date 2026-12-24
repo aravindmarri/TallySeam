@@ -262,6 +262,8 @@ struct WrappedSlideView: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.automatic)
         }
+        // Large text scrolls, so it ends above the page dots instead of passing behind them.
+        .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? Theme.minTapTarget : 0)
         .opacity(appeared || reduceMotion ? 1 : 0)
         .offset(y: appeared || reduceMotion ? 0 : 24)
         .accessibilityElement(children: .contain)

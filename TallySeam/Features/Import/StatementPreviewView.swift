@@ -222,7 +222,7 @@ struct StatementPreviewView: View {
         } header: {
             Text("What was read")
         } footer: {
-            Text("Compare these with the statement totals above. Balance checks and matching come in later updates.")
+            Text("Compare these with the statement totals above. Once the statement is saved, its balance is checked and matches are suggested.")
         }
     }
 
@@ -242,7 +242,12 @@ struct StatementPreviewView: View {
 
     private func issuesSection(_ p: StatementPreview) -> some View {
         Section {
-            ForEach(p.parse.issues) { issue in
+            ForEach(p.parse.issues.filter(\.isWholePage)) { issue in
+                Label("Page \(issue.page) couldn't be read. Compare it with your statement and add its payments by hand.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(Theme.warning)
+            }
+            ForEach(p.parse.issues.filter { !$0.isWholePage }) { issue in
                 Button { editingLine = .issue(issue) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(issue.text).font(.callout.monospaced()).lineLimit(2).foregroundStyle(Theme.textPrimary)
@@ -254,7 +259,7 @@ struct StatementPreviewView: View {
         } header: {
             Text("Couldn't read (\(p.parse.issues.count))")
         } footer: {
-            Text("These lines looked like transactions but couldn't be read. They're kept here instead of being dropped.")
+            Text("What couldn't be read is kept here instead of being dropped. The balance can't be confirmed without it.")
         }
     }
 
@@ -347,6 +352,8 @@ struct OptionalMoneyRow: View {
                 .keyboardType(.numbersAndPunctuation)
                 .focused($focused)
                 .onAppear { text = display }
+                // Taken as it is typed: Save can be tapped while the keyboard is still up, and the field then never loses focus.
+                .onChange(of: text) { if focused { value = typed } }
                 .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                 .onSubmit(commit)
         }
@@ -357,9 +364,13 @@ struct OptionalMoneyRow: View {
         return (v < 0 ? "-" : "") + CSVTransactionExporter.plainAmount(v.magnitudeClamped, currencyCode: currencyCode)
     }
 
-    private func commit() {
+    private var typed: Int64? {
         let t = text.trimmingCharacters(in: .whitespaces)
-        value = t.isEmpty ? nil : CSVAmountParser.parseTyped(t, currencyCode: currencyCode)
+        return t.isEmpty ? nil : CSVAmountParser.parseTyped(t, currencyCode: currencyCode)
+    }
+
+    private func commit() {
+        value = typed
         text = display
     }
 }

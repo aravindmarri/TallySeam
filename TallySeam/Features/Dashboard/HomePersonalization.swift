@@ -155,7 +155,8 @@ struct SetupChecklistCard: View {
                         Menu {
                             Button("Don't Suggest This", systemImage: "hand.raised") { withMotion(.content) { PersonalizationStore().decline(task) } }
                         } label: {
-                            Image(systemName: "ellipsis").foregroundStyle(Theme.textSecondary)
+                            // Named on the label itself: on iOS 26 a name set only on the Menu can be lost.
+                            Label("More for \(task.title)", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Theme.textSecondary)
                                 .frame(minWidth: Theme.minTapTarget, minHeight: Theme.minTapTarget).contentShape(Rectangle())
                         }
                         .accessibilityLabel("More for \(task.title)")

@@ -203,7 +203,7 @@ struct LoanDetailView: View {
                         Label("Extra Payment Simulator", systemImage: "slider.horizontal.3")
                     }
                 case .failure(let problem):
-                    Label(problem.message, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    Label(problem.message(currencyCode: loan.currencyCode), systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             } header: {
                 Text("Estimate")

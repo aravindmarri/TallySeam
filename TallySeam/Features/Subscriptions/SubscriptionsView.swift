@@ -164,6 +164,7 @@ struct SubscriptionsView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: RecordsRead.failed(_allBills.fetchError, _transactions.fetchError, _categories.fetchError))
         .navigationTitle("Subscriptions")
         .toolbar {
             Button { app.presentQuickCapture(.newObligation(.subscription)) } label: { Image(systemName: "plus") }

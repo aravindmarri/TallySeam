@@ -89,7 +89,11 @@ extension StatementRepository {
         let used = try context.fetch(FetchDescriptor<StatementTransaction>())
             .filter { ($0.status == .matched || $0.status == .created) && $0.statementId != excludingStatement && $0.id != excludingLine }
         let ids = Set(used.compactMap(\.matchedTransactionId))
-        let transfers = Set(try context.fetch(FetchDescriptor<MoneyTransaction>()).filter { ids.contains($0.id) && $0.transactionType == .transfer }.map(\.id))
+        // Only transfers are read, and only when a line is confirmed: reading every transaction took seconds in a long history.
+        guard !ids.isEmpty else { return [] }
+        let transfer = TransactionType.transfer.rawValue
+        let transfers = Set(try context.fetch(FetchDescriptor<MoneyTransaction>(predicate: #Predicate { $0.transactionTypeRaw == transfer }))
+            .map(\.id).filter { ids.contains($0) })
         var blocked = Set<UUID>()
         var transferUses: [UUID: Int] = [:]
         for l in used {

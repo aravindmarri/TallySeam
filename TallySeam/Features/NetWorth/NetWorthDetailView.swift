@@ -57,6 +57,7 @@ struct NetWorthDetailView: View {
             .foregroundStyle(Theme.textSecondary)
         }
         .brandScreen()
+        .unavailable(when: RecordsRead.failed(_snapshots.fetchError, _investments.fetchError, $ledger))
         .navigationTitle("Net Worth")
         .navigationBarTitleDisplayMode(.inline)
         // Room under the last row, so it can be scrolled clear of the tab bar.

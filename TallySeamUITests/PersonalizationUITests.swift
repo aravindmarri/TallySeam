@@ -44,7 +44,8 @@ final class PersonalizationUITests: EntryUITestCase {
         monthly.tap()
         let amount = element("setup.budget.amount", in: app)
         guard amount.waitForExistence(timeout: 5) else { return XCTFail("No amount to type.") }
-        amount.tap()
+        // At the end of the amount: a tap in the middle can put the cursor before it.
+        amount.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         let old = amount.value as? String ?? ""
         amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count + 2) + "2500")
         app.buttons["Done"].firstMatch.tap()

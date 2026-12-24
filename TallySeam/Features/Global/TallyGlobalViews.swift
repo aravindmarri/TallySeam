@@ -18,7 +18,8 @@ enum GlobalText {
     }
 
     static func rate(_ value: Decimal) -> String {
-        value.formatted(.number.precision(.fractionLength(0...4)))
+        // Four decimals would show a small rate, such as 0.00004, as 0.
+        value < 1 ? value.formatted(.number.precision(.significantDigits(1...4))) : value.formatted(.number.precision(.fractionLength(0...4)))
     }
 
     static func percent(_ value: Decimal) -> String {
@@ -189,10 +190,10 @@ struct TallyGlobalView: View {
             }
             ForEach(totals) { t in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack {
+                    AdaptiveRow {
                         Text(t.currencyCode).font(.headline)
-                        Spacer()
-                        Text(t.netMinorUnits.money(t.currencyCode)).font(.headline.monospacedDigit())
+                    } trailing: {
+                        Text(t.netMinorUnits.money(t.currencyCode)).font(.headline.monospacedDigit()).amountLine()
                             .foregroundStyle(t.netMinorUnits < 0 ? Theme.expense : Theme.income)
                     }
                     Text("Income \(t.incomeMinorUnits.money(t.currencyCode)) · Spent \(t.expenseMinorUnits.money(t.currencyCode))")
@@ -262,10 +263,12 @@ struct TallyGlobalView: View {
         Section(title) {
             ForEach(groups) { g in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        if isCountry { Text(GlobalText.flag(g.key)).accessibilityHidden(true) }
-                        Text(isCountry ? TallyGlobalService.countryName(g.key) : g.key).font(.headline)
-                        Spacer()
+                    AdaptiveRow {
+                        HStack {
+                            if isCountry { Text(GlobalText.flag(g.key)).accessibilityHidden(true) }
+                            Text(isCountry ? TallyGlobalService.countryName(g.key) : g.key).font(.headline)
+                        }
+                    } trailing: {
                         Text(g.count == 1 ? "1 transfer" : "\(g.count) transfers").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                     Text("Sent \(GlobalText.amounts(g.sent))").font(.footnote.monospacedDigit())
@@ -287,11 +290,13 @@ struct RemittanceRow: View {
     var body: some View {
         let r = line.remittance
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(GlobalText.flag(r.countryCode)).accessibilityHidden(true)
-                Text(r.recipient).font(.headline)
-                Spacer()
-                Text(r.sentMinorUnits.money(r.sentCurrency)).font(.headline.monospacedDigit())
+            AdaptiveRow {
+                HStack {
+                    Text(GlobalText.flag(r.countryCode)).accessibilityHidden(true)
+                    Text(r.recipient).font(.headline)
+                }
+            } trailing: {
+                Text(r.sentMinorUnits.money(r.sentCurrency)).font(.headline.monospacedDigit()).amountLine()
             }
             Text("\(TallyGlobalService.countryName(r.countryCode)) · \(GlobalText.day(r.date, calendar: calendar)) · \(r.receivedMinorUnits.money(r.receivedCurrency)) arrived")
                 .font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -397,7 +402,7 @@ struct ExchangeRateEditorView: View {
                     Picker("To", selection: $rate.toCurrency) {
                         ForEach(GlobalText.currencyChoices(including: rate.toCurrency), id: \.self) { Text($0).tag($0) }
                     }
-                    TextField("Rate, such as 83.25", text: $rate.rateText)
+                    TextField("Rate, such as 83.25", text: Binding(get: { rate.rateText }, set: { rate.rateText = ExchangeRateRules.typed($0) }))
                         .keyboardType(.decimalPad)
                         .font(.title3.monospacedDigit())
                         .accessibilityLabel("Rate")

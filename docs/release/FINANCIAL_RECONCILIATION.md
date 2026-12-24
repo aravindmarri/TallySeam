@@ -1,5 +1,33 @@
 # Financial reconciliation
 
+Checked for 2.4.1 on 24 December 2026. Both parts below passed in Xcode with the corrections
+([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)). **Unexplained differences: none.**
+
+## 1. The rules, one by one
+
+`TallySeam/Tests/FinancialAcceptanceTests.swift` records one made-up month, March 2027, in the real store and reads it back from eight places: Home,
+categories, daily totals, the trend, Tally Global, the family snapshot, cash flow and Money Wrapped. All give the same figures. Widgets and Apple Watch are
+compared for the allowance. The expected values were worked out by hand.
+
+| # | Rule | Expected | Actual |
+|---|---|---:|---:|
+| 1 | A card purchase of 100.00 and its repayment | 100.00 spent once | same |
+| 2 | 500.00 moved to savings | 0 spent, 0 received | same |
+| 3 | A dinner of 60.00 with 40.00 paid back | 20.00 spent, income unchanged | same |
+| 4 | 90.00 split between three, 30.00 paid back by one | 30.00 spent, income unchanged | same |
+| 5 | 300.00 put into investments | 0 spent | same |
+| 6 | A loan payment of 662.77, of which 562.77 is principal | 100.00 spent; 662.77 in the budget; 19,437.23 still owed | same |
+| 7 | A bill of 120.00 not paid yet | Not spent; taken off the allowance | same |
+| 8 | No balances recorded | "Not added", never 0 | same |
+| 9 | 50.00 EUR, 1,234 JPY and 1.255 KWD | Each on its own | same |
+| 10 | Decimals of USD, JPY, KWD | 2, 0, 3 | same |
+| 11 | 2,500.00 over 31 days | 80.64 a day, never rounded up | same |
+| 12 | Edit, delete, restore, restore twice, import the app's own CSV | Each total moves once; nothing is added twice | same |
+| | **The month: spent / received** | **250.00 / 4,000.00** | same |
+| | Budget used / allowance on the 15th | 812.77 / 92.19 | same |
+
+## 2. The reference ledger
+
 A made-up ledger of 31 transactions, February to April 2028, New York time, in USD, JPY and KWD. It covers income, refunds,
 card purchases and repayments, transfers, a split, a reimbursement, a loan payment with and without a breakdown, money lent
 and borrowed, bills, subscriptions, holdings and goals.
@@ -36,8 +64,6 @@ values are in `TallySeam/Tests/LedgerReconciliationTests.swift`, so every build 
 | Goal saved / needed a month / pace | 250.01 / 187.50 / 83.33 | same |
 | Round 0.125 USD / 1.2345 KWD / -0.5 JPY | 0.13 / 1.235 / -1 | same |
 
-**Unexplained differences: none.**
-
 ## Rules these figures depend on
 
 - Money is stored as whole minor units (cents, yen, fils). Nothing is stored as a fraction.
@@ -48,9 +74,17 @@ values are in `TallySeam/Tests/LedgerReconciliationTests.swift`, so every build 
 - Net worth uses balances from the latest check-in, plus live holdings, loans and debts. When money moved since the
   check-in, the screen says so.
 
+## Differences found and corrected in 2.4.1
+
+- A return on a card statement was read as a purchase (RA-05).
+- A balance in another currency was called settled in Splits (RA-09).
+- Repeating an entry after a bill in another currency changed the currency (RA-08).
+
+The rest is in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md).
+
 ## Differences found and corrected in 2.2.2
 
-FIN-01 to FIN-05, FIN-07, FIN-09 to FIN-11 and UX-01 in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md). Each has a test. FIN-06
+FIN-01 to FIN-05, FIN-07, FIN-09 to FIN-11 and UX-01 in [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md). Each has a test. FIN-06
 (a new budget limit also applies to earlier months) is shown to the person and stays: see
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
