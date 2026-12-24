@@ -555,6 +555,26 @@ struct CashFlowForecastView: View {
             .clampedSum()
     }
 
+    @ViewBuilder
+    private func overdueRow(_ line: ForecastOverdueBill) -> some View {
+        if let bill = bills.first(where: { $0.id == line.billId }) {
+            NavigationLink {
+                BillDetailView(bill: bill)
+            } label: {
+                AdaptiveRow {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(bill.title)
+                        Text(line.occurrences == 1 ? "Overdue since \(AllowanceText.day(line.since, calendar: calendar))"
+                             : "\(line.occurrences) payments overdue since \(AllowanceText.day(line.since, calendar: calendar))")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
+                } trailing: {
+                    Text(line.amountMinorUnits.map { $0.money(currency) } ?? "No amount").monospacedDigit().foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+    }
+
     /// A figure from a part of the records would be wrong.
     private var cannotRead: Bool {
         RecordsRead.failed(_transactions.fetchError, _bills.fetchError, _goals.fetchError, _contributions.fetchError, _loans.fetchError,
@@ -600,6 +620,15 @@ struct CashFlowForecastView: View {
             } footer: {
                 Text("Bars: income minus spending, bills and anything below. Dashed line: the running total. It isn't your bank balance.")
             }
+            if !f.overdueBills.isEmpty {
+                Section {
+                    ForEach(f.overdueBills) { overdueRow($0) }
+                } header: {
+                    Text("Overdue Bills")
+                } footer: {
+                    Text("Counted in this month, because they are still owed. If one was paid, mark it paid in Bills, or skip the period, so it isn't counted on top of your everyday spending.")
+                }
+            }
             Section("What If") {
                 VStack(alignment: .leading) {
                     Text("Spend \(Int(spendLess))% less on everyday things")
@@ -621,7 +650,7 @@ struct CashFlowForecastView: View {
                             Text(m.netMinorUnits >= 0 ? "+\(m.netMinorUnits.money(currency))" : "−\(m.netMinorUnits.magnitudeClamped.money(currency))")
                                 .monospacedDigit().foregroundStyle(m.netMinorUnits >= 0 ? Theme.income : Theme.expense)
                         }
-                        Text("Income \(m.incomeMinorUnits.money(currency)) · everyday \(m.everydaySpendingMinorUnits.money(currency)) · bills \(m.billsMinorUnits.money(currency))\(m.goalsMinorUnits > 0 ? " · goals \(m.goalsMinorUnits.money(currency))" : "")\(m.oneOffMinorUnits > 0 ? " · one-off \(m.oneOffMinorUnits.money(currency))" : "")")
+                        Text("Income \(m.incomeMinorUnits.money(currency)) · everyday \(m.everydaySpendingMinorUnits.money(currency)) · bills \(m.billsMinorUnits.money(currency))\(m.overdueBillsMinorUnits > 0 ? " (\(m.overdueBillsMinorUnits.money(currency)) overdue)" : "")\(m.goalsMinorUnits > 0 ? " · goals \(m.goalsMinorUnits.money(currency))" : "")\(m.oneOffMinorUnits > 0 ? " · one-off \(m.oneOffMinorUnits.money(currency))" : "")")
                             .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)

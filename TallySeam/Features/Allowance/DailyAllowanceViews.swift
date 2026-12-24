@@ -268,7 +268,7 @@ struct DailyAllowanceView: View {
         } header: {
             Text("How It's Worked Out")
         } footer: {
-            Text("What's available is spread evenly over the days left, rounded down to the smaller unit so it never promises more than there is. Spending today is taken off only today's share, so your allowance for tomorrow is worked out again tomorrow.")
+            Text("What's available is spread evenly over the days left, rounded down to the smaller unit so it never promises more than there is. Spending today is taken off only today's share, so your allowance for tomorrow is worked out again tomorrow. While bills are set aside, a bill you pay is taken off the month instead of off today.")
         }
     }
 

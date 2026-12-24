@@ -2421,17 +2421,31 @@ every step of the answer.
 | Carry-over (optional, off by default) | Last month's overall budget minus last month's spending. "Carry over what's left" adds a positive result only; "...and any overspending" also takes off a negative one. Worked out from records each time, never stored |
 | Spent before today | Expenses minus refunds from the 1st up to local midnight today, by reporting date (counted-month moves included). Transfers, card repayments, adjustments and income never count. The same rule as every other total |
 | Recorded for later this month | Expenses already entered with a later date this month. Money already committed isn't offered again |
+| Bills paid today | While bills are set aside, payments recorded today for a bill or subscription. The bill's due date has moved on, so what was set aside for it is released, and what was really paid is taken off here, once. It is not part of "Spent today" (2.4.1) |
 | Bills still due | Every occurrence of each active bill from its next due date to the end of the month (at most 31 per bill), including occurrences overdue this month. A bill overdue since before this month is listed but **not** included (most likely paid without being marked). Bills without an expected amount are listed, not included. On by default; can be turned off |
 | Set aside | Amounts the user sets aside this month for something planned (`SpendingReserve`) |
-| Available | Budget + carry-over − spent before today − recorded for later − bills − set aside |
+| Available | Budget + carry-over − spent before today − recorded for later − bills paid today − bills still due − set aside |
 | Today's allowance | Available ÷ days left (today included), **rounded down** to the currency's smallest unit so it never promises more than there is; 0 when nothing is available |
-| Left today | Today's allowance − spent today. Negative = over today's share |
+| Left today | Today's allowance − spent today (bills paid today left out while bills are set aside). Negative = over today's share |
 
 Each currency is separate. Other-currency expenses and bills are counted and named, never converted. All arithmetic
 is clamped `Int64` minor units; nothing traps on extreme values.
 
-**Projection.** After at least three finished days: spent before today + average per finished day × days left +
-recorded for later + bills. Labelled "Projection, not a record", never stored, never counted anywhere.
+**Paying a bill (2.4.1).** The month's total is the same whichever day a bill is paid and whether it was set aside or not.
+
+| Case | What happens |
+|---|---|
+| Paid with the expected amount | The allowance and what is left today don't change |
+| Paid with more or less | The difference is spread over the days left, today included |
+| Paid before or after its due date, or for another month's due date | The amount leaves the month it is paid in, not that day's share |
+| A bill without an expected amount | Nothing could be set aside, so what is available drops by the payment, still not today's share |
+| A smaller payment | TallySeam finishes the period after asking, so the rest is released. What is still owed isn't tracked |
+| The payment is edited, deleted or taken off the bill | Worked out again from the records: a deleted payment makes the bill due, and set aside, again |
+| Another currency | Belongs to that currency's own allowance |
+| "Set aside bills" is off | A bill payment is ordinary spending of the day, as nothing was set aside for it |
+
+**Projection.** After at least three finished days: spent before today + average per finished day (bill payments left out) × days left
++ recorded for later + bills paid today + bills still due. Labelled "Projection, not a record", never stored, never counted anywhere.
 
 ### Schema 11.0.0: `SpendingReserve`
 
@@ -2589,6 +2603,13 @@ bill's expected amount for every time it falls due in each month (from its sched
 to 50% less on everyday things (capped at 90% in the engine), extra income per month, a one-off expense in a chosen
 month, and setting aside what active goals need. Net per month and a running total, which the screen says is not a
 bank balance. Other-currency bills and bills without an amount are counted and left out.
+
+Bills in the forecast (2.4.1): every due date counts once, in the month it belongs to. The current month holds the bills
+already paid in it, the ones still to come, and every due date that passed without a payment, earlier months included,
+because that money is still owed. Paying, on time or late, moves an amount from "owed" to "paid" and changes no total.
+Paused, cancelled and finished bills owe nothing, and a skipped period is not owed. Overdue bills have a section of their own
+with the date they are overdue since, and lead to the bill. Money set aside for Daily Allowance is not part of the forecast.
+Daily Allowance itself still lists bills overdue since before this month without taking them off the day's share.
 
 ### Schema 11.0.0 additions
 

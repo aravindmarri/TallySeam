@@ -7,6 +7,11 @@ import Foundation
 // stored records with the same rules as every other total (expenses only, refunds subtract, transfers
 // and adjustments never count, one currency at a time, nothing converted). A projection is labelled as
 // one and never stored or counted.
+//
+// A payment of a bill or subscription is spending of the month, not of the day it happens to be paid on. While bills
+// are set aside, paying one releases what was set aside for it (its due date moves on) and takes off what was really
+// paid, once, from what's available. So paying a bill never makes today look overspent, and a bill that cost more or
+// less than expected changes every day that is left by the same share.
 
 // MARK: Inputs
 
@@ -83,7 +88,7 @@ struct AllowanceBillLine: Hashable, Sendable, Identifiable {
 /// One line of the calculation, shown in order so every figure can be followed.
 struct AllowanceStep: Hashable, Sendable, Identifiable {
     enum Kind: String, Sendable {
-        case budget, rollover, spentBeforeToday, spentLater, bills, reserves, available, days, allowance, spentToday, leftToday
+        case budget, rollover, spentBeforeToday, spentLater, billsPaidToday, bills, reserves, available, days, allowance, spentToday, leftToday
     }
     var kind: Kind
     var label: String
@@ -106,7 +111,7 @@ enum AllowanceStatus: Equatable, Sendable {
 struct AllowanceProjection: Equatable, Sendable {
     /// Completed days this month the pace is based on.
     var basedOnDays: Int
-    /// Average spending per completed day, rounded down.
+    /// Average spending per completed day, bill payments left out, rounded down.
     var averagePerDayMinorUnits: Int64
     /// Spending by the end of the month if the average continues, plus bills still to come.
     var projectedMonthMinorUnits: Int64
@@ -131,7 +136,13 @@ struct DailyAllowanceReport: Equatable, Sendable {
     var budgetMinorUnits: Int64 = 0
     var rolloverMinorUnits: Int64 = 0
     var spentBeforeTodayMinorUnits: Int64 = 0
+    /// Spending today that isn't a bill payment, or all of it when bills aren't set aside.
     var spentTodayMinorUnits: Int64 = 0
+    /// Bills and subscriptions paid today, while bills are set aside. Taken off what's available for the month instead
+    /// of off today's share.
+    var billsPaidTodayMinorUnits: Int64 = 0
+    /// The part of `spentBeforeTodayMinorUnits` that paid bills. A pace for ordinary days leaves it out.
+    var billsPaidBeforeTodayMinorUnits: Int64 = 0
     /// Expenses already recorded with a date later this month (entered ahead of time). Taken off what's
     /// available, so money already committed isn't offered again.
     var spentLaterThisMonthMinorUnits: Int64 = 0
@@ -139,7 +150,8 @@ struct DailyAllowanceReport: Equatable, Sendable {
     var billsMinorUnits: Int64 = 0
     var reserves: [SpendingReserveRecord] = []
     var reservedMinorUnits: Int64 = 0
-    /// Budget + carry-over − spent before today − recorded for later − bills − reserves. Negative when used up.
+    /// Budget + carry-over − spent before today − recorded for later − bills paid today − bills − reserves. Negative
+    /// when used up.
     var availableMinorUnits: Int64 = 0
     /// What can be spent today: what's available spread evenly over the days left, rounded down.
     var dailyAllowanceMinorUnits: Int64 = 0
@@ -155,7 +167,8 @@ struct DailyAllowanceReport: Equatable, Sendable {
     var steps: [AllowanceStep] = []
 
     var spentThisMonthMinorUnits: Int64 {
-        spentBeforeTodayMinorUnits.addingClamped(spentTodayMinorUnits).addingClamped(spentLaterThisMonthMinorUnits)
+        spentBeforeTodayMinorUnits.addingClamped(billsPaidTodayMinorUnits).addingClamped(spentTodayMinorUnits)
+            .addingClamped(spentLaterThisMonthMinorUnits)
     }
 
     var status: AllowanceStatus {
@@ -188,7 +201,12 @@ enum DailyAllowanceService {
         // Spending this month, split into before today and today. Same rule as every other total.
         let beforeToday = DateRange(start: month.start, end: todayRange.start)
         report.spentBeforeTodayMinorUnits = finance.summary(of: input.records, in: beforeToday, currencyCode: input.currencyCode).expenseMinorUnits
+        let billPayments = input.records.filter { $0.recurringBillId != nil }
+        report.billsPaidBeforeTodayMinorUnits = finance.summary(of: billPayments, in: beforeToday, currencyCode: input.currencyCode).expenseMinorUnits
+        report.billsPaidTodayMinorUnits = input.includeBills
+            ? finance.summary(of: billPayments, in: todayRange, currencyCode: input.currencyCode).expenseMinorUnits : 0
         report.spentTodayMinorUnits = finance.summary(of: input.records, in: todayRange, currencyCode: input.currencyCode).expenseMinorUnits
+            .subtractingClamped(report.billsPaidTodayMinorUnits)
         let laterThisMonth = DateRange(start: todayRange.end, end: max(todayRange.end, month.end))
         report.spentLaterThisMonthMinorUnits = finance.summary(of: input.records, in: laterThisMonth,
                                                               currencyCode: input.currencyCode).expenseMinorUnits
@@ -222,6 +240,7 @@ enum DailyAllowanceService {
             .addingClamped(report.rolloverMinorUnits)
             .subtractingClamped(report.spentBeforeTodayMinorUnits)
             .subtractingClamped(report.spentLaterThisMonthMinorUnits)
+            .subtractingClamped(report.billsPaidTodayMinorUnits)
             .subtractingClamped(report.billsMinorUnits)
             .subtractingClamped(report.reservedMinorUnits)
         // Rounded down, so the allowance never promises more than there is.
@@ -288,10 +307,11 @@ enum DailyAllowanceService {
     private static func projection(_ r: DailyAllowanceReport, budget: Int64?) -> AllowanceProjection? {
         let completedDays = r.today.day - 1
         guard completedDays >= 3 else { return nil }
-        let average = max(0, r.spentBeforeTodayMinorUnits) / Int64(completedDays)
+        let average = max(0, r.spentBeforeTodayMinorUnits.subtractingClamped(r.billsPaidBeforeTodayMinorUnits)) / Int64(completedDays)
         let projected = r.spentBeforeTodayMinorUnits
             .addingClamped(average.multipliedClamped(by: Int64(r.daysLeft)))
             .addingClamped(r.spentLaterThisMonthMinorUnits)
+            .addingClamped(r.billsPaidTodayMinorUnits)
             .addingClamped(r.billsMinorUnits)
         return AllowanceProjection(basedOnDays: completedDays, averagePerDayMinorUnits: average, projectedMonthMinorUnits: projected,
                                    differenceFromBudgetMinorUnits: budget.map { projected.subtractingClamped($0) } ?? 0)
@@ -309,6 +329,9 @@ enum DailyAllowanceService {
         if r.spentLaterThisMonthMinorUnits != 0 {
             s.append(AllowanceStep(kind: .spentLater, label: "Recorded for later this month", value: Int64(0).subtractingClamped(r.spentLaterThisMonthMinorUnits)))
         }
+        if r.billsPaidTodayMinorUnits != 0 {
+            s.append(AllowanceStep(kind: .billsPaidToday, label: "Bills paid today", value: Int64(0).subtractingClamped(r.billsPaidTodayMinorUnits)))
+        }
         if includeBills {
             s.append(AllowanceStep(kind: .bills, label: "Bills still due this month", value: Int64(0).subtractingClamped(r.billsMinorUnits)))
         }
@@ -319,7 +342,7 @@ enum DailyAllowanceService {
         s.append(AllowanceStep(kind: .days, label: r.daysLeft == 1 ? "Day left, including today" : "Days left, including today",
                                value: Int64(r.daysLeft)))
         s.append(AllowanceStep(kind: .allowance, label: "Today's allowance", value: r.dailyAllowanceMinorUnits))
-        s.append(AllowanceStep(kind: .spentToday, label: "Spent today", value: Int64(0).subtractingClamped(r.spentTodayMinorUnits)))
+        s.append(AllowanceStep(kind: .spentToday, label: r.billsPaidTodayMinorUnits != 0 ? "Spent today, without bills" : "Spent today", value: Int64(0).subtractingClamped(r.spentTodayMinorUnits)))
         s.append(AllowanceStep(kind: .leftToday, label: r.leftTodayMinorUnits < 0 ? "Over today's allowance" : "Left today",
                                value: r.leftTodayMinorUnits))
         return s

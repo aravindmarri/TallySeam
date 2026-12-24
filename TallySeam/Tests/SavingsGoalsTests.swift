@@ -157,6 +157,67 @@ final class SavingsGoalsTests: XCTestCase {
                        "the schedule rolls on")
     }
 
+    // MARK: Overdue bills (RA-29)
+
+    private func billForecast(_ bills: [ForecastBillInput], records: [TransactionRecord] = [], now: Date? = nil, months: Int = 3) -> CashFlowForecast {
+        CashFlowForecastService.forecast(records: records, bills: bills, goalPlansPerMonthMinorUnits: 0, currencyCode: "USD", now: now ?? self.now,
+                                         calendar: calendar, monthsAhead: months)
+    }
+
+    func testDueDatesOfEarlierMonthsAreOwedThisMonthOnce() {
+        // Due on January 15 and never paid: January, February and (on March 10 not yet due) March.
+        let rent = bill(10_000, due: at(1, 15))
+        let f = billForecast([rent], now: at(3, 10))
+        XCTAssertEqual(f.months.map(\.billsMinorUnits), [30_000, 10_000, 10_000], "two that passed and one to come, then one a month")
+        XCTAssertEqual(f.months.map(\.overdueBillsMinorUnits), [20_000, 0, 0])
+        XCTAssertEqual(f.overdueBills, [ForecastOverdueBill(billId: rent.id, since: at(1, 15), occurrences: 2, amountMinorUnits: 20_000)])
+        let later = billForecast([rent], now: at(3, 16))
+        XCTAssertEqual(later.months[0].overdueBillsMinorUnits, 30_000, "March's date has passed too")
+        XCTAssertEqual(later.months[0].billsMinorUnits, 30_000, "the same total: a date that passes is not a new amount")
+    }
+
+    func testABillDueTodayIsNotOverdue() {
+        XCTAssertTrue(billForecast([bill(10_000, due: at(3, 10, 8))], now: at(3, 10, 20)).overdueBills.isEmpty)
+        XCTAssertEqual(billForecast([bill(10_000, due: at(3, 10, 8))], now: at(3, 11, 0)).overdueBills.count, 1)
+    }
+
+    func testAnOverdueBillAcrossTheYear() {
+        let insurance = bill(60_000, due: at(12, 20, year: 2026), rule: .yearly), phone = bill(5_000, due: at(11, 30, year: 2026)), once = bill(7_500, due: at(12, 31, year: 2026), rule: .once)
+        let f = billForecast([insurance, phone, once], now: at(1, 5), months: 12)
+        XCTAssertEqual(f.overdueBills.map(\.occurrences), [2, 1, 1], "November and December, then the yearly one and the one-time one")
+        XCTAssertEqual(f.months[0].overdueBillsMinorUnits, 77_500)
+        XCTAssertEqual(f.months[0].billsMinorUnits, 82_500)
+        XCTAssertEqual(f.months[11].billsMinorUnits, 65_000, "the yearly bill comes back in December")
+        let year: Int64 = f.months.map(\.billsMinorUnits).clampedSum()
+        XCTAssertEqual(year, 197_500, "two yearly payments, fourteen monthly ones and the one-time bill")
+    }
+
+    func testPayingAnOverdueBillLeavesTheForecastUnchanged() {
+        let id = UUID()
+        func rent(_ due: Date) -> ForecastBillInput {
+            ForecastBillInput(id: id, expectedAmountMinorUnits: 10_000, currencyCode: "USD", rule: .monthly, customIntervalDays: 15, nextDueDate: due, isActive: true)
+        }
+        let paid = TransactionRecord(transactionDate: at(3, 10), amountMinorUnits: 10_000, currencyCode: "USD", title: "Synthetic", transactionType: .expense,
+                                     recurringBillId: id)
+        let before = billForecast([rent(at(2, 15))], now: at(3, 10)), after = billForecast([rent(at(3, 15))], records: [paid], now: at(3, 10))
+        XCTAssertEqual(before.months.map(\.cumulativeMinorUnits), after.months.map(\.cumulativeMinorUnits))
+        XCTAssertEqual(after.months[0].paidBillsMinorUnits, 10_000)
+        XCTAssertEqual(after.months[0].overdueBillsMinorUnits, 0)
+        XCTAssertTrue(after.overdueBills.isEmpty)
+    }
+
+    func testCancelledFinishedAndForeignBillsAreNotOwed() {
+        var cancelled = bill(9_000, due: at(1, 15)), finished = bill(8_000, due: at(1, 20), rule: .once)
+        cancelled.isActive = false; finished.isActive = false
+        let unknown = bill(nil, due: at(2, 1))
+        let f = billForecast([cancelled, finished, bill(4_000, due: at(2, 3), currency: "EUR"), unknown], now: at(3, 10))
+        XCTAssertEqual(f.months[0].billsMinorUnits, 0)
+        XCTAssertEqual(f.overdueBills.map(\.billId), [unknown.id], "still found, although it can't be counted")
+        XCTAssertNil(f.overdueBills.first?.amountMinorUnits)
+        XCTAssertEqual(f.billsWithoutAmount, 1)
+        XCTAssertEqual(f.otherCurrencyBillCount, 1)
+    }
+
     func testWhatIfChangesOnlyTheForecast() {
         let base = CashFlowForecastService.forecast(records: history, bills: [], goalPlansPerMonthMinorUnits: 25_000, currencyCode: "USD", now: now,
                                                     calendar: calendar, monthsAhead: 3)
