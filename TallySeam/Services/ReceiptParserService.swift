@@ -61,7 +61,8 @@ struct ReceiptParserService: Sendable {
         parse(lines: text.components(separatedBy: .newlines), defaultCurrency: defaultCurrency)
     }
 
-    func parse(lines rawLines: [String], defaultCurrency: String) -> ParsedReceipt {
+    func parse(lines printedLines: [String], defaultCurrency: String) -> ParsedReceipt {
+        let rawLines = printedLines.map(NumberText.line)
         let lines = rawLines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var result = ParsedReceipt(lines: lines)
         result.currencyCode = detectCurrency(lines, defaultCurrency: defaultCurrency)

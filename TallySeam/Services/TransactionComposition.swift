@@ -114,7 +114,7 @@ struct ObligationSetup: Codable, Equatable, Hashable, Sendable {
         self.isPaid = isPaid
     }
 
-    var customIntervalDays: Int? { rule == .custom ? Int(customIntervalText.trimmingCharacters(in: .whitespaces)) : nil }
+    var customIntervalDays: Int? { rule == .custom ? NumberText.wholeNumber(customIntervalText) : nil }
     var hasValidInterval: Bool { rule != .custom || (1...BillSchedule.maxCustomIntervalDays).contains(customIntervalDays ?? 0) }
 
     /// The name it is saved with.

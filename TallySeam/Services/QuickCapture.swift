@@ -55,6 +55,7 @@ struct AmountEntry: Equatable, Sendable {
     /// a slip such as "12.345" is refused as it is typed instead of being read as 12,345.
     init?(typed: String, currencyCode: String, decimalSeparator: String) {
         self.init(currencyCode: currencyCode)
+        guard let typed = NumberText.western(typed, fractionDigits: CurrencyMath.exponent(for: currencyCode)) else { return nil }
         for ch in typed {
             if ch.isWhitespace { continue }
             let ok: Bool

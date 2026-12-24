@@ -267,7 +267,7 @@ enum PaymentCaptureValidator {
     /// Exactly one amount, written only with digits, separators, a sign, parentheses, a currency symbol and at
     /// most three letters (a currency code). Two numbers, words or anything else means it isn't read.
     static func readAmount(_ text: String) -> ScreenshotMoneyToken? {
-        guard text.count <= PaymentCaptureLimits.amountTextLength else { return nil }
+        guard text.count <= PaymentCaptureLimits.amountTextLength, let text = NumberText.western(text, fractionDigits: 3) else { return nil }
         var letters = 0
         for c in text {
             if c.isASCII && c.isNumber { continue }

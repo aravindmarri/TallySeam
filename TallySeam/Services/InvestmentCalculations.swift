@@ -60,7 +60,7 @@ enum InvestmentMath {
     /// zero, non-numeric input or more than six decimal places. A comma is read as the decimal
     /// separator, but text that may be grouping ("1,000", "1,000.5", "1,000,000") is rejected.
     static func parseShares(_ text: String) -> Int64? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let trimmed = NumberText.western(text, fractionDigits: maxShareFractionDigits)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         if let comma = trimmed.firstIndex(of: ",") {
             guard trimmed.filter({ $0 == "," }).count == 1, !trimmed.contains(".") else { return nil }
             let before = trimmed[trimmed.startIndex..<comma]

@@ -275,7 +275,7 @@ struct BillDraft: Equatable, Sendable {
     }
 
     var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var customIntervalDays: Int? { Int(customIntervalText.trimmingCharacters(in: .whitespaces)) }
+    var customIntervalDays: Int? { NumberText.wholeNumber(customIntervalText) }
 
     /// nil when empty; `.some(nil)` when the text is not a valid positive amount.
     var expectedAmount: Int64?? {

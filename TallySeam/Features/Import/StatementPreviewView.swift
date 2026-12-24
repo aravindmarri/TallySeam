@@ -90,7 +90,7 @@ struct StatementPreviewView: View {
             }
             TextField("Last 4 digits", text: Binding(get: { preview.wrappedValue.header.lastFour ?? "" },
                                                      set: { v in
-                                                         let digits = String(v.filter(\.isNumber).prefix(4))
+                                                         let digits = String(NumberText.line(v).filter { $0.isASCII && $0.isNumber }.prefix(4))
                                                          preview.wrappedValue.header.lastFour = digits.isEmpty ? nil : digits
                                                      }))
                 .keyboardType(.numberPad)

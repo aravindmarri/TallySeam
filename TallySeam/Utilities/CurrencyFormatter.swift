@@ -47,7 +47,10 @@ enum CurrencyMath {
     /// when 1 to 3 digits without a leading zero come before it: "1.234" for USD is 1234.00, but
     /// "0.125", ".125" and "1234.567" are rejected.
     static func parse(_ text: String, currencyCode: String) -> Int64? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "١٢٣٤٫٥٦" is 1234.56. Digits of another script used to be dropped, or refused as if nothing was typed.
+        guard let trimmed = NumberText.western(text, fractionDigits: exponent(for: currencyCode))?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return nil
+        }
         // Any minus sign, including the typographic ones that Numbers, Notes and bank apps paste ("−5.00"),
         // makes the amount negative, which an amount field never takes. They were dropped, so "−5" read as 5.00.
         guard !trimmed.contains(where: { minusSigns.contains($0) }) else { return nil }
@@ -108,7 +111,10 @@ enum CurrencyMath {
     /// True for typed text such as "12.345" (US) or "12,345" (Germany): a single separator that is the locale's
     /// decimal separator, followed by exactly three digits, in a currency without three decimals.
     static func isAmbiguousThreeDigitDecimal(_ text: String, currencyCode: String, locale: Locale = .current) -> Bool {
-        guard exponent(for: currencyCode) != 3, let decimal = locale.decimalSeparator?.first else { return false }
+        guard exponent(for: currencyCode) != 3, var decimal = locale.decimalSeparator?.first else { return false }
+        // "٫" can't mean anything else. Where it is the separator, a point typed instead of it is meant as one.
+        guard !text.contains(NumberText.decimalSeparator), let text = NumberText.western(text, fractionDigits: 3) else { return false }
+        if decimal == NumberText.decimalSeparator { decimal = "." }
         let s = text.filter { ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "," }
         let separators = s.filter { $0 == "." || $0 == "," }
         guard separators.count == 1, separators.first == decimal, let index = s.firstIndex(of: decimal) else { return false }

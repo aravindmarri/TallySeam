@@ -55,7 +55,7 @@ final class PaymentMethod {
     /// Exactly four ASCII digits or nil. Longer input is rejected, never truncated,
     /// so a pasted full card number is never persisted.
     static func sanitizedLastFour(_ input: String?) -> String? {
-        guard let t = input?.trimmingCharacters(in: .whitespaces), t.count == 4,
+        guard let input, let t = NumberText.western(input, fractionDigits: 0)?.trimmingCharacters(in: .whitespaces), t.count == 4,
               t.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return t
     }

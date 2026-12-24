@@ -142,7 +142,7 @@ struct PlainTextDocumentReader: DocumentReading {
     func read(_ data: Data, password: String?, progress: (@Sendable (Int, Int) -> Void)?) async throws -> DocumentText {
         let text = try CSVParser.decode(data)
         let lines = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { NumberText.line($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         guard !lines.isEmpty else { throw DocumentReadError.noText }
         return DocumentText(pages: [DocumentPage(index: 0, lines: lines, source: .plainText)])
@@ -180,7 +180,7 @@ struct PDFStatementReader: DocumentReading {
             guard characters <= DocumentLimits.maximumTextCharacters else { throw DocumentReadError.tooMuchText }
             let embedded = Self.lines(from: pageText)
             if embedded.joined().count >= DocumentLimits.minimumEmbeddedCharacters {
-                pages.append(DocumentPage(index: i, lines: embedded, source: .embeddedText))
+                pages.append(DocumentPage(index: i, lines: embedded.map(NumberText.line), source: .embeddedText))
                 continue
             }
             guard let image = render(page) else { unreadPages.append(i); continue }
@@ -194,7 +194,7 @@ struct PDFStatementReader: DocumentReading {
                 unreadPages.append(i)
                 continue
             }
-            pages.append(DocumentPage(index: i, lines: lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
+            pages.append(DocumentPage(index: i, lines: lines.map { NumberText.line($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
                                       source: .ocr))
         }
         guard pages.contains(where: { !$0.lines.isEmpty }) else { throw DocumentReadError.noText }
