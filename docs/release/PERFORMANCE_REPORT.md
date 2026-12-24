@@ -56,12 +56,42 @@ In Xcode on the simulator ([run 51518549959](https://github.com/aravindmarri/tal
 That Mac was also faster: Money Wrapped, which didn't change, took 0.43 seconds with 50,000 transactions instead of 0.74. So the correction
 explains only a part of the difference. An iPhone was not measured.
 
+## Long statements in the final 2.4.1 (RA-25)
+
+The matcher now groups the history by day and amount, so a line looks only at transactions that can fit it, and works out each name once. Importing
+and finding matches again run away from the main actor in a database context of their own, with progress and a Cancel button; a cancelled import saves
+nothing. The screen of a statement reads only what belongs to it. Confirming many matches at once, which was the slowest step of all, now reads what
+it needs once instead of once a line.
+
+`StatementScaleTests`, the same made-up data before (`67bd894`) and after, on Linux with stand-ins, in seconds:
+
+| Transactions | Lines | Import | Find again | Confirm all at once |
+|---:|---:|---:|---:|---:|
+| 1,000 | 50 | 0.04 → 0.03 | 0.04 → 0.03 | 12 matches: 0.03 → 0.01 |
+| 1,000 | 300 | 0.17 → 0.14 | 0.16 → 0.14 | 33: 0.17 → 0.01 |
+| 1,000 | 1,000 | 0.56 → 0.36 | 0.67 → 0.45 | 39: 0.79 → 0.04 |
+| 10,000 | 50 | 0.21 → 0.13 | 0.21 → 0.13 | 13: 0.24 → 0.02 |
+| 10,000 | 300 | 0.83 → 0.31 | 0.83 → 0.35 | 85: 4.17 → 0.06 |
+| 10,000 | 1,000 | 2.98 → 0.83 | 2.72 → 1.30 | 228: 38.1 → 0.19 |
+| 50,000 | 50 | 1.00 → 0.74 | 1.24 → 0.76 | 13: 1.07 → 0.13 |
+| 50,000 | 300 | 4.49 → 1.66 | 4.84 → 1.58 | 90: 14.1 → 0.30 |
+| 50,000 | 1,000 | 12.4 → 2.67 | 14.6 → 3.26 | 292: 175.7 → 0.72 |
+
+**Same results.** `testTheFasterMatcherFindsExactlyWhatTheFirstOneFound` compares every candidate, score, reason, suggestion, ambiguity and note with
+the matcher of 2.4, kept word for word in `ReferenceStatementMatcher.swift`, over 450 lines and 15,000 transactions in five time zones, with learned
+names, used transactions and every date window. The number of matches to confirm was the same in all nine cases above.
+
+**The screen stays free.** While 300 lines were compared with 10,000 transactions, the main actor was never held longer than 0.01 seconds in that
+test. Saving the finished lines still happens on the main actor.
+
+The times in Xcode are added from the final test run.
+
 ## What it means (2.4)
 
 - **Up to about 1,000 transactions** everything measured takes a quarter of a second or less, except restoring a backup.
 - **At 10,000** (about ten years at three a day) Home needs nearly a second after a save. Saving and matching a 300-line statement stopped
-  the screen for about 7 seconds (2.5 in 2.4.1, on the faster Mac). That is too long without a sign of progress (RA-25).
-- **At 50,000** Home needs over 4 seconds and that statement took about 31 (12 in 2.4.1, on the faster Mac). iOS may close an app that doesn't answer for that long.
+  the screen for about 7 seconds. In 2.4.1 the comparison runs in the background with progress (RA-25).
+- **At 50,000** Home needs over 4 seconds and that statement took about 31 in 2.4. iOS may close an app that doesn't answer for that long.
 - Each step of an import is saved whole or not at all, so closing the app in between leaves no half statement.
 
 ## Not measured

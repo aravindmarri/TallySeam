@@ -12,6 +12,7 @@ struct StatementPreviewView: View {
     @State private var savedStatementId: UUID?
     @State private var duplicateOf: ImportedStatement?
     @State private var saveError: String?
+    @State private var matching = StatementMatchingRun()
 
     init(document: Binding<ImportedDocument>) { _document = document }
 
@@ -51,6 +52,7 @@ struct StatementPreviewView: View {
             duplicateOf = try? app.statements.duplicate(fingerprint: document.fingerprint)
             if saveAccountId == nil { saveAccountId = matchingAccountId }
         }
+        .matchingProgress(matching)
         .alert("Can't Save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(saveError ?? "") }
@@ -136,7 +138,7 @@ struct StatementPreviewView: View {
                     }
                 }
                 Button("Save & Find Matches") { save(p) }
-                    .disabled(saveAccountId == nil || !p.kind.isStatement || p.parse.lines.isEmpty)
+                    .disabled(matching.isRunning || saveAccountId == nil || !p.kind.isStatement || p.parse.lines.isEmpty)
             }
         } header: {
             Text("Match with your transactions")
@@ -154,16 +156,14 @@ struct StatementPreviewView: View {
     private func save(_ p: StatementPreview) {
         // The file is taken out of "Shared with TallySeam" once it is saved, and with it the day it was shared.
         let sharedAt = app.sharedItems.items.first { $0.file.sha256 == document.fingerprint }?.file.sharedAt
-        do {
-            let s = try app.statements.saveStatement(p, filename: document.filename, fingerprint: document.fingerprint,
-                                                     paymentMethodId: saveAccountId, config: ReconciliationPreferences.config())
+        matching.start { progress in
+            let s = try await app.statements.importStatement(p, filename: document.filename, fingerprint: document.fingerprint, paymentMethodId: saveAccountId,
+                                                             config: ReconciliationPreferences.config(), progress: progress)
             app.statementFollowUps.statementSaved(s, issueDate: p.header.issueDate, issueSource: p.header.issueDateSource,
                                                   periodEndSource: p.header.periodEndSource, sharedAt: sharedAt)
             duplicateOf = s
             savedStatementId = s.id
-        } catch {
-            saveError = error.localizedDescription
-        }
+        } failed: { saveError = $0.localizedDescription }
     }
 
     private var periodSection: some View {

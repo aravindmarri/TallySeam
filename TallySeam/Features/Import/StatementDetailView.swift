@@ -10,8 +10,6 @@ struct StatementDetailView: View {
 
     @Query private var statements: [ImportedStatement]
     @Query private var lines: [StatementTransaction]
-    @Query private var matches: [ReconciliationMatch]
-    @Query private var transactions: [MoneyTransaction]
     @Query private var accounts: [FinancialAccount]
     @AppStorage(ReconciliationPreferences.windowKey) private var windowDays = MatchDateWindow.twoDays.rawValue
     @State private var filter: LineFilter = .all
@@ -19,10 +17,10 @@ struct StatementDetailView: View {
     @State private var message: String?
     @State private var reviewing: ReviewRoute?
     @State private var showBulk = false
-    @State private var bulkCount = 0
-    @State private var duplicates: [UUID: StatementTransaction] = [:]
-    @State private var identicalGroups: [[UUID]] = []
-    @State private var missing: [TransactionRecord] = []
+    /// nil until it is read. Only what belongs to this statement: every transaction and every match of a long history took
+    /// seconds to read, each time the screen opened.
+    @State private var review: StatementReview?
+    @State private var matching = StatementMatchingRun()
 
     struct ReviewRoute: Identifiable { let id: UUID }
 
@@ -51,7 +49,6 @@ struct StatementDetailView: View {
     }
 
     private var statement: ImportedStatement? { statements.first }
-    private var transactionsById: [UUID: MoneyTransaction] { Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
 
     private func passes(_ line: StatementTransaction, _ suggestions: StatementSuggestions) -> Bool {
         let p = suggestions.primary(line.id)
@@ -70,26 +67,24 @@ struct StatementDetailView: View {
 
     var body: some View {
         if let statement {
-            // Once per update: with a long statement and many saved ones, looking through every match for every line
-            // stopped the screen for seconds.
-            let suggestions = StatementSuggestions(matches, lineIds: Set(lines.map(\.id)))
+            let review = self.review ?? StatementReview(), suggestions = review.suggestions
             BrandList {
-                progressSection(statement)
+                progressSection(statement, bulkCount: review.bulkCount)
                 StatementReminderQuestion(accountId: statement.accountId)
                 StatementBalanceSection(report: StatementBalanceValidator.validate(app.statements.balanceInput(statement, lines: lines)),
                                         currencyCode: statement.currencyCode)
-                summarySection(statement, suggestions)
+                if self.review != nil { summarySection(statement, suggestions) }
                 matchingSection
-                if !duplicates.isEmpty || !identicalGroups.isEmpty { duplicatesSection }
+                if !review.duplicateLineIds.isEmpty || !review.identicalGroups.isEmpty { duplicatesSection(review) }
                 Section {
                     Picker("Show", selection: $filter) {
                         ForEach(LineFilter.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu)
-                    let byId = transactionsById
-                    ForEach(lines.filter { passes($0, suggestions) }) { line in
+                    if self.review == nil { ProgressView().frame(maxWidth: .infinity) }
+                    ForEach(self.review == nil ? [] : lines.filter { passes($0, suggestions) }) { line in
                         Button { reviewing = ReviewRoute(id: line.id) } label: {
-                            StatementMatchRow(line: line, match: suggestions.primary(line.id), alternatives: suggestions.alternatives(line.id), transactionsById: byId)
+                            StatementMatchRow(line: line, match: suggestions.primary(line.id), alternatives: suggestions.alternatives(line.id), transactionsById: review.transactions)
                         }
                         .foregroundStyle(Theme.textPrimary)
                     }
@@ -98,7 +93,7 @@ struct StatementDetailView: View {
                 } footer: {
                     Text("Tap a line to confirm, reject, add or skip it. Nothing changes in your transactions until you do.")
                 }
-                if !missing.isEmpty { missingSection(statement) }
+                if !review.missing.isEmpty { missingSection(review.missing) }
                 Section {
                     Button("Undo This Import", role: .destructive) { confirmDelete = true }
                 } footer: {
@@ -119,6 +114,7 @@ struct StatementDetailView: View {
             .sheet(item: $reviewing, onDismiss: loadChecks) { route in StatementLineReviewView(lineId: route.id) }
             .sheet(isPresented: $showBulk, onDismiss: loadChecks) { BulkConfirmView(statementId: statementId) }
             .task { loadChecks() }
+            .matchingProgress(matching)
             .alert("Statement", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(message ?? "") }
@@ -127,7 +123,7 @@ struct StatementDetailView: View {
         }
     }
 
-    private func progressSection(_ s: ImportedStatement) -> some View {
+    private func progressSection(_ s: ImportedStatement, bulkCount: Int) -> some View {
         let done = lines.filter { $0.status == .matched || $0.status == .created || $0.status == .skipped }.count
         return Section {
             ProgressView(value: lines.isEmpty ? 0 : Double(done) / Double(lines.count)) {
@@ -156,9 +152,9 @@ struct StatementDetailView: View {
         }
     }
 
-    private var duplicatesSection: some View {
+    private func duplicatesSection(_ review: StatementReview) -> some View {
         Section {
-            ForEach(Array(duplicates.keys), id: \.self) { id in
+            ForEach(review.duplicateLineIds, id: \.self) { id in
                 if let line = lines.first(where: { $0.id == id }), line.status == .unmatched || line.status == .suggested {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(line.originalDescription).titleLine()
@@ -170,7 +166,7 @@ struct StatementDetailView: View {
                     }
                 }
             }
-            ForEach(identicalGroups, id: \.self) { group in
+            ForEach(review.identicalGroups, id: \.self) { group in
                 if let first = lines.first(where: { $0.id == group[0] }) {
                     Text("\(group.count) identical lines: \(first.originalDescription), \(CurrencyMath.format(first.amountMinorUnits, currencyCode: first.currencyCode)). They are kept as separate purchases; skip one only if it is a real duplicate.")
                         .font(.caption)
@@ -181,7 +177,7 @@ struct StatementDetailView: View {
         }
     }
 
-    private func missingSection(_ s: ImportedStatement) -> some View {
+    private func missingSection(_ missing: [TransactionRecord]) -> some View {
         Section {
             ForEach(missing, id: \.id) { t in
                 HStack {
@@ -202,10 +198,7 @@ struct StatementDetailView: View {
     }
 
     private func loadChecks() {
-        bulkCount = (try? app.statements.bulkConfirmCandidates(statementId: statementId).count) ?? 0
-        duplicates = (try? app.statements.overlappingDuplicates(statementId: statementId)) ?? [:]
-        identicalGroups = (try? app.statements.identicalLineGroups(statementId: statementId)) ?? []
-        missing = (try? app.statements.appTransactionsMissingFromStatement(statementId: statementId)) ?? []
+        do { review = try app.statements.review(statementId: statementId) } catch { message = error.localizedDescription }
     }
 
     private func summarySection(_ s: ImportedStatement, _ suggestions: StatementSuggestions) -> some View {
@@ -254,11 +247,11 @@ struct StatementDetailView: View {
     }
 
     private func refresh() {
-        do {
-            try app.statements.refreshSuggestions(statementId: statementId, config: ReconciliationPreferences.config())
+        matching.start { progress in
+            try await app.statements.findMatchesAgain(statementId: statementId, config: ReconciliationPreferences.config(), progress: progress)
             loadChecks()
             message = "Suggestions updated."
-        } catch { message = error.localizedDescription }
+        } failed: { message = $0.localizedDescription }
     }
 
     private func deleteImport() {
@@ -272,9 +265,9 @@ struct StatementDetailView: View {
 /// One statement line next to the transaction suggested for it, with the reasons.
 struct StatementMatchRow: View {
     let line: StatementTransaction
-    let match: ReconciliationMatch?
-    let alternatives: [ReconciliationMatch]
-    let transactionsById: [UUID: MoneyTransaction]
+    let match: StatementSuggestion?
+    let alternatives: [StatementSuggestion]
+    let transactionsById: [UUID: TransactionRecord]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -331,7 +324,7 @@ struct StatementMatchRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func symbol(_ m: ReconciliationMatch) -> String {
+    private func symbol(_ m: StatementSuggestion) -> String {
         if m.isAmbiguous { return "questionmark.circle.fill" }
         switch m.strength {
         case .strong: return "checkmark.seal.fill"
@@ -340,7 +333,7 @@ struct StatementMatchRow: View {
         }
     }
 
-    private func color(_ m: ReconciliationMatch) -> Color {
+    private func color(_ m: StatementSuggestion) -> Color {
         if m.isAmbiguous { return Theme.warning }
         switch m.strength {
         case .strong: return Theme.success
