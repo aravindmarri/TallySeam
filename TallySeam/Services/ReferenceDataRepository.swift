@@ -162,7 +162,7 @@ final class ReferenceDataRepository {
     func createPaymentMethods(_ items: [AccountSetupItem], existingNames: [String]) throws -> Int {
         let toCreate = try AccountSetup.itemsToCreate(items, existingNames: existingNames)
         for item in toCreate {
-            context.insert(PaymentMethod(name: item.name, type: item.type,
+            context.insert(PaymentMethod(id: try AutomaticCash.newId(name: item.name, type: item.type, context: context), name: item.name, type: item.type,
                                          lastFourDigits: item.lastFour.isEmpty ? nil : item.lastFour))
         }
         do {
@@ -199,7 +199,9 @@ final class ReferenceDataRepository {
             }
         }
         let toCreate = try AccountSetup.itemsToCreate(newItems, existingNames: existing.map(\.name))
-        toCreate.forEach { context.insert(PaymentMethod(name: $0.name, type: $0.type)) }
+        for item in toCreate {
+            context.insert(PaymentMethod(id: try AutomaticCash.newId(name: item.name, type: item.type, context: context), name: item.name, type: item.type))
+        }
         return reactivated + toCreate.count
     }
 

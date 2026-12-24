@@ -6,6 +6,14 @@ enum CurrencyMath {
     static let defaultCode = "USD"
     static let supportedCodes = ["USD", "EUR", "GBP", "CAD", "AUD", "INR", "JPY"]
 
+    /// The currency of the iPhone's region, when TallySeam has it.
+    static func regionCode(_ locale: Locale = .current) -> String? {
+        locale.currency.map(\.identifier).flatMap { supportedCodes.contains($0) ? $0 : nil }
+    }
+
+    /// What a new installation starts with: the region's currency, and US dollars only when TallySeam doesn't have it.
+    static func startingCode(_ locale: Locale = .current) -> String { regionCode(locale) ?? defaultCode }
+
     /// The picker list, plus `code` when it isn't one of them (a KWD amount read from a screenshot, for
     /// example), so an entry never shows a blank currency or loses it.
     static func choices(including code: String) -> [String] {

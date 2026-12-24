@@ -308,7 +308,7 @@ struct SetupDraft: Equatable, Sendable {
 
     /// The currency of the iPhone's region, when TallySeam has it.
     static func suggestedCurrency(_ locale: Locale = .current) -> String? {
-        locale.currency.map(\.identifier).flatMap { CurrencyMath.supportedCodes.contains($0) ? $0 : nil }
+        CurrencyMath.regionCode(locale)
     }
 }
 

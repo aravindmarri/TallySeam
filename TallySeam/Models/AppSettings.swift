@@ -18,8 +18,8 @@ final class AppSettings {
     var requireBiometricUnlock: Bool
     var preferredAppearanceRaw: String
 
-    init() {
-        preferredCurrencyCode = CurrencyMath.defaultCode
+    init(preferredCurrencyCode: String = CurrencyMath.defaultCode) {
+        self.preferredCurrencyCode = preferredCurrencyCode
         firstDayOfWeek = Calendar.current.firstWeekday
         selectedDashboardPeriodRaw = DashboardPeriod.month.rawValue
         requireBiometricUnlock = false

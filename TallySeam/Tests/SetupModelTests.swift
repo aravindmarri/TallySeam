@@ -92,7 +92,6 @@ final class SetupModelTests: XCTestCase {
 
     func testSkippingEverythingChangesNothing() async throws {
         let m = try open(locale: "en_GB")
-        let before = try settings.preferredCurrencyCode
         for _ in 0..<12 where m.step != .finish { if case .section = m.step { m.skipSection() } else { m.next() } }
         XCTAssertTrue(m.finish())
         XCTAssertTrue(try budgets().isEmpty)
@@ -105,7 +104,6 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(asked, 0, "iOS is never asked for a permission nobody needs")
         // The region's currency is the one thing someone new gets without choosing.
         XCTAssertEqual(try settings.preferredCurrencyCode, "GBP")
-        XCTAssertNotEqual(before, "GBP")
     }
 
     func testClosingTheGuideHalfwayLeavesEverythingAsItWas() throws {

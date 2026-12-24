@@ -44,12 +44,14 @@ final class PersistenceService {
 
     /// Seeds system categories and the settings row on first launch. Idempotent.
     /// Inserts no transactions, payment methods or other sample data.
-    func seedDefaultsIfNeeded() throws {
+    /// A new installation starts with the currency of the iPhone's region, so someone who skips the guide doesn't get US
+    /// dollars in India. A settings row that is there already is never changed.
+    func seedDefaultsIfNeeded(locale: Locale = .current) throws {
         if try context.fetchCount(FetchDescriptor<SpendingCategory>()) == 0 {
             DefaultCategories.makeAll().forEach { context.insert($0) }
         }
         if try context.fetchCount(FetchDescriptor<AppSettings>()) == 0 {
-            context.insert(AppSettings())
+            context.insert(newSettings(locale: locale))
         }
         if try context.fetchCount(FetchDescriptor<SubscriptionType>()) == 0 {
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
@@ -57,9 +59,14 @@ final class PersistenceService {
         if context.hasChanges { try context.saveOrRollBack() }
     }
 
+    /// Records without a settings row would be a damaged store: their currency can't be guessed from the region.
+    private func newSettings(locale: Locale) -> AppSettings {
+        AppSettings(preferredCurrencyCode: OnboardingDecision.hasUserData(context) ? CurrencyMath.defaultCode : CurrencyMath.startingCode(locale))
+    }
+
     func settings() throws -> AppSettings {
         if let existing = try context.fetch(FetchDescriptor<AppSettings>()).first { return existing }
-        let s = AppSettings()
+        let s = newSettings(locale: .current)
         context.insert(s)
         try context.saveOrRollBack()
         return s

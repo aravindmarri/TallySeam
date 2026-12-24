@@ -770,6 +770,9 @@ final class BackupService {
                 summary.draftsAdded = r.added
                 summary.draftsSkipped = r.skipped
             }
+            if try AutomaticCash.settle(existing: existingMethods, incoming: Set(payload.paymentMethods.map(\.id)), context: context) {
+                summary.paymentMethodsAdded = Swift.max(0, summary.paymentMethodsAdded - 1)
+            }
             try context.save()
         } catch {
             context.rollback()
@@ -856,7 +859,7 @@ final class BackupService {
             try context.fetch(FetchDescriptor<PersonalDebt>()).forEach { context.delete($0) }
             DefaultCategories.makeAll().forEach { context.insert($0) }
             DefaultSubscriptionTypes.makeAll().forEach { context.insert($0) }
-            let settings = AppSettings()
+            let settings = AppSettings(preferredCurrencyCode: CurrencyMath.startingCode())
             settings.requireBiometricUnlock = keepLock
             context.insert(settings)
             try context.save()
