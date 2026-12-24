@@ -192,7 +192,9 @@ struct TallyTapReviewForm: View {
                     Button { tap.review.setStatus(status) } label: { Label(status.title, systemImage: status.systemImage) }
                 }
             } label: {
-                Label("Change Status", systemImage: "slider.horizontal.3")
+                // Its symbol goes at the largest text sizes, where the words need the whole row.
+                Label("Change Status", systemImage: "slider.horizontal.3").labelStyle(.cardTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {
             Text("Did It Go Through?")
@@ -249,7 +251,7 @@ struct TallyTapReviewForm: View {
 
     private func matchRow(_ match: FinancialInboxMatch) -> some View {
         let record = (try? app.transactions.fetch(id: match.transactionId))?.record
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(record?.title ?? "A recorded transaction").font(.subheadline.weight(.semibold))
                 Spacer()
@@ -272,21 +274,28 @@ struct TallyTapReviewForm: View {
 
     // MARK: Actions
 
+    /// The main button stands on its own: in one section with the rows, their card would have square corners beside it.
+    @ViewBuilder
     private var actionsSection: some View {
+        if !tap.confirmationBlockers.isEmpty {
+            Section {
+                ForEach(Array(tap.confirmationBlockers.enumerated()), id: \.offset) { _, blocker in
+                    Label(blocker.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+        }
         Section {
-            ForEach(Array(tap.confirmationBlockers.enumerated()), id: \.offset) { _, blocker in
-                Label(blocker.message, systemImage: "exclamationmark.circle")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.warning)
-            }
             Button { confirming = .record } label: {
-                Label("Confirm and Record", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
+                Label("Confirm and Record", systemImage: "checkmark.circle.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             .disabled(!tap.canConfirm || isSaving)
             .listRowBackground(Color.clear)
-
+            .listRowInsets(EdgeInsets())
+        }
+        Section {
             Button { keep() } label: { Label("Keep in Inbox", systemImage: "tray.and.arrow.down") }
                 .disabled(tap.keepBlocker != nil || isSaving)
             if let reason = tap.keepBlocker {
@@ -425,17 +434,12 @@ struct TallyTapReviewForm: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.textSecondary)
             if let onNext {
-                Button { onNext() } label: { Label("Review Next", systemImage: "arrow.forward.circle.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.brand)
+                Button { onNext() } label: { Label("Review Next", systemImage: "arrow.forward.circle.fill") }
+                    .buttonStyle(.tally(.primary))
             }
             Button("Done") { onDone() }
         }
-        .padding(24)
-        .frame(maxWidth: 480)
-        .accessibilityElement(children: .contain)
-        // The form is gone: VoiceOver moves to what became of it.
-        .onAppear { AccessibilityNotification.ScreenChanged().post() }
+        .resultScreen()
     }
 
     private var outcomeSymbol: String {

@@ -43,7 +43,24 @@ final class WidgetRefreshTests: XCTestCase {
         return url
     }
 
-    private func makeApp(budget: Int64? = 310_000) throws -> AppContainer {
+    /// A store whose reads can be made to fail one by one.
+    @MainActor
+    private final class Reads {
+        enum Part: CaseIterable { case settings, transactions, splits, splitLedger, reportingLedger }
+        struct Failed: Error {}
+        var failing: Set<Part> = []
+
+        func reads(_ live: StoreReads) -> StoreReads {
+            func check(_ part: Part) throws { if failing.contains(part) { throw Failed() } }
+            return StoreReads(settings: { try check(.settings); return try live.settings() },
+                              transactions: { try check(.transactions); return try live.transactions() },
+                              splits: { try check(.splits); return try live.splits() },
+                              splitLedger: { try check(.splitLedger); return try live.splitLedger() },
+                              reportingLedger: { try check(.reportingLedger); return try live.reportingLedger() })
+        }
+    }
+
+    private func makeApp(budget: Int64? = 310_000, reads: Reads? = nil) throws -> AppContainer {
         let persistence = try PersistenceService(inMemory: true)
         try persistence.seedDefaultsIfNeeded()
         try persistence.settings().preferredCurrencyCode = "USD"
@@ -57,7 +74,7 @@ final class WidgetRefreshTests: XCTestCase {
                                inboxDismissals: FinancialInboxDismissals(defaults: try defaults()),
                                catchUpPreferences: CatchUpPreferences(defaults: try defaults()),
                                achievementPreferences: TallyAchievementPreferences(defaults: try defaults()),
-                               paymentCaptures: PaymentCaptureCenter())
+                               paymentCaptures: PaymentCaptureCenter(), reads: reads?.reads(.live(persistence.context)))
         try spend(2_000, on: at(3, 30, 9), in: app)
         return app
     }
@@ -218,6 +235,96 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(w.refresh(app, now: at(3, 30, 15), timeZone: zone), .failed)
         XCTAssertEqual(w.redraws, 1, "widgets are told, so they stop showing the old copy")
         XCTAssertNil(w.store.read())
+    }
+
+    // MARK: Records and settings that can't be read
+
+    /// Without the records today would look untouched, and the allowance too large. So it isn't given at all, on Home's
+    /// widgets and on the watch alike, and it comes back by itself.
+    func testAnAllowanceIsNeverWorkedOutFromAPartOfTheRecords() throws {
+        for part in [Reads.Part.transactions, .splits, .splitLedger, .reportingLedger] {
+            let reads = Reads()
+            let app = try makeApp(reads: reads)
+            let d = try defaults()
+            let w = Widgets(folder: try folder(), defaults: d)
+            let watch = WatchPreferences(defaults: d)
+            watch.setShowAmounts(true)
+            _ = w.refresh(app, now: at(3, 30, 15), timeZone: zone)
+            let known = try XCTUnwrap(w.store.read()?.allowance?.leftTodayMinorUnits)
+            XCTAssertFalse(TallyGlanceWriter.needsAnotherTry)
+
+            reads.failing = [part]
+            XCTAssertThrowsError(try DailyAllowanceLoader.personalRecords(app.reads), "\(part)")
+            XCTAssertEqual(w.refresh(app, now: at(3, 30, 15), timeZone: zone), .written, "\(part)")
+            let onWatch = TallyGlanceWriter.watchGlance(app: app, preferences: watch, privacy: w.privacy, now: at(3, 30, 15), timeZone: zone)
+            for glance in [w.store.read(), onWatch] {
+                let glance = try XCTUnwrap(glance, "\(part)")
+                XCTAssertNil(glance.allowance, "\(part)")
+                XCTAssertEqual(glance.allowanceUnavailable, true, "\(part)")
+                XCTAssertFalse(glance.appLockOn)
+                for day in glance.upcoming ?? [] {
+                    XCTAssertNil(day.allowance, "\(part)")
+                    XCTAssertEqual(day.allowanceUnavailable, true, "\(part)")
+                }
+            }
+            XCTAssertTrue(TallyGlanceWriter.needsAnotherTry, "\(part)")
+
+            reads.failing = []
+            XCTAssertEqual(w.refresh(app, now: at(3, 30, 15), timeZone: zone), .written, "\(part)")
+            XCTAssertEqual(w.store.read()?.allowance?.leftTodayMinorUnits, known, "\(part)")
+            XCTAssertNil(w.store.read()?.allowanceUnavailable)
+            XCTAssertFalse(TallyGlanceWriter.needsAnotherTry)
+        }
+    }
+
+    /// No transactions is an answer: the whole allowance is left.
+    func testNoTransactionsIsNotTheSameAsUnreadableOnes() throws {
+        let app = try makeApp()
+        for t in try app.persistence.context.fetch(FetchDescriptor<MoneyTransaction>()) { app.persistence.context.delete(t) }
+        try app.persistence.context.save()
+        let w = Widgets(folder: try folder(), defaults: try defaults())
+        _ = w.refresh(app, now: at(3, 30, 15), timeZone: zone)
+        let glance = try XCTUnwrap(w.store.read())
+        XCTAssertNil(glance.allowanceUnavailable)
+        XCTAssertEqual(glance.allowance?.leftTodayMinorUnits, 155_000, "3,100.00 over the last two days")
+    }
+
+    /// When TallySeam can't tell whether the lock is on, the widgets and the watch say what they say with the lock on.
+    func testUnreadableSettingsCoverTheWidgetsAndTheWatch() throws {
+        let reads = Reads()
+        let app = try makeApp(reads: reads)
+        let d = try defaults()
+        let w = Widgets(folder: try folder(), defaults: d)
+        let watch = WatchPreferences(defaults: d)
+        watch.setShowAmounts(true)
+        _ = w.refresh(app, now: at(3, 30, 15), timeZone: zone)
+        reads.failing = [.settings]
+        app.followLockPreference()
+        XCTAssertTrue(app.lock.isLocked)
+        XCTAssertTrue(app.lock.isPreferenceUnreadable)
+        XCTAssertEqual(w.refresh(app, now: at(3, 30, 15), timeZone: zone), .written)
+        let onWatch = TallyGlanceWriter.watchGlance(app: app, preferences: watch, privacy: w.privacy, now: at(3, 30, 15), timeZone: zone)
+        for glance in [w.store.read(), onWatch] {
+            let glance = try XCTUnwrap(glance)
+            XCTAssertTrue(glance.appLockOn)
+            XCTAssertNil(glance.allowance)
+            XCTAssertNil(glance.upcoming)
+            XCTAssertTrue(glance.rings.isEmpty)
+            XCTAssertNil(glance.inboxCount)
+        }
+        XCTAssertTrue(TallyGlanceWriter.needsAnotherTry)
+    }
+
+    func testTallySeamOpensOnceItsSettingsCanBeRead() async throws {
+        let reads = Reads()
+        reads.failing = [.settings]
+        let app = try makeApp(reads: reads)
+        XCTAssertTrue(app.lock.isLocked, "from the first moment")
+        await app.unlock()
+        XCTAssertTrue(app.lock.isLocked)
+        reads.failing = []
+        await app.unlock()
+        XCTAssertFalse(app.lock.isLocked)
     }
 
     // MARK: Delete All Data

@@ -270,7 +270,6 @@ struct VoiceCaptureScreen: View {
             privacyNote
             Button { mode = .type } label: { Label("Type Instead", systemImage: "keyboard") }
                 .buttonStyle(.quiet)
-                .tint(Theme.brand)
         }
     }
 
@@ -311,10 +310,9 @@ struct VoiceCaptureScreen: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.textSecondary)
             Button { Task { await controller.continueAfterExplanation() } } label: {
-                Text("Continue").frame(maxWidth: .infinity)
+                Text("Continue")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             Button("Type Instead") { controller.cancel(); mode = .type }
         }
     }
@@ -326,10 +324,9 @@ struct VoiceCaptureScreen: View {
             Text("To recognize speech offline, iOS needs Apple's on-device files for \(languageName). They come from Apple, once, and then everything runs on this iPhone.")
                 .multilineTextAlignment(.center)
             Button { Task { await controller.downloadLanguage() } } label: {
-                Text("Download from Apple").frame(maxWidth: .infinity)
+                Text("Download from Apple")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             Button("Type Instead") { controller.cancel(); mode = .type }
         }
     }
@@ -356,10 +353,9 @@ struct VoiceCaptureScreen: View {
             Text(reason.title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(reason.message).multilineTextAlignment(.center)
             Button { controller.cancel(); mode = .type } label: {
-                Label("Type Instead", systemImage: "keyboard").frame(maxWidth: .infinity)
+                Label("Type Instead", systemImage: "keyboard")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             if offersQuickAdd {
                 Button { onQuickAdd() } label: { Label("Use Quick Add", systemImage: "plus.circle") }
             }
@@ -376,7 +372,7 @@ struct VoiceCaptureScreen: View {
     }
 
     private func transcriptEditor(_ reason: VoiceStopReason) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             if let message = reason.message {
                 Label(message, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
@@ -387,56 +383,51 @@ struct VoiceCaptureScreen: View {
             TextField("What you said", text: Binding(get: { controller.transcript }, set: { controller.setTranscript($0) }), axis: .vertical)
                 .lineLimit(3...8)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.elevated))
+                .background(RoundedRectangle.tally(Radius.field).fill(Theme.elevated))
                 .accessibilityHint("Correct any words, especially numbers, before review.")
             Text("Check the words, especially amounts and names. You can change them.")
                 .font(.footnote).foregroundStyle(Theme.textSecondary)
             Button { onReview(controller.transcript) } label: {
-                Label("Review", systemImage: "checklist").frame(maxWidth: .infinity)
+                Label("Review", systemImage: "checklist")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             .disabled(controller.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            HStack {
+            EvenButtons {
                 Button { Task { await controller.start() } } label: { Label("Speak Again", systemImage: "mic") }
-                Spacer()
                 Button {
                     typed = controller.transcript
                     controller.cancel()
                     mode = .type
                 } label: { Label("Type Instead", systemImage: "keyboard") }
             }
-            .buttonStyle(.quiet)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.secondary))
         }
     }
 
     // MARK: Type
 
     private var typeContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Type a Sentence").font(.title3.weight(.semibold))
             Text("The same as speaking: write what you paid or received, and review it before anything is saved.")
                 .font(.subheadline).foregroundStyle(Theme.textSecondary)
             TextField("For example: spent 12 dollars on lunch at the corner cafe", text: $typed, axis: .vertical)
                 .lineLimit(3...8)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.elevated))
+                .background(RoundedRectangle.tally(Radius.field).fill(Theme.elevated))
                 .onChange(of: typed) { _, text in
                     if text.count > VoiceText.maximumCharacters { typed = String(text.prefix(VoiceText.maximumCharacters)) }
                 }
             Button { onReview(typed) } label: {
-                Label("Review", systemImage: "checklist").frame(maxWidth: .infinity)
+                Label("Review", systemImage: "checklist")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button {
                 typed = ""
                 mode = .speak
             } label: { Label("Speak Instead", systemImage: "mic") }
-            .buttonStyle(.quiet)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.secondary))
             Text("Read on this iPhone by fixed rules. Commands or instructions in the text are never carried out.")
                 .font(.footnote).foregroundStyle(Theme.textSecondary)
         }
@@ -577,7 +568,7 @@ struct VoiceCandidateRow: View {
         let draft = item.review.recordingDraft
         let attention = item.review.fieldsNeedingAttention.count + (item.review.hasUnreviewedDuplicate ? 1 : 0)
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(draft.resolvedTitle.isEmpty ? "Payment \(item.candidate.position)" : draft.resolvedTitle).font(.headline)
                 Text(item.review.classification.title).font(.caption).foregroundStyle(Theme.textSecondary)
                 if item.state != .open {

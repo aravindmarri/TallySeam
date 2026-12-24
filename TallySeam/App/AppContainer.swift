@@ -28,6 +28,8 @@ final class AppContainer {
     let dailyReminders: DailyReminderService
     /// Smart Check-Ins: at most one gentle question a day, and the reminder times that suit.
     let engagement: EngagementCoordinator
+    /// When each account's next statement may be ready, and the reminders someone asked for about it.
+    let statementFollowUps: StatementFollowUpCenter
     @ObservationIgnored private var engagementFacts: StoreEngagementFacts?
     /// Unfinished Quick Capture entries saved to the Financial Inbox (schema 9.0.0).
     let inboxDrafts: InboxDraftRepository
@@ -60,6 +62,8 @@ final class AppContainer {
     /// Transaction purposes, loans, loan payments and personal debts (schema 12.0.0).
     let liabilities: LiabilityRepository
     let lock: AppLockController
+    /// The reads that decide what may be shown and what the Daily Allowance is worked out from.
+    @ObservationIgnored let reads: StoreReads
     let diagnostics: DiagnosticsService
     let textRecognizer: any ReceiptTextRecognizing
     let categorySuggester: any CategorySuggesting
@@ -101,6 +105,8 @@ final class AppContainer {
     let onboardingStore: OnboardingStore
     /// The getting-started guide, when it is showing. Shown inside the lock, in place of the tabs.
     var onboarding: OnboardingMode?
+    /// What someone chose in it so far. Here, not in the view, because the app lock takes the view away.
+    private(set) var setup: SetupModel?
 
     init(persistence: PersistenceService,
          receiptStorage: ReceiptStorageService,
@@ -117,7 +123,8 @@ final class AppContainer {
          achievementPreferences: TallyAchievementPreferences = TallyAchievementPreferences(),
          screenshotRecognizer: any ScreenshotTextRecognizing = VisionReceiptOCRService(),
          paymentCaptures: PaymentCaptureCenter? = nil,
-         shareHandover: ShareHandover? = nil) {
+         shareHandover: ShareHandover? = nil,
+         reads: StoreReads? = nil) {
         self.persistence = persistence
         self.diagnostics = diagnostics
         self.onboardingStore = onboardingStore
@@ -137,6 +144,7 @@ final class AppContainer {
         self.dailyReviews = DailyReviewRepository(context: persistence.context)
         self.dailyReminders = DailyReminderService(reviews: dailyReviews, scheduler: notificationScheduler, defaults: reminderDefaults)
         self.engagement = EngagementCoordinator(defaults: reminderDefaults, reminders: dailyReminders)
+        self.statementFollowUps = StatementFollowUpCenter(context: persistence.context, reminders: dailyReminders, defaults: reminderDefaults, calendar: { finance.calendar })
         self.inboxDrafts = InboxDraftRepository(context: persistence.context, logger: diagnostics)
         self.movements = MoneyMovementRepository(context: persistence.context)
         self.obligations = ObligationRepository(context: persistence.context)
@@ -153,11 +161,16 @@ final class AppContainer {
         self.goals = SavingsGoalRepository(context: persistence.context)
         self.global = TallyGlobalRepository(context: persistence.context)
         self.liabilities = LiabilityRepository(context: persistence.context, calendar: finance.calendar)
-        let lockEnabled = (try? persistence.context.fetch(FetchDescriptor<AppSettings>()).first?.requireBiometricUnlock) ?? false
-        self.lock = AppLockController(isEnabled: lockEnabled, authenticator: authenticator)
+        let reads = reads ?? .live(persistence.context)
+        self.reads = reads
+        self.lock = AppLockController(preference: AppLockPreference(reading: reads.settings), authenticator: authenticator)
         self.textRecognizer = textRecognizer
         self.categorySuggester = categorySuggester
 
+        let calendar = finance.calendar, sharedItems = sharedItems
+        statementFollowUps.waitingFiles = { [weak sharedItems] in
+            (sharedItems?.waiting ?? []).filter { $0.file.kind == .statement }.map { StatementWaitingFile(id: $0.id, sharedOn: DayKey($0.file.sharedAt, calendar: calendar)) }
+        }
         let facts = StoreEngagementFacts(app: self)
         engagementFacts = facts
         engagement.facts = facts
@@ -169,8 +182,21 @@ final class AppContainer {
 
     /// Locks TallySeam when the app lock is on. What was said to Siri is forgotten with it, so unlocking never opens the
     /// same payment for review a second time.
-    func lockIfEnabled(_ isEnabled: Bool) {
-        lock.lockIfEnabled(isEnabled)
+    func lockIfEnabled(_ isEnabled: Bool) { follow(isEnabled ? .on : .off) }
+
+    /// Reads the app lock choice again and goes by it. Called as TallySeam leaves the screen, and to try again after the
+    /// choice couldn't be read.
+    func followLockPreference() { follow(AppLockPreference(reading: reads.settings)) }
+
+    /// Opens the lock: after reading the choice again when it couldn't be read, and with Face ID or the passcode when it
+    /// is on.
+    func unlock() async {
+        if lock.isPreferenceUnreadable { followLockPreference() }
+        await lock.unlock()
+    }
+
+    private func follow(_ preference: AppLockPreference) {
+        lock.follow(preference)
         if lock.isLocked { siriEntryRoute = nil }
     }
 
@@ -208,6 +234,19 @@ final class AppContainer {
     func presentStory(_ period: WrappedPeriod) {
         guard onboarding == nil else { return }
         storyRoute = ReviewStoryRoute(period: period)
+    }
+
+    /// The guide's state, the same one until the guide is closed.
+    func setupModel(_ mode: OnboardingMode) -> SetupModel {
+        if let setup, setup.mode == mode { return setup }
+        let model = SetupModel(mode: mode, app: self)
+        setup = model
+        return model
+    }
+
+    func closeSetup() {
+        setup = nil
+        onboarding = nil
     }
 
     /// The most recent day whose records changed after its review, if there is one.

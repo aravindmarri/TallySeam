@@ -58,7 +58,8 @@ class EntryUITestCase: XCTestCase {
     func reach(_ target: XCUIElement, in app: XCUIApplication, margin: CGFloat = 100, down: Bool = false) -> Bool {
         let height = app.windows.firstMatch.frame.height
         func clear() -> Bool { target.exists && target.isHittable && target.frame.minY > margin && target.frame.maxY < height - margin + 60 }
-        for _ in 0..<18 where !clear() {
+        // Settings is more than 18 screens long at the largest text.
+        for _ in 0..<40 where !clear() {
             let goesDown = target.exists && target.frame.height > 0 ? target.frame.midY < height / 2 : down
             if goesDown { swipeDown(app) } else { swipeUp(app) }
         }

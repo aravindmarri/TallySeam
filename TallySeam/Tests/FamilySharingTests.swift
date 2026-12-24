@@ -440,6 +440,34 @@ final class FamilySharingTests: XCTestCase {
 
     // MARK: Keeping
 
+    /// The name travels inside the sealed part only, and one without a name says nothing about who made it.
+    func testANameIsSealedInsideAndOnlyWhenItWasIncluded() throws {
+        let long = "María-José O’Shaughnessy de la Cruz y Fernández"
+        for (typed, kept) in [("Aravind", "Aravind"), (long, String(long.prefix(FamilySnapshot.maximumNameLength)).trimmingCharacters(in: .whitespaces)), ("李小龍", "李小龍"), ("  ", "")] {
+            var options = FamilyShareOptions()
+            options.senderName = typed
+            let made = try FamilySharingService.make(options, input: input())
+            XCTAssertEqual(made.senderName, kept)
+            let sealed = try FamilySharingService.seal(made, passphrase: "SYNTHETIC-PASSPHRASE-42", iterations: fast)
+            let opened = try FamilySharingService.open(sealed, passphrase: "SYNTHETIC-PASSPHRASE-42")
+            XCTAssertEqual(opened.senderName, kept)
+            guard !kept.isEmpty else { continue }
+            XCTAssertNil(sealed.range(of: Data(kept.utf8)), "not readable in the file")
+            XCTAssertFalse(FamilySharingService.fileName(for: made, calendar: calendar).contains(kept), "not in the file's name")
+        }
+    }
+
+    func testTwoPeoplesSnapshotsOfOneMonthAreBothKept() throws {
+        let store = FamilySnapshotStore(folder: try temporaryFolder())
+        for name in ["Aravind", "Sam"] {
+            var options = FamilyShareOptions()
+            options.senderName = name
+            try store.save(try FamilySharingService.make(options, input: input()))
+        }
+        XCTAssertEqual(Set(store.all().map(\.senderName)), ["Aravind", "Sam"])
+        XCTAssertEqual(Set(store.all().map(\.monthStart)).count, 1)
+    }
+
     func testReceivedSnapshotsAreKeptReplacedAndDeleted() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "FamilySnapshots-\(UUID().uuidString)", directoryHint: .isDirectory)
         folders.append(folder)
@@ -456,9 +484,59 @@ final class FamilySharingTests: XCTestCase {
         // A file changed on disk into something invalid is ignored.
         try Data("{\"version\":1}".utf8).write(to: folder.appending(path: "\(UUID().uuidString).json"))
         XCTAssertEqual(store.all().count, 2)
-        store.delete(id: s.id)
+        try store.delete(id: s.id)
         XCTAssertEqual(store.all().map(\.id), [other.id])
-        store.deleteAll()
+        try store.deleteAll()
         XCTAssertTrue(store.all().isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "the invalid file went too")
+    }
+
+    /// What isn't there any more counts as removed.
+    func testRemovingWhatIsAlreadyGoneSucceeds() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "FamilySnapshots-\(UUID().uuidString)", directoryHint: .isDirectory)
+        folders.append(folder)
+        let store = FamilySnapshotStore(folder: folder)
+        XCTAssertNoThrow(try store.deleteAll(), "no folder yet")
+        let s = try FamilySharingService.make(everything, input: input())
+        try store.save(s)
+        try store.delete(id: s.id)
+        XCTAssertNoThrow(try store.delete(id: s.id))
+        XCTAssertNoThrow(try store.delete(id: UUID()))
+        try store.deleteAll()
+        XCTAssertNoThrow(try store.deleteAll())
+    }
+
+    /// A file that stays is always reported, and trying again finishes the work.
+    func testASnapshotThatCannotBeRemovedIsReportedAndCanBeTriedAgain() throws {
+        final class Files: @unchecked Sendable { var stuck: Set<String> = [] }
+        let files = Files()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "FamilySnapshots-\(UUID().uuidString)", directoryHint: .isDirectory)
+        folders.append(folder)
+        let store = FamilySnapshotStore(folder: folder) { url in
+            let isStuck = url.lastPathComponent == folder.lastPathComponent ? !files.stuck.isEmpty : files.stuck.contains(url.lastPathComponent)
+            if isStuck { throw CocoaError(.fileWriteNoPermission) }
+            try FileManager.default.removeItem(at: url)
+        }
+        let first = try FamilySharingService.make(everything, input: input()), second = try FamilySharingService.make(everything, input: input())
+        try store.save(first)
+        try store.save(second)
+        files.stuck = ["\(first.id.uuidString).json"]
+        XCTAssertThrowsError(try store.delete(id: first.id)) { XCTAssertEqual($0 as? FamilySnapshotStore.NotRemoved, .init(files: 1)) }
+        XCTAssertEqual(Set(store.all().map(\.id)), [first.id, second.id], "it is still listed")
+        XCTAssertThrowsError(try store.deleteAll()) { XCTAssertEqual($0 as? FamilySnapshotStore.NotRemoved, .init(files: 1)) }
+        XCTAssertEqual(store.all().map(\.id), [first.id], "as little as possible is left")
+        files.stuck = []
+        XCTAssertNoThrow(try store.deleteAll())
+        XCTAssertTrue(store.all().isEmpty)
+    }
+
+    func testDeleteAllDataNeverClaimsSuccessWhileSnapshotsRemain() {
+        var result = DeleteAllDataResult(remainingImageFiles: 0)
+        let clean = result.message
+        XCTAssertTrue(result.isComplete)
+        result.remainingFamilyFiles = 2
+        XCTAssertFalse(result.isComplete)
+        XCTAssertNotEqual(result.message, clean)
+        XCTAssertTrue(result.message.contains("2"), result.message)
     }
 }

@@ -52,7 +52,7 @@ enum WidgetAmounts: Equatable, Sendable {
 enum TallyGlanceBuilder {
     /// Applies the privacy rules while building: with the app lock on, nothing but that fact; amounts only when shown.
     static func make(now: Date, calendar: Calendar, appLockOn: Bool, amountsShown: Bool, allowance: DailyAllowanceReport?,
-                     rings: TallyRingSnapshot?, inboxCount: Int?) -> TallyGlance {
+                     rings: TallyRingSnapshot?, inboxCount: Int?, allowanceUnavailable: Bool = false) -> TallyGlance {
         let day = DayKey(now, calendar: calendar).string
         guard !appLockOn else {
             return TallyGlance(generatedAt: now, day: day, appLockOn: true, amountsShown: false, allowance: nil, rings: [], inboxCount: nil)
@@ -69,7 +69,8 @@ enum TallyGlanceBuilder {
                              total: ring.availability.isMeasured ? ring.total : nil, isComplete: ring.isComplete)
         }
         return TallyGlance(generatedAt: now, day: day, appLockOn: false, amountsShown: amountsShown, allowance: glanceAllowance,
-                           rings: glanceRings, inboxCount: inboxCount.map { max(0, $0) }).applyingPrivacyRules()
+                           rings: glanceRings, inboxCount: inboxCount.map { max(0, $0) },
+                           allowanceUnavailable: allowanceUnavailable ? true : nil).applyingPrivacyRules()
     }
 
     static func statusName(_ status: AllowanceStatus) -> String {
@@ -93,7 +94,13 @@ enum TallyGlanceWriter {
         /// It couldn't be written. The old copy was removed, so a widget never keeps saying something that may no longer
         /// be shown (such as an amount after the app lock was turned on).
         case failed
+        /// As `failed`, and the old copy couldn't be removed either. It has to be tried again soon.
+        case stillThere
     }
+
+    /// True after a glance that couldn't say everything: the settings or the allowance's records couldn't be read, or it
+    /// couldn't be written. `GlanceRefresh` then tries again by itself.
+    private(set) static var needsAnotherTry = false
 
     @discardableResult
     static func refresh(app: AppContainer, store: TallyGlanceStore = TallyGlanceStore(), preferences: WidgetPreferences = WidgetPreferences(),
@@ -101,16 +108,21 @@ enum TallyGlanceWriter {
                         watchPreferences: WatchPreferences = WatchPreferences(), now: Date = .now, timeZone: TimeZone = .current,
                         redraw: () -> Void = redrawWidgets) -> Outcome {
         var outcome = Outcome.unavailable
+        // Everything then says "Locked", which may not be so.
+        var isIncomplete = AppLockPreference(reading: app.reads.settings) == .unreadable
         if store.isAvailable {
             let amounts = WidgetAmounts(preferences: preferences, privacy: privacy)
-            outcome = write(current(app: app, amountsShown: amounts == .shown, now: now, timeZone: timeZone), to: store, redraw: redraw)
+            let glance = current(app: app, amountsShown: amounts == .shown, now: now, timeZone: timeZone)
+            outcome = write(glance, to: store, redraw: redraw)
+            if glance.allowanceUnavailable == true || outcome == .failed || outcome == .stillThere { isIncomplete = true }
         }
         // Phase 16: the watch gets its own copy, with its own amounts choice. Nothing is built without a watch app.
         if watch.canSend {
-            watch.send(watchGlance(app: app, preferences: watchPreferences, privacy: privacy, now: now, timeZone: timeZone),
-                       currencyCode: (try? app.persistence.context.fetch(FetchDescriptor<AppSettings>()).first)?.preferredCurrencyCode,
-                       preferences: watchPreferences, now: now)
+            let glance = watchGlance(app: app, preferences: watchPreferences, privacy: privacy, now: now, timeZone: timeZone)
+            let isSent = watch.send(glance, currencyCode: (try? app.reads.settings())?.preferredCurrencyCode, preferences: watchPreferences, now: now)
+            if !isSent || glance?.allowanceUnavailable == true { isIncomplete = true }
         }
+        needsAnotherTry = isIncomplete
         return outcome
     }
 
@@ -131,9 +143,9 @@ enum TallyGlanceWriter {
             redraw()
             return .written
         } catch {
-            store.delete()
+            let isGone = store.delete()
             redraw()
-            return .failed
+            return isGone ? .failed : .stillThere
         }
     }
 
@@ -150,28 +162,30 @@ enum TallyGlanceWriter {
         var calendar = app.finance.calendar
         calendar.timeZone = timeZone
         let context = app.persistence.context
-        let settings = try? context.fetch(FetchDescriptor<AppSettings>()).first
-        let currency = settings?.preferredCurrencyCode ?? CurrencyMath.defaultCode
-        // With the app lock on, widgets and the watch get nothing but that fact.
-        let appLockOn = settings?.requireBiometricUnlock ?? false
-        guard !appLockOn else {
+        // With the app lock on, widgets and the watch get nothing but that fact. The same when TallySeam can't tell.
+        let read = Result { try app.reads.settings() }
+        guard case .success(let settings) = read, AppLockPreference(reading: read.get) == .off else {
             return TallyGlanceBuilder.make(now: now, calendar: calendar, appLockOn: true, amountsShown: false, allowance: nil, rings: nil,
                                            inboxCount: nil)
         }
+        let currency = settings?.preferredCurrencyCode ?? CurrencyMath.defaultCode
         // The first day of the week chosen in TallySeam, so the rings match Home.
         let firstWeekday = WrappedLoader.weekCalendar(calendar, settings: settings).firstWeekday
-        let records = (try? DailyAllowanceLoader.personalRecords(context: context)) ?? []
+        // nil when they can't be read, which is not the same as none: without them today's allowance would look untouched.
+        let records = try? DailyAllowanceLoader.personalRecords(app.reads)
         let inboxCount = try? app.inboxDrafts.drafts().count
         func glance(at date: Date) -> TallyGlance {
-            let allowance = (try? DailyAllowanceLoader.reports(context: context, records: records, preferredCurrency: currency, now: date,
-                                                               calendar: calendar, preferences: AllowancePreferences()))?
-                .first { $0.currencyCode == currency }
+            let reports = records.flatMap {
+                try? DailyAllowanceLoader.reports(context: context, records: $0, preferredCurrency: currency, now: date, calendar: calendar,
+                                                  preferences: AllowancePreferences())
+            }
+            let allowance = reports?.first { $0.currencyCode == currency }
             let rings = (try? TallyRingsLoader.input(context: context, dailyReviews: app.dailyReviews, statementRepository: app.statements,
                                                      now: date, calendar: calendar, firstWeekday: firstWeekday,
                                                      weeklyGoal: TallyRingsPreferences.weeklyGoal(), preferredCurrency: currency))
                 .map { TallyRingsService.snapshot($0) }
             return TallyGlanceBuilder.make(now: date, calendar: calendar, appLockOn: false, amountsShown: amountsShown, allowance: allowance,
-                                           rings: rings, inboxCount: inboxCount)
+                                           rings: rings, inboxCount: inboxCount, allowanceUnavailable: reports == nil)
         }
         // The coming mornings come from the same services as today, asked for that day. A new month brings its own budget,
         // days and bills with it.
@@ -180,7 +194,7 @@ enum TallyGlanceWriter {
         for _ in 0..<TallyGlance.upcomingDays {
             midnight = GlanceTimeline.nextMidnight(after: midnight, calendar: calendar)
             let g = glance(at: midnight)
-            days.append(TallyGlance.Day(day: g.day, allowance: g.allowance, rings: g.rings))
+            days.append(TallyGlance.Day(day: g.day, allowance: g.allowance, rings: g.rings, allowanceUnavailable: g.allowanceUnavailable))
         }
         var today = glance(at: now)
         today.upcoming = days

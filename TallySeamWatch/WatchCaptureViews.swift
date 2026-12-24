@@ -48,7 +48,8 @@ struct WatchAmountView: View {
                 Button {
                     path.append(.details(isIncome: isIncome, amountText: current.amountText))
                 } label: {
-                    Image(systemName: "arrow.forward").accessibilityLabel("Next")
+                    // watchOS fills this button with the tint and would draw the arrow in the same colour.
+                    Image(systemName: "arrow.forward").foregroundStyle(WatchTheme.onBrand).accessibilityLabel("Next")
                 }
                 .accessibilityHint("Say what it was for, then send")
                 .accessibilityIdentifier("capture.next")
@@ -150,6 +151,10 @@ struct WatchDetailsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                // First, so it is seen without scrolling.
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(WatchTheme.warning)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isIncome ? "Income" : "Expense").font(.caption2.weight(.semibold))
                         .foregroundStyle(isIncome ? WatchTheme.income : WatchTheme.expense)
@@ -165,20 +170,13 @@ struct WatchDetailsView: View {
                 .accessibilityElement(children: .combine)
 
                 TextField("What was it for?", text: $note)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: WatchTheme.minTap)
                     .privacySensitive()
                     .accessibilityLabel(isIncome ? "What the income was for" : "What the expense was for")
                     .accessibilityHint("Speak, scribble or type")
                     .accessibilityIdentifier("capture.note")
 
-                Button { send() } label: { Label("Send to iPhone", systemImage: "arrow.up.forward.app") }
-                    .buttonStyle(WatchActionStyle(isPrimary: true))
-                    .disabled(!canSend)
-                    .accessibilityIdentifier("capture.send")
-
-                if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(WatchTheme.warning)
-                } else {
+                if problem == nil {
                     Text(canSend ? "It waits in your Financial Inbox. Nothing is recorded until you finish it on your iPhone."
                          : "Go back to enter an amount, or say what it was for.")
                         .font(.caption2).foregroundStyle(WatchTheme.secondary)
@@ -186,6 +184,16 @@ struct WatchDetailsView: View {
             }
             .padding(.horizontal, 2)
             .padding(.bottom, 8)
+        }
+        // Always on the screen, whatever the watch's size.
+        .safeAreaInset(edge: .bottom, spacing: 4) {
+            Button { send() } label: { Label("Send to iPhone", systemImage: "arrow.up.forward.app") }
+                .buttonStyle(WatchActionStyle(isPrimary: true))
+                .disabled(!canSend)
+                .accessibilityIdentifier("capture.send")
+                .padding(.horizontal, 2)
+                // The words scroll away under it, not around it.
+                .background(.black)
         }
         .navigationTitle("Details")
         .navigationBarTitleDisplayMode(.inline)

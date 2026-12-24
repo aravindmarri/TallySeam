@@ -50,7 +50,7 @@ enum EngagementFrequency: String, CaseIterable, Identifiable, Sendable {
 
 /// What a check-in can be about, as the person can switch it on and off.
 enum CheckInTopic: String, CaseIterable, Identifiable, Sendable {
-    case daily, weekly, monthly, catchUp, inbox, balances
+    case daily, weekly, monthly, catchUp, inbox, balances, statements
 
     var id: String { rawValue }
 
@@ -62,6 +62,7 @@ enum CheckInTopic: String, CaseIterable, Identifiable, Sendable {
         case .catchUp: "Catch-Up Suggestions"
         case .inbox: "Financial Inbox Reminders"
         case .balances: "Monthly Balance Check-In"
+        case .statements: "Statement Reminders"
         }
     }
 
@@ -73,6 +74,7 @@ enum CheckInTopic: String, CaseIterable, Identifiable, Sendable {
         case .catchUp: "arrow.counterclockwise.circle"
         case .inbox: "tray"
         case .balances: "scalemass"
+        case .statements: "doc.text.magnifyingglass"
         }
     }
 }
@@ -139,6 +141,7 @@ struct EngagementSettings: Equatable, Sendable {
     var allowedWeekdays: Set<Int> { frequency == .daily ? DailyReminderSettings.allWeekdays : daily.weekdays }
 
     func isOn(_ topic: CheckInTopic) -> Bool { !topicsOff.contains(topic) }
+    mutating func set(_ topic: CheckInTopic, on: Bool) { if on { topicsOff.remove(topic) } else { topicsOff.insert(topic) } }
 
     func isPaused(on day: DayKey) -> Bool { daily.pausedThrough.map { day <= $0 } ?? false }
 

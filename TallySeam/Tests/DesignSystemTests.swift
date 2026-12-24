@@ -89,13 +89,103 @@ final class DesignSystemTests: XCTestCase {
         for m in Motion.allCases {
             XCTAssertNil(m.resolved(reduceMotion: true), "\(m) with Reduce Motion")
             XCTAssertNotNil(m.resolved(reduceMotion: false))
-            XCTAssertLessThanOrEqual(m.duration, 0.6, "\(m)")
+            XCTAssertLessThanOrEqual(m.duration, m == .story ? 0.8 : 0.6, "\(m)")
         }
         XCTAssertTrue((0.1...0.15).contains(Motion.press.duration))
         XCTAssertTrue((0.15...0.22).contains(Motion.control.duration))
         XCTAssertTrue((0.22...0.3).contains(Motion.expand.duration))
         XCTAssertTrue((0.25...0.35).contains(Motion.content.duration))
         XCTAssertTrue((0.4...0.6).contains(Motion.achievement.duration))
+    }
+
+    // MARK: Shape
+
+    /// Every token is on the scale, from small to large.
+    func testTheScalesAreInOrder() {
+        XCTAssertEqual(Space.all, [4, 8, 12, 16, 20, 24, 32, 40])
+        XCTAssertEqual(Radius.all, Radius.all.sorted())
+        XCTAssertEqual(Set(Radius.all).count, Radius.all.count)
+    }
+
+    /// The stitch runs at the same distance from the panel's edge all the way round, corners too. Measured along the
+    /// diagonal of a corner, where a second reduction of the radius showed.
+    func testTheStitchIsParallelToItsPanel() {
+        for size in [CGSize(width: 343, height: 132), CGSize(width: 288, height: 260), CGSize(width: 440, height: 96)] {
+            for radius in [Radius.panel, Radius.sheet] {
+                let rect = CGRect(origin: .zero, size: size), inset = SeamStitch.standardInset
+                let outer = points(SeamShape(cornerRadius: radius).path(in: rect))
+                let inner = points(SeamShape(cornerRadius: radius, inset: inset).path(in: rect))
+                for p in inner {
+                    let distance = outer.map { hypot($0.x - p.x, $0.y - p.y) }.min() ?? 0
+                    XCTAssertEqual(distance, inset, accuracy: 0.75, "radius \(radius), \(size) at \(p)")
+                }
+            }
+        }
+        XCTAssertEqual(SeamShape.innerRadius(outer: 20, inset: 6), 14, "taken off once")
+        XCTAssertEqual(SeamShape.innerRadius(outer: 4, inset: 6), 0)
+    }
+
+    /// A whole, even number of stitches goes round, one of them centred at the top, so all four corners look alike.
+    func testTheStitchesMeetAndMirror() {
+        for size in [CGSize(width: 343, height: 132), CGSize(width: 361, height: 188.5), CGSize(width: 408, height: 97)] {
+            let path = SeamShape(cornerRadius: Radius.panel, inset: SeamStitch.standardInset).path(in: CGRect(origin: .zero, size: size))
+            let measure = SeamMeasure(path)
+            let straight = 2 * (size.width + size.height) - 8 * SeamStitch.standardInset
+            XCTAssertLessThan(measure.length, straight)
+            XCTAssertGreaterThan(measure.length, straight - 40)
+            let p = StitchPattern.fitted(length: measure.length, centre: measure.topCentre, dash: SeamStitch.standardDash, gap: SeamStitch.standardGap)
+            let count = measure.length / (p.dash + p.gap)
+            XCTAssertEqual(count, count.rounded(), accuracy: 0.001)
+            XCTAssertEqual(Int(count.rounded()) % 2, 0)
+            XCTAssertEqual(p.dash, SeamStitch.standardDash)
+            XCTAssertEqual(p.gap, SeamStitch.standardGap, accuracy: 0.2, "the gap hardly gives")
+            let atTop = (measure.topCentre + p.phase).truncatingRemainder(dividingBy: p.dash + p.gap)
+            XCTAssertEqual(atTop, p.dash / 2, accuracy: 0.001, "the middle of a stitch")
+        }
+        // Nothing to go round: the plain pattern, never a division by zero.
+        XCTAssertEqual(StitchPattern.fitted(length: 0, dash: 5, gap: 5), StitchPattern(dash: 5, gap: 5, phase: 0))
+        XCTAssertEqual(StitchPattern.fitted(length: .infinity, dash: 5, gap: 5).gap, 5)
+    }
+
+    private func points(_ path: Path) -> [CGPoint] {
+        var result: [CGPoint] = []
+        path.cgPath.copy(dashingWithPhase: 0, lengths: [0.5, 0.01]).applyWithBlock { e in
+            if e.pointee.type == .moveToPoint || e.pointee.type == .addLineToPoint { result.append(e.pointee.points[0]) }
+            if e.pointee.type == .addCurveToPoint { result.append(e.pointee.points[2]) }
+        }
+        return result
+    }
+
+    // MARK: Buttons
+
+    /// The two buttons of a page are exactly as big, whatever their rank.
+    func testEveryKindOfButtonHasTheSameSize() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
+            let heights = TallyButtonStyle.Kind.allCases.map { kind in
+                height(Button("Get started") {}.buttonStyle(.tally(kind)), width: 327, size: size)
+            }
+            XCTAssertGreaterThanOrEqual(heights[0], ControlHeight.button, "\(size)")
+            for h in heights { XCTAssertEqual(h, heights[0], accuracy: 0.5, "\(size)") }
+        }
+        XCTAssertEqual(height(Button("Get started") {}.buttonStyle(.tally(.primary)), width: 327, size: .large), 52, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(height(Button("Remove") {}.buttonStyle(.quiet), width: 200, size: .large), Theme.minTapTarget)
+    }
+
+    /// A long name wraps; it is never cut short or made smaller.
+    func testAButtonGrowsForALongName() {
+        let button = Button("Attach Receipt to That Expense Instead") {}.buttonStyle(.tally(.secondary))
+        XCTAssertGreaterThan(height(button, width: 200, size: .xxxLarge), ControlHeight.button + 15)
+    }
+
+    func testEveryButtonCanBeRead() {
+        for mode in modes {
+            for (name, words, fill) in [("primary", Theme.onBrand, Theme.primaryAction), ("secondary", Theme.brandText, Theme.secondaryAction),
+                                        ("removes", Theme.destructive, Theme.secondaryAction), ("destructive", .white, Theme.destructiveFill),
+                                        ("caution", Theme.onBrand, Theme.warning), ("on a panel", Theme.panelInk, Theme.cream),
+                                        ("can't be used", Theme.textSecondary, Theme.secondaryAction)] {
+                XCTAssertGreaterThanOrEqual(contrast(words, fill, mode), 4.5, "\(name), \(mode.name)")
+            }
+        }
     }
 
     // MARK: Layout

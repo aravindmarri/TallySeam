@@ -78,7 +78,7 @@ struct CatchUpWelcomeView: View {
 
     private func resumeCard(_ session: CatchUpSession) -> some View {
         let progress = TallyCatchUpService.progress(session, days: workspace.sessionDays)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             Label("Pick up where you left off", systemImage: "play.circle").font(.headline)
             Text(CatchUpText.rangeTitle(session.range, calendar: calendar)).font(.subheadline)
             ProgressView(value: progress.fractionReviewed)
@@ -90,16 +90,16 @@ struct CatchUpWelcomeView: View {
                 app.catchUp.resume()
                 path = [.session]
             } label: {
-                Text("Resume").font(.headline).frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(Theme.onBrand)
+                Text("Resume")
             }
-            .buttonStyle(.borderedProminent).tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             Button("End Session") { confirmEnd = true }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
         }
         .card()
     }
 
     private func header(_ o: CatchUpSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(o.headline).font(.largeTitle.weight(.bold))
             Text(o.message).font(.body).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -107,7 +107,7 @@ struct CatchUpWelcomeView: View {
     }
 
     private func summary(_ o: CatchUpSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("What's waiting").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(o.tasks) { task in
                 HStack(alignment: .top, spacing: 12) {
@@ -129,7 +129,7 @@ struct CatchUpWelcomeView: View {
     }
 
     private func recommendations(_ o: CatchUpSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Suggested next steps").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(o.recommendations) { r in
                 CatchUpRecommendationRow(recommendation: r, calendar: calendar) { perform($0) }
@@ -139,7 +139,7 @@ struct CatchUpWelcomeView: View {
     }
 
     private func paths(_ o: CatchUpSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Ways to catch up").font(.headline).accessibilityAddTraits(.isHeader)
             pathButton("Import a Statement", detail: "Pick a bank or card statement. It's read on this iPhone, and you finish importing it in your Financial Inbox.",
                        systemImage: "doc.badge.plus") { capture.start(.files) }
@@ -168,7 +168,7 @@ struct CatchUpWelcomeView: View {
     }
 
     private func startInfo(_ o: CatchUpSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let start = o.trackingStart {
                 Text("Catch-up starts from \(CatchUpText.dayTitle(start.day, calendar: calendar)).").font(.subheadline)
                 Text(start.explanation + " Only the last \(TallyCatchUpConfig().suggestionWindowDays) days are suggested; you can choose older days yourself.")
@@ -196,7 +196,7 @@ struct CatchUpWelcomeView: View {
             Spacer(minLength: 4)
             Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -249,9 +249,9 @@ struct CatchUpRecommendationRow: View {
             Spacer(minLength: 4)
             Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
         }
-        .padding(10)
+        .padding(12)
         .frame(minHeight: 44)
-        .background(Theme.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.brand.opacity(0.08), in: .tally(Radius.field))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Shows why, then opens this step.")
@@ -264,7 +264,7 @@ struct CatchUpStatementCoverageCard: View {
     let coverage: [CatchUpStatementCoverage]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Imported statements for these days").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(coverage) { c in
                 NavigationLink { StatementDetailView(statementId: c.statement.id) } label: {

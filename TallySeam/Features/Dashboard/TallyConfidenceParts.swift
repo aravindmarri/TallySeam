@@ -50,7 +50,7 @@ struct ConfidenceRing: View {
                 Text("\(aggregate.basedOn.count) of \(aggregate.possibleCount)").font(.caption2).foregroundStyle(Theme.textSecondary)
             }
             .minimumScaleFactor(0.6)
-            .padding(10)
+            .padding(12)
         }
         .frame(width: size, height: size)
         .onAppear { update() }
@@ -69,7 +69,7 @@ struct ConfidenceIndicatorRow: View {
     let indicator: ConfidenceIndicator
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: indicator.systemImage)
                 .foregroundStyle(Theme.brand)
                 .frame(minWidth: 22)
@@ -115,7 +115,7 @@ struct ConfidenceRecommendationLabel: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(Theme.brand.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.brand.opacity(0.07), in: .tally(Radius.field))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

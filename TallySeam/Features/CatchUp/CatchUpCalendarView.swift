@@ -59,7 +59,7 @@ struct CatchUpCalendarView: View {
     }
 
     private var grid: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
                     Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity)
@@ -86,7 +86,7 @@ struct CatchUpCalendarView: View {
                 DailyDayMark(state: state, isToday: day == today, size: 22)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(inSession ? Theme.brand.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(inSession ? Theme.brand.opacity(0.08) : .clear, in: .tally(Radius.small))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -127,7 +127,7 @@ struct CatchUpCalendarView: View {
             legendRow(.future, "Still to come")
             if session != nil {
                 HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.brand.opacity(0.12)).frame(width: 24, height: 24)
+                    RoundedRectangle.tally(Radius.small).fill(Theme.brand.opacity(0.12)).frame(width: 24, height: 24)
                     Text("In this session")
                 }
                 .accessibilityElement(children: .combine)

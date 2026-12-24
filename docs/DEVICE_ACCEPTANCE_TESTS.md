@@ -57,8 +57,8 @@ on the simulator, so nothing here has been checked on a device yet.
 | ID | Steps | Expected result | Pass/Fail | Notes |
 |---|---|---|---|---|
 | DEV-INS-01 | First do the TestFlight internal testing step in [RELEASE_SIGNING.md](RELEASE_SIGNING.md#each-release) (step 7). Install TestFlight, accept the invitation, install TallySeam. | Installs. Settings > About > Version shows the version of the release tag. The build number in TestFlight is above 10000 and matches the run summary. | | |
-| DEV-INS-02 | Delete any copy of TallySeam. Install and open it. | The Getting Started guide appears (welcome, then "How do you usually pay?"). No permission prompts at launch. | | |
-| DEV-INS-03 | In the guide, choose Cash and Credit Card. Name the card, add another one without a name, go back and forward again, then tap Go to dashboard. | The name is still there after going back. Settings > Payment Methods lists Cash, the named card and "Credit Card". Quick Add offers them at once. Apple Pay is not a choice. Default categories exist. No sample transactions. | | |
+| DEV-INS-02 | Delete any copy of TallySeam. Install and open it. | The Getting Started guide appears (welcome, then what to set up). No permission prompts at launch. | | |
+| DEV-INS-03 | In the guide, choose Cash and Credit Card. Name the card, add another one without a name, go back and forward again, then finish with Explore Home. | The name is still there after going back. Settings > Payment Methods lists Cash, the named card and "Credit Card". Quick Add offers them at once. Apple Pay is not a choice. Default categories exist. No sample transactions. | | |
 | DEV-INS-04 | Settings > Getting Started. Finish without changes, then open it again and add a card with a name you already use. | What is already added says so. The name that is taken says so and is not added again. | | |
 | DEV-INS-05 | Delete and reinstall. Skip the guide. Force-quit and reopen. | The guide does not appear again. | | |
 
@@ -503,6 +503,52 @@ overall monthly budget, so that there is a daily allowance. Speaking an entry to
 | DEV-PRC-01 | Settings > Investments > Update Price on a holding, with your region's decimal separator. Save. | Value and gain before and after are shown first. Then the holding, the total and Net Worth follow. No transaction is added. | | |
 | DEV-PRC-02 | Type a price ten times too high, then Cancel. Then tap Price Hasn't Changed and save. | "This is very different from the current price." Cancel changes nothing. The second only changes the date. | | |
 
+## 29. Version 2.4: reliability and design system
+
+Things that a simulator can't show, or doesn't show the way an iPhone does. Use made-up records.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-UPG-06 | Note this month's totals, the number of transactions and the net worth. Export an encrypted backup. Update over the old version and open it. | Every figure, receipt and setting is as before. | | |
+| DEV-PRV-10 | Turn on hiding when the app goes to the background. Show income, go to the Home Screen and come straight back, ten times, quickly. | Income is hidden each time. No amount can be seen for a moment, on the way out or back. | | |
+| DEV-PRV-11 | The same, with Quick Add open and an amount typed. | The sheet is covered on the way out. It is still open afterwards, with what was typed. | | |
+| DEV-PRV-12 | With income shown, open Control Center and Notification Center, and switch to another app with a swipe along the bottom edge. | TallySeam is covered each time. | | |
+| DEV-PRV-13 | With income shown, lock the iPhone with the side button and unlock it. | No amount can be seen before it is hidden again. | | |
+| DEV-PRV-14 | Turn on Require Face ID. Lock, unlock and return; then let Face ID fail once. | The app stays closed until Face ID or the passcode succeeds. No amount can be seen behind the prompt. | | |
+| DEV-PRV-15 | Turn on VoiceOver. Hide income, then net worth, one without the other. | Each says "hidden", and the other still says its amount. | | |
+| DEV-WCH-20 | Show amounts on the watch. Open the watch app beside the iPhone. Hide income on the iPhone, then turn amounts for the watch off. | The amounts on the watch are gone within a few seconds each time, and don't come back after the watch app is closed and opened. | | |
+| DEV-WCH-21 | Turn amounts for the watch off while the watch is out of reach. Bring it back. | The amounts disappear once the two are connected. | | |
+| DEV-FAM-20 | Create a snapshot, open it with its passphrase, then with a wrong one. Delete it. | It opens, the wrong passphrase has its own message, and the deleted snapshot is gone from the list and doesn't return after a restart. | | |
+| DEV-DSN-01 | Look closely at the four corners of Home's green panel, in light and dark. | The stitch keeps the same distance from the edge all the way round, and the corners look alike. | | |
+| DEV-DSN-02 | Open Getting Started from Settings. | Both buttons are as wide and as high as each other. Neither touches the bottom of the screen. | | |
+| DEV-DSN-03 | On the watch, open Expense and type an amount. Then turn the iPhone off, send an entry and open the list of sent entries. | The arrow on the Next button can be seen. "Waiting for your iPhone" can be read in full. | | |
+| DEV-DSN-04 | On the watch, send an entry with the iPhone near, and one with it turned off. | Send to iPhone and Done can be seen in full without scrolling both times. Try Again, when it appears, is beside it. | | |
+
+## 30. Version 2.4: Getting Started, profile, statements and named sharing
+
+Use made-up names and records. Statement rows need a test statement whose date is about a month old.
+
+| ID | Steps | Expected result | Pass/Fail | Notes |
+|---|---|---|---|---|
+| DEV-SET-01 | On an iPhone without TallySeam, install it and tap Skip for now. | Home opens. Nothing was set up and no permission was asked. The guide doesn't open again. | | |
+| DEV-SET-02 | Install again. Use Quick Setup and answer everything. | It takes about a minute. The last page lists your answers. Home greets you by name. | | |
+| DEV-SET-03 | Settings > Getting Started > Customize Everything. Go forward, back and forward again. Lock the iPhone halfway and return. | Every answer is still there, and the page is the same. | | |
+| DEV-SET-04 | Close TallySeam from the app switcher before the last page. Open it. | Nothing was saved. | | |
+| DEV-SET-05 | Update from the App Store or TestFlight version. | The guide doesn't open. Records, budgets, reminders, hidden amounts and the app lock are as before. | | |
+| DEV-SET-06 | In the guide, set a monthly budget although there is one. Leave the amount as it is; then do it again with another amount. | There is one monthly budget each time, with the last amount. | | |
+| DEV-SET-07 | Turn on the app lock in the guide and cancel Face ID. Then do it again and confirm. | Off after the first try, with a message. On after the second. | | |
+| DEV-SET-08 | Choose Morning and refuse notifications. | The page says that notifications are off, with a way to iPhone Settings. It doesn't ask again. | | |
+| DEV-SET-09 | On an iPhone with Apple Intelligence, on one without it, and with it turned off. | Enable Apple Intelligence appears only on the first. The others say why, and that the built-in help works. | | |
+| DEV-SET-10 | Go through the guide with VoiceOver, then Voice Control, then the largest text with Reduce Motion. | Every question, choice and button can be reached and used. Chosen rows say "selected". Nothing is cut off. | | |
+| DEV-SET-11 | Choose Light and Dark on the appearance page. | The app changes at once and matches the small pictures. Not now puts the old one back. | | |
+| DEV-STM-10 | Import a statement and answer Remind Me. | It asks once. Settings > Statement Reminders shows the account and its next date, marked as estimated. | | |
+| DEV-STM-11 | Choose a date two days from now and wait for it. | Home shows a small card. The notification names no bank and no amount. A tap opens Import. | | |
+| DEV-STM-12 | Share the next statement to TallySeam, then import and finish it. | The card says a statement is waiting, then disappears. No more reminders come for it. | | |
+| DEV-STM-13 | Compare the statement date that was read with the paper, for each of your banks. | It is the statement's own date, not the closing or the payment date. | | |
+| DEV-SHR-20 | Turn on Include My Name When Sharing. Share a family snapshot to a second iPhone and open it there. | Preview and the opened snapshot look the same and say who shared it. The file's name has no name in it. | | |
+| DEV-SHR-21 | Turn the name off for one snapshot, one achievement and one monthly card. | None of the three has a name. Personal Profile is unchanged. | | |
+| DEV-DEL-10 | Delete All Data. | The name, goals, statement reminders and Apple Intelligence choices are gone. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its
@@ -515,7 +561,7 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 
 | Device | iOS or iPadOS | Sections run | Tester | Passed | Failed | Not run |
 |---|---|---|---|---|---|---|
-| <main iPhone> | | 1-16, 18, 19, 21-28 | | | | |
+| <main iPhone> | | 1-16, 18, 19, 21-30 | | | | |
 | <iOS 17 iPhone> | | 17, DEV-CC-04 | | | | |
 | <iPad> | | 20 | | | | |
 | <Apple Watch> | | 28 | | | | |
@@ -550,6 +596,8 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | 26. Release 2.3: look, hidden amounts and achievement cards | | |
 | 27. Release 2.3: Smart Check-Ins and the monthly review | | |
 | 28. Release 2.3: widgets, Apple Watch, sharing, Siri, year view | | |
+| 29. Version 2.4: reliability and design system | | |
+| 30. Version 2.4: Getting Started, profile, statements and named sharing | | |
 
 DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue

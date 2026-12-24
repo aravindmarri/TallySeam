@@ -179,6 +179,13 @@ final class ReferenceDataRepository {
     /// twice, adds nothing. Returns how many methods were added or turned back on.
     @discardableResult
     func addOnboardingPaymentMethods(_ selection: OnboardingPaymentSelection) throws -> Int {
+        let changed = try stageOnboardingPaymentMethods(selection)
+        if changed > 0 { try context.saveOrRollBack() }
+        return changed
+    }
+
+    /// The same changes, for a caller that saves them together with others.
+    func stageOnboardingPaymentMethods(_ selection: OnboardingPaymentSelection) throws -> Int {
         let existing = try context.fetch(FetchDescriptor<PaymentMethod>(sortBy: [SortDescriptor(\.createdAt)]))
         var reactivated = 0
         var newItems: [AccountSetupItem] = []
@@ -192,14 +199,7 @@ final class ReferenceDataRepository {
             }
         }
         let toCreate = try AccountSetup.itemsToCreate(newItems, existingNames: existing.map(\.name))
-        guard reactivated > 0 || !toCreate.isEmpty else { return 0 }
         toCreate.forEach { context.insert(PaymentMethod(name: $0.name, type: $0.type)) }
-        do {
-            try context.saveOrRollBack()
-        } catch {
-            context.rollback()
-            throw error
-        }
         return reactivated + toCreate.count
     }
 

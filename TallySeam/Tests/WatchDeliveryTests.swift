@@ -27,8 +27,17 @@ final class WatchDeliveryTests: XCTestCase {
 
     private func message(_ c: WatchCapture) throws -> [String: Any] { [WatchLinkKeys.capture: try WatchLinkCoding.encode(c)] }
 
+    /// The stores a test has opened. A repository works only while its store is open, and doesn't keep it open.
+    private var stores: [PersistenceService] = []
+
+    override func tearDown() async throws {
+        stores = []
+        try await super.tearDown()
+    }
+
     private func inbox() throws -> (PersistenceService, InboxDraftRepository) {
         let p = try PersistenceService(inMemory: true)
+        stores.append(p)
         return (p, InboxDraftRepository(context: p.context))
     }
 

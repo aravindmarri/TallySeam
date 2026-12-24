@@ -145,7 +145,8 @@ flash. The lock, the privacy cover and onboarding sit underneath it as before; o
 
 ## Getting started guide
 
-`Features/Onboarding` shows two steps (welcome, "How do you usually pay?") in place of the tabs, inside the lock. `OnboardingDecision`
+`Features/Onboarding` shows the guide in place of the tabs, inside the lock: what to set up, a page for each chosen part, and a
+summary that saves ([PERSONALIZATION.md](PERSONALIZATION.md)). `OnboardingDecision`
 runs once at launch, after seeding: the guide opens by itself only when the `onboarding.completed` flag (UserDefaults) is unset and
 the store holds nothing the user made (transactions, payment methods, bills, budgets, receipts, statements, investments,
 check-ins, split people, own categories, or an enabled lock). Seeded categories, settings and subscription types don't count. An

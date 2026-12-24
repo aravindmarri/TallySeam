@@ -10,6 +10,8 @@ enum CheckInKind: String, CaseIterable, Codable, Sendable {
     /// The day is ending and has records that aren't reviewed.
     case wrapUp
     case monthlyReview
+    /// A statement was expected and isn't here yet, for an account whose reminders are on.
+    case statement
     case inbox
     /// Records changed after a review.
     case changedActivity
@@ -32,6 +34,7 @@ enum CheckInKind: String, CaseIterable, Codable, Sendable {
         case .inbox: .inbox
         case .catchUp: .catchUp
         case .balances: .balances
+        case .statement: .statements
         case .smartTime: nil
         }
     }

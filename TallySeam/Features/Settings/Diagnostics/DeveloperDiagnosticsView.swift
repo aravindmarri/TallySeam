@@ -54,6 +54,7 @@ struct DeveloperDiagnosticsView: View {
             }
             #if DEBUG
             DiagnosticsTestSection(onChange: refresh)
+            Section { NavigationLink { ComponentGallery() } label: { Label("Components", systemImage: "square.grid.2x2") } }
             #endif
         }
         .brandScreen()
@@ -163,7 +164,9 @@ struct LogViewerView: View {
                 ContentUnavailableView("No Log Records", systemImage: "doc.text.magnifyingglass",
                                        description: Text(diagnostics.isEnabled ? "Nothing recorded matches." : "Diagnostics are off, so nothing is being recorded."))
                     .allowsHitTesting(false)
-                    .padding(.top, 220)
+                    // In the lower part, clear of the filters above the list.
+                    .containerRelativeFrame(.vertical, alignment: .bottom) { height, _ in height * 0.6 }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
         .searchable(text: $query.text, prompt: "Event code or message")

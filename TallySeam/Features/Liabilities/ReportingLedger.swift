@@ -15,6 +15,9 @@ struct ReportingLedger: DynamicProperty {
     var wrappedValue: LiabilityLedger {
         LiabilityLedger.forReporting(classifications: classifications.map(\.record), payments: payments.map(\.record))
     }
+
+    /// Why it couldn't be read, when it couldn't. The ledger is then empty or a part of what is saved.
+    var projectedValue: (any Error)? { _classifications.fetchError ?? _payments.fetchError }
 }
 
 /// Every loan and debt row, queried, for the Loans & Debts screens and net worth.

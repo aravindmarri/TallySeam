@@ -8,10 +8,10 @@ import UIKit
 /// light and a dark value, and the text and line colours get stronger with Increase Contrast. The pairs used for text
 /// are at least 4.5:1, and 3:1 for shapes (`DesignSystemTests` measures them).
 enum Theme {
-    static let spacing: CGFloat = 16
-    static let cornerRadius: CGFloat = 18
+    static let spacing = Space.m
+    static let cornerRadius = Radius.card
     /// The smallest side of anything that can be tapped.
-    static let minTapTarget: CGFloat = 44
+    static let minTapTarget = ControlHeight.minTap
 
     // MARK: Brand
 
@@ -39,6 +39,12 @@ enum Theme {
     static let elevated = dynamic(light: (255, 255, 255), dark: (30, 54, 48))
     /// A chosen row, chip or control that isn't filled, and quiet secondary buttons.
     static let surfaceSelected = dynamic(light: (226, 236, 228), dark: (35, 66, 58))
+
+    // MARK: Actions
+
+    /// The fill of the main button, and of the quieter ones beside it.
+    static let primaryAction = brand
+    static let secondaryAction = surfaceSelected
 
     // MARK: Text
 
@@ -86,6 +92,13 @@ enum Theme {
 
     /// The hero panel is forest green in both modes, so white text on it stays above 7:1.
     static let heroStart = dynamic(light: (23, 78, 67), dark: (26, 74, 64))
+    /// Text on a green panel, and the smaller text beside it.
+    static let onPanel = Color.white
+    static let onPanelSecondary = Color.white.opacity(0.88)
+    /// Text on a cream key that lies on a green panel. The same in both modes, as the panel is.
+    static let panelInk = Color(red: 14 / 255, green: 54 / 255, blue: 46 / 255)
+    /// The stitch on a green panel.
+    static let panelStitch = coral.opacity(0.8)
     static let heroGradient = LinearGradient(colors: [heroStart, brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     // MARK: Categories and charts
@@ -136,29 +149,15 @@ enum Theme {
     }
 }
 
-/// A dashed stitch just inside a rounded rectangle, like the seam on the icon's T.
-struct SeamStitch: View {
-    var color: Color = Theme.stitch
-    var inset: CGFloat = 5
-    var cornerRadius: CGFloat = Theme.cornerRadius
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: max(cornerRadius - inset, 4), style: .continuous)
-            .inset(by: inset)
-            .stroke(color, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [6, 5]))
-            .accessibilityHidden(true)
-    }
-}
-
 /// A card: an ivory surface with a hairline edge. The seam is kept for the green panels and achievements, so it stays
 /// special instead of framing every box.
 struct CardBackground: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle.tally(Radius.card)
         content
-            .padding(Theme.spacing)
+            .padding(Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 shape.fill(Theme.surface)
@@ -168,16 +167,18 @@ struct CardBackground: ViewModifier {
     }
 }
 
-/// Forest green panel with a coral seam, for the top of a screen.
+/// Forest green panel with a coral stitch, for the top of a screen. The panel and its stitch are the same shape, the stitch
+/// a little further in.
 struct HeroBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(Theme.spacing)
+            // Clear of the stitch by 10 points.
+            .padding(Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(.white)
-            .tint(.white)
-            .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            .overlay { SeamStitch(color: Theme.coral.opacity(0.75)).allowsHitTesting(false) }
+            .foregroundStyle(Theme.onPanel)
+            .tint(Theme.onPanel)
+            .background(Theme.heroGradient, in: SeamShape(cornerRadius: Radius.panel))
+            .overlay { SeamStitch(color: Theme.panelStitch, cornerRadius: Radius.panel) }
     }
 }
 
@@ -192,7 +193,5 @@ extension View {
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .toggleStyle(AdaptiveSwitchStyle())
-            // The main buttons have the same corners as the quiet ones beside them.
-            .buttonBorderShape(.roundedRectangle(radius: 14))
     }
 }

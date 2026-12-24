@@ -389,10 +389,9 @@ struct TransactionEditorView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                 Button(action: convertToTransfer) {
-                    Text("Record as Transfer Instead").foregroundStyle(Theme.onBrand)
+                    Text("Record as Transfer Instead")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.warning)
+                .buttonStyle(.tally(.caution))
             }
             .padding(.vertical, 4)
         }

@@ -213,7 +213,7 @@ struct SplitPersonView: View {
                     NavigationLink { TransactionDetailView(transactionID: t.id) } label: {
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(t.merchant ?? t.title).lineLimit(1)
+                                Text(t.merchant ?? t.title).titleLine()
                                 Text(t.transactionDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Theme.textSecondary)
                             }
                             Spacer()

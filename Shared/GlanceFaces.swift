@@ -72,7 +72,9 @@ enum GlanceMoney {
 }
 
 /// The messages both widgets share.
-private enum GlanceMessage {
+enum GlanceMessage {
+    static let allowanceUnavailable = "Can't be worked out now"
+    static let openToTryAgain = "Open TallySeam to try again."
     static let locked = "Locked"
     static let openToSee = "Open TallySeam to see today."
     static let openToUpdate = "Open TallySeam to update"
@@ -120,6 +122,9 @@ struct AllowanceFace: Equatable, Sendable {
         case .locked: self = message("lock.fill", GlanceMessage.locked, "TallySeam is locked", GlanceMessage.openToSee)
         case .outOfDate: self = message("arrow.clockwise", GlanceMessage.openToUpdate)
         case .ready where isCovered: self = message("eye.slash", GlanceMessage.whileLocked)
+        case .ready(let glance) where glance.allowanceUnavailable == true:
+            self = message("exclamationmark.arrow.triangle.2.circlepath", GlanceMessage.allowanceUnavailable, "Not available now",
+                           GlanceMessage.openToTryAgain)
         case .ready(let glance):
             guard let allowance = glance.allowance else {
                 self = message("plus.circle", "Set an overall budget", "Set a budget", "Then TallySeam works out a daily allowance.")

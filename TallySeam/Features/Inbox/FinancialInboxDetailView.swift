@@ -185,10 +185,10 @@ struct FinancialInboxDetailView: View {
     }
 
     private func matchRow(_ m: FinancialInboxMatch) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let t = matchRecords[m.transactionId] {
                 HStack {
-                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(t.title).font(.subheadline.weight(.semibold)).titleLine()
                     Spacer()
                     Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit()
                 }
@@ -312,11 +312,11 @@ struct FinancialInboxDetailView: View {
 
     private func duplicateLabel(_ id: UUID, title: String) -> some View {
         let t = try? app.transactions.fetch(id: id)?.record
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
             if let t {
                 HStack {
-                    Text(t.title).lineLimit(1)
+                    Text(t.title).titleLine()
                     Spacer()
                     Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode)).monospacedDigit()
                 }

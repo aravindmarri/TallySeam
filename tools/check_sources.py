@@ -87,8 +87,8 @@ NETWORK_APIS = re.compile(
 ALLOWED_LINKS = re.compile(
     r'^\s*Link\(destination: URL\(string: "https://(aravindmarri\.com|blogs\.aravindmarri\.com|github\.com/aravindmarri'
     r'|aravindmarri\.github\.io/TallySeam/privacy\.html|aravindmarri\.github\.io/TallySeam/support\.html)"\)!\) \{$'
-    # The address printed on a shared achievement card and in its caption. It is text; the app never opens it.
-    r'|^\s*static let download = "https://aravindmarri\.github\.io/TallySeam/"$')
+    # The App Store page, once there is one, printed on what is shared. It is text; the app never opens it.
+    r'|^\s*static let appStore: String\? = "https://apps\.apple\.com/app/[a-z0-9-]*/?id\d+"$')
 
 
 def check_offline(path: pathlib.Path, errors: list) -> None:
@@ -151,6 +151,35 @@ def check_dialogs(path: pathlib.Path, errors: list) -> None:
         errors.append(f"{path.relative_to(ROOT)}:{line}: {problem}")
 
 
+# Pictures drawn at a fixed size, the launch animation and the tokens themselves have numbers of their own.
+DESIGN_EXEMPT = {"DesignTokens.swift", "LaunchAnimation.swift", "TallyMedalView.swift", "AchievementShareViews.swift",
+                 "MoneyWrappedViews.swift", "WidgetPreviews.swift", "TallyRingsGraphic.swift", "DailyTallyModel.swift"}
+# The spacing scale (DESIGN_SYSTEM.md), with 0, and 1 and 2 for the lines of one text.
+SPACING = {"0", "1", "2", "4", "8", "12", "16", "20", "24", "32", "40", "64"}
+SPACING_USE = re.compile(r"(?:\bspacing: |\.padding\((?:\.\w+, |\[[^\]]*\], )?)(\d+(?:\.\d+)?)(?=[,)])")
+
+
+def design_problems(code: str) -> list:
+    """The design system (DESIGN_SYSTEM.md): the app's screens use its buttons, corners and distances. `code` has strings and
+    comments removed."""
+    problems = []
+    for pattern, problem in ((r"\.borderedProminent\b|\.buttonStyle\(\.bordered\)", "use .buttonStyle(.tally(...)), not the system's bordered buttons"),
+                             (r"\bRoundedRectangle\(cornerRadius: ", "use RoundedRectangle.tally(Radius...), or SeamShape for a stitched panel")):
+        for m in re.finditer(pattern, code):
+            problems.append((code.count("\n", 0, m.start()) + 1, problem))
+    for m in SPACING_USE.finditer(code):
+        if m.group(1) not in SPACING:
+            problems.append((code.count("\n", 0, m.start()) + 1, f"{m.group(1)} is not on the spacing scale"))
+    return sorted(problems)
+
+
+def check_design(path: pathlib.Path, errors: list) -> None:
+    if path.name in DESIGN_EXEMPT or path.name.startswith("ScreenshotDemo"):
+        return
+    for line, problem in design_problems(strip_strings_and_comments(path.read_text(encoding="utf-8"))):
+        errors.append(f"{path.relative_to(ROOT)}:{line}: {problem}")
+
+
 def main() -> int:
     errors: list = []
     files = sorted(APP.rglob("*.swift"))
@@ -173,6 +202,8 @@ def main() -> int:
         if not is_test:
             check_offline(f, errors)
             check_dialogs(f, errors)
+            if APP in f.parents:
+                check_design(f, errors)
         if is_test and "@testable import TallySeam" not in text:
             errors.append(f"{f.relative_to(ROOT)}: test file missing '@testable import TallySeam'")
     print(f"Checked {len(files)} Swift files.")

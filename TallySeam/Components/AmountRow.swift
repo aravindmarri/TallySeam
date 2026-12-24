@@ -50,7 +50,7 @@ struct AmountRow: View {
     @ViewBuilder
     private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if let systemImage {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: systemImage).foregroundStyle(Theme.brand).frame(minWidth: 26).accessibilityHidden(true)
                 content()
             }

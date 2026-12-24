@@ -52,12 +52,12 @@ struct CategoryChart: View {
             VStack(spacing: 8) {
                 ForEach(items) { s in
                     AdaptiveRow {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Circle().fill(Theme.color(s.colorIdentifier)).frame(width: dot, height: dot).accessibilityHidden(true)
                             Text(s.label).lineLimit(2)
                         }
                     } trailing: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Text(percent(s.minorUnits)).foregroundStyle(Theme.textSecondary).monospacedDigit()
                             Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)).monospacedDigit().amountLine()
                         }
@@ -115,7 +115,7 @@ struct ChartDataTable: View {
     @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             ExpandableSection("Show data", isExpanded: $expanded) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     AmountRow(label: row.label, amount: row.value).font(.footnote)

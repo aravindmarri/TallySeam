@@ -15,12 +15,25 @@ Open-source project files, repository security, security hardening of the app, A
 readiness, the fixes from the production validation (version 1.6),
 Momentum (Phases 1–20, version 2.0), the fixes from the 2.0 simulator UI audit, loans and debts,
 Quick Add 3.0 (version 2.1), the fixes from the 2.1 review, and navigation with bills and
-subscriptions in one place (version 2.2), the corrections from the 2.2 release audit (version 2.2.2), and version 2.3,
-the next one: a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home by month or year, widgets and
-Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts.
+subscriptions in one place (version 2.2), the corrections from the 2.2 release audit (version 2.2.2), version 2.3:
+a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home by month or year, widgets and
+Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts, and version 2.4: a personal
+Getting Started, reminders for the next statement, your name on what you share, and one design for every screen.
 
 ### Added
 
+- Version 2.4: Getting Started sets up only what you choose, from a one-minute setup to everything: your name, goals, cards and
+  cash, a monthly budget with its daily allowance, Apple Intelligence, reminders, privacy and appearance. Every question can
+  be skipped, nothing is saved before the last page, and it can be opened again in Settings.
+- Version 2.4: Personal Profile, with an optional name or nickname. TallySeam greets you with it, and can put it on family
+  snapshots, achievements and monthly or yearly cards. You see each one before it goes and can leave the name out.
+- Version 2.4: Statement Reminders. After an import, TallySeam offers a reminder for when that account's next statement may be
+  ready, and gets better at the date after a few statements. It isn't connected to your bank.
+- Version 2.4: Home puts first what you want help with, and lists what isn't set up yet until you hide it.
+- Version 2.4, Family Sharing: Preview shows everything the other person will see.
+- Version 2.4: DESIGN_SYSTEM.md, the rules for the app's look, with one set of distances, corners, text styles, buttons and
+  messages that all screens use. Debug builds show every component in Developer Diagnostics > Components, and
+  `tools/check_sources.py` refuses buttons, corners and distances of a screen's own.
 - Version 2.3:
   - Hide income or net worth with the eye beside them, or in Settings > Privacy Options. The two are separate and
     remembered on this iPhone. Hiding income also hides the net cash flow, the percentage spent and the income in the
@@ -153,6 +166,13 @@ Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entr
 
 ### Changed
 
+- Version 2.4: buttons have one shape and height, and buttons in a group are equally wide. The stitch runs parallel to its
+  panel's edge around the corners, and every corner has the same stitches. The welcome in Getting Started has a new layout.
+- Version 2.4: below Today, Home shows the daily allowance, budgets and net worth before bills and recent transactions. Your
+  goals can change that order; nothing else does.
+- Version 2.4: shared achievement cards say "Tracked with TallySeam" and have no web address until TallySeam is on the App
+  Store.
+- Version 2.4: Settings > Smart Suggestions has one switch for Apple Intelligence and one for each thing it helps with.
 - Home's order: summary, Today, Daily Allowance, quick actions, bills, recent transactions, budgets, spending, cash flow,
   net worth, money owed to you. Recent transactions and budgets can be tapped.
 - The full editor opens inside Quick Add's sheet and back, with everything you typed.
@@ -248,6 +268,16 @@ Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entr
 
 ### Fixed
 
+- Version 2.4: when records or settings can't be read, TallySeam says so and tries again by itself. Home, reports, budgets
+  and the Daily Allowance show no amounts instead of $0.00, and widgets and the watch show none either.
+- Version 2.4, Apple Watch: Send to iPhone and Done are always fully on the screen, on every watch size. Before, they could be cut
+  off at the bottom until you scrolled.
+- Version 2.4, Apple Watch: the Next button on the amount keypad has a visible arrow, and "Waiting for your iPhone" is no longer
+  cut off in the list of sent entries.
+- Version 2.4: Update Price says why a price is refused right below the field, not behind the number pad. A finding in Check
+  Records that is already corrected no longer shows what to do about it.
+- Version 2.4, Family Sharing: a snapshot that can't be deleted stays in the list with a message, instead of disappearing while
+  its file is still there. Delete All Data says when such files are left.
 - Version 2.3: switches in Quick Add and the bill and subscription forms were cut off at the card's edge; at large text
   sizes they now go under their label. The Save and Later bar stacks when its labels need the room, amounts move under
   their label instead of shrinking, and the date in Today on Home is no longer broken into single letters.
@@ -413,6 +443,11 @@ Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entr
 
 ### Security
 
+- Version 2.4: an app lock setting that can't be read counts as on, not off. The app stays closed until it can be read.
+- Version 2.4: the watch hides amounts at once when they are turned off or hidden on the iPhone, and an older message can't bring
+  them back.
+- Version 2.4: on return from the background the privacy cover comes down only after the screen below it is drawn with its
+  amounts hidden.
 - CI hardening: every GitHub Action is pinned to a full commit SHA, workflows run with read-only
   permissions by default, checkouts don't keep credentials, and XcodeGen is installed from a
   pinned, checksum-verified release. Builds use a fixed macOS runner version (`macos-26`) and a

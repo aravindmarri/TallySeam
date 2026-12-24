@@ -106,7 +106,7 @@ struct ReconciliationOverviewView: View {
                 let open = sLines.filter { $0.status == .unmatched || $0.status == .suggested }.count
                 let report = StatementBalanceValidator.validate(app.statements.balanceInput(s, lines: sLines))
                 NavigationLink { StatementDetailView(statementId: s.id) } label: {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(accounts.first { $0.id == s.accountId }?.nickname ?? s.institutionName ?? s.originalFilename)
                         if let end = s.periodEnd { Text("Period ending \(end.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(Theme.textSecondary) }
                         HStack(spacing: 8) {

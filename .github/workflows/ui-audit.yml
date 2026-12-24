@@ -24,6 +24,11 @@ on:
         type: choice
         options: [all, checks, pictures]
         default: all
+      group:
+        description: "features only: one group of tests. Each group started by itself can be repeated by itself, also while another one runs."
+        type: choice
+        options: [all, dashboard, system, capture, looks, watch, oldest-ios]
+        default: all
 
 concurrency:
   group: ui-audit-${{ github.run_id }}
@@ -175,7 +180,7 @@ jobs:
           cat build/logs/exits.txt
           ! grep -v "^exit 0 " build/logs/exits.txt
 
-  # Pictures, checks and a recording for a visual change (VisualRefinementUITests and SmartCheckInsUITests, then VisualReviewUITests), on a small, a standard and a large iPhone. Synthetic data only.
+  # Pictures, checks and a recording for a visual change (VisualRefinementUITests, DesignSystemUITests and SmartCheckInsUITests, then VisualReviewUITests), on a small, a standard and a large iPhone. Synthetic data only.
   visual:
     name: Visual review (${{ matrix.label }})
     if: inputs.suite == 'visual'
@@ -253,8 +258,11 @@ jobs:
           }
           if [ "$PART" != pictures ]; then
             run rules VisualRefinementUITests || failed=1
+            run design DesignSystemUITests || failed=1
             # Smart Check-Ins: its checks take the pictures too.
             run checkins SmartCheckInsUITests || failed=1
+            # Getting Started, profile, statements and named sharing.
+            run personal PersonalizationUITests || failed=1
           fi
           if [ "$PART" = checks ]; then exit "$failed"; fi
           for t in testLight testDark testLightLargestText testDarkLargestText; do
@@ -269,7 +277,10 @@ jobs:
               kill -INT "$recorder"; wait "$recorder" || true
             }
             record motion VisualReviewUITests/testMotion
+            # To look at frame by frame: no amount may be seen on the way out or back in.
+            record coming-and-going DesignSystemUITests/testLeavingAndReturningNeverShowsAHiddenAmount
             record checkins-motion SmartCheckInsUITests/testMotion
+            record guide PersonalizationUITests/testBackEditAndFinish
             # The same once more with Reduce Motion on.
             xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
             record checkins-reduced-motion SmartCheckInsUITests/testMotion
@@ -299,19 +310,19 @@ jobs:
   # Every feature test on a small, a standard and a large iPhone, in parallel parts. Synthetic data only.
   features:
     name: Features (${{ matrix.label }}, ${{ matrix.part }})
-    if: inputs.suite == 'features'
+    if: inputs.suite == 'features' && inputs.group != 'watch' && inputs.group != 'oldest-ios'
     runs-on: macos-26
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         label: ${{ fromJSON(inputs.device == 'all' && '["small","standard","large"]' || format('["{0}"]', inputs.device)) }}
-        part: [dashboard, system, capture, looks]
+        part: ${{ fromJSON(inputs.group == 'all' && '["dashboard","system","capture","looks"]' || format('["{0}"]', inputs.group)) }}
     env:
       LABEL: ${{ matrix.label }}
       # The names people know, also used by the gallery. The iPhone SE has the smallest screen iOS 17 and later run on.
       DEVICE: ${{ fromJSON('{"small":"iPhone SE (3rd generation)","standard":"iPhone 17 Pro","large":"iPhone 17 Pro Max"}')[matrix.label] }}
-      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests"}')[matrix.part] }}
+      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests DesignSystemUITests PersonalizationUITests"}')[matrix.part] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -430,7 +441,7 @@ jobs:
   # sample data and takes the pictures.
   watch-screens:
     name: Features (Apple Watch)
-    if: inputs.suite == 'features'
+    if: inputs.suite == 'features' && (inputs.group == 'all' || inputs.group == 'watch')
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -482,7 +493,7 @@ jobs:
   # versions, so this says which one it really was.
   oldest-ios:
     name: Unit tests on the oldest iOS available
-    if: inputs.suite == 'features'
+    if: inputs.suite == 'features' && (inputs.group == 'all' || inputs.group == 'oldest-ios')
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -534,7 +545,7 @@ jobs:
     name: Feature gallery
     needs: [features, watch-screens]
     # Also after a failed test: its pictures say so.
-    if: always() && inputs.suite == 'features'
+    if: always() && inputs.suite == 'features' && inputs.group != 'oldest-ios'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -85,17 +85,35 @@ class EmbeddedPartRuleTests(unittest.TestCase):
         self.assertEqual(folders, set(check_sources.EXTENSION_FOLDERS))
 
 
+class DesignRuleTests(unittest.TestCase):
+    """The screens keep to DESIGN_SYSTEM.md."""
+
+    def problems(self, code):
+        return check_sources.design_problems(code)
+
+    def test_the_design_system_is_accepted(self):
+        for code in ("VStack(spacing: 12) { }", "a.padding(.horizontal, 16)", "a.padding(24).padding()", "VStack(alignment: .leading, spacing: 2) { }",
+                     "a.buttonStyle(.tally(.primary))", "a.background(b, in: .tally(Radius.card))", "HStack(spacing: Space.s) { }"):
+            self.assertEqual(self.problems(code), [], code)
+
+    def test_other_buttons_corners_and_distances_are_refused(self):
+        for code in ("a.buttonStyle(.borderedProminent)", "a.buttonStyle(.bordered)", "RoundedRectangle(cornerRadius: 14, style: .continuous)",
+                     "VStack(spacing: 10) { }", "a.padding(14)", "a.padding(.top, 18)", "a.padding([.top, .leading], 6)"):
+            self.assertEqual(len(self.problems(code)), 1, code)
+        self.assertEqual(self.problems("a\nb.padding(14)")[0][0], 2)
+
+
 class AddressRuleTests(unittest.TestCase):
     """Only the exact, reviewed addresses may appear in app code."""
 
-    CARD = '    static let download = "https://aravindmarri.github.io/TallySeam/"'
+    CARD = '    static let appStore: String? = "https://apps.apple.com/app/tallyseam/id1234567890"'
 
     def test_the_card_address_is_allowed(self):
         self.assertTrue(check_sources.ALLOWED_LINKS.match(self.CARD))
 
     def test_other_addresses_in_its_place_are_refused(self):
-        for line in (self.CARD.replace("github.io", "example.com"), self.CARD.replace("TallySeam/", "TallySeam/other"),
-                     self.CARD + " + path", self.CARD.replace("download", "upload")):
+        for line in (self.CARD.replace("apple.com", "example.com"), self.CARD.replace("1234567890", "123/other"),
+                     self.CARD + " + path", self.CARD.replace("appStore", "upload")):
             self.assertTrue(check_sources.NETWORK_APIS.search(line), line)
             self.assertFalse(check_sources.ALLOWED_LINKS.match(line), line)
 

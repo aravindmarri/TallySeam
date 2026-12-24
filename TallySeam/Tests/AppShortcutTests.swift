@@ -91,6 +91,7 @@ final class AppShortcutTests: XCTestCase {
             (.weeklyReview, { $0.storyRoute?.period == .week }),
             (.catchUp, { $0.catchUpRoute != nil }),
             (.changedDay, { $0.dailyReview != nil }),
+            (.importStatement, { $0.selectedTab == .scan }),
             (.entry(nil), { $0.siriEntryRoute != nil && $0.siriEntryRoute?.request == nil }),
         ]
         XCTAssertEqual(Set(cases.map(\.0)), Set(AppShortcutDestination.allCases), "every destination is covered")

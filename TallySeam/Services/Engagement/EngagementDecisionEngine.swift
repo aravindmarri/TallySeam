@@ -47,6 +47,10 @@ struct EngagementContext: Equatable, Sendable {
     var catchUp: CatchUp?
     /// One token for each Financial Inbox item that has been waiting since before today.
     var inboxTokens: [String] = []
+    /// Everything waiting there is a statement.
+    var inboxHoldsOnlyStatements = false
+    /// Expected statements that aren't here yet, as topics.
+    var statementTopics: [String] = []
     var month: ReviewPeriodFacts?
     var week: ReviewPeriodFacts?
     /// The month (yyyymm) whose balance check-in is due, for someone who uses them.
@@ -73,6 +77,8 @@ struct CheckIn: Equatable, Sendable, Identifiable {
     var periodStart: DayKey?
     var recordsToday = 0
     var resumesCatchUp = false
+    /// What waits in the inbox are statements, so the words can say so.
+    var isAboutStatements = false
     var suggestedTimes: ReminderTimes?
 
     var id: String { kind.rawValue + (topics.first ?? "") }
@@ -152,10 +158,13 @@ enum EngagementDecisionEngine {
 
         if let daily, daily.kind == .wrapUp, c.recordsToday > 0, !c.hasReminderToday { result.append(daily) }
         if on(.monthly), let month = c.month, let offer = monthly(month, today: today, history: c.history) { result.append(offer) }
+        if on(.statements), c.statementTopics.contains(where: { c.history.isAvailable($0, on: today) }) {
+            result.append(CheckIn(kind: .statement, topics: c.statementTopics))
+        }
         if on(.inbox), !c.inboxTokens.isEmpty {
             let topics = c.inboxTokens.map { "inbox-" + $0 }
             // The same items aren't brought up again; one that is new is.
-            if topics.contains(where: { c.history.isAvailable($0, on: today) }) { result.append(CheckIn(kind: .inbox, topics: topics)) }
+            if topics.contains(where: { c.history.isAvailable($0, on: today) }) { result.append(CheckIn(kind: .inbox, topics: topics, isAboutStatements: c.inboxHoldsOnlyStatements)) }
         }
         if on(.daily), let changed = c.changed {
             let topic = "changed-\(changed.day)-\(changed.token)"
@@ -245,10 +254,15 @@ struct ReminderHighlights: Equatable, Sendable {
     var today: CheckInKind?
     /// What today's is about, for not asking twice.
     var todayTopics: [String] = []
+    /// The days of reminders about expected statements, with what each is about.
+    var statementsOn: [DayKey: [String]] = [:]
+    /// An expected statement still isn't here, so a reminder that was delivered isn't out of date.
+    var isWaitingForStatement = false
 
     /// The topics of a reminder about `kind` on `day`. The monthly review has none here: its invitation inside the app is
     /// worth seeing once, also after a reminder that may have gone unseen.
     func topics(of kind: CheckInKind?, on day: DayKey, today: DayKey) -> [String] {
+        if kind == .statement { return statementsOn[day] ?? [] }
         if kind == .weeklyReview { return [ReviewPeriodFacts(start: day.adding(days: -7), isMeaningful: true).weekTopic] }
         return day == today && kind != nil && kind == self.today ? todayTopics : []
     }
@@ -258,6 +272,8 @@ extension EngagementDecisionEngine {
     /// What a reminder on `day` is about: the same order as inside the app.
     static func reminderKind(on day: DayKey, today: DayKey, highlights: ReminderHighlights, settings: EngagementSettings) -> CheckInKind? {
         if highlights.monthlyOn == day, settings.isOn(.monthly) { return .monthlyReview }
+        // Asked for by the person for this very day.
+        if highlights.statementsOn[day] != nil, settings.isOn(.statements) { return .statement }
         if day == today, let kind = highlights.today, kind.topic.map(settings.isOn) ?? false { return kind }
         if highlights.weeklyOn.contains(day), settings.isOn(.weekly) { return .weeklyReview }
         return settings.isOn(.daily) ? .nothingYet : nil

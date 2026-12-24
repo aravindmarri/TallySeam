@@ -215,6 +215,8 @@ enum MoneyWrappedService {
     struct ShareOptions: Equatable, Sendable {
         var includeAmounts = false
         var includeTopCategory = false
+        /// "Shared by …" at the foot of the card.
+        var name: String?
     }
 
     /// The lines on the share card. Without the options: habits only (entries, active days, reviewed days, no-spend

@@ -1,15 +1,10 @@
 import Foundation
 
-/// Web addresses the app only writes down for people to read or follow. The app never opens a connection itself.
+/// The one web address the app may write on what is shared. The app never opens a connection itself.
 enum AppLinks {
-    /// Where someone who sees a shared card can find the app. Change it here, and only here, once the App Store page is
-    /// public.
-    static let download = "https://aravindmarri.github.io/TallySeam/"
-
-    /// The address as it is printed on a card.
-    static var downloadDisplay: String {
-        download.split(separator: "/", omittingEmptySubsequences: true).dropFirst().joined(separator: "/")
-    }
+    /// The public App Store page. Stays nil, and nothing shared has a link, until that page exists and was checked: a link
+    /// that leads nowhere helps nobody. Change it here, and only here.
+    static let appStore: String? = nil
 }
 
 /// The sizes a card can be shared in. A card is laid out 360 points wide and drawn at three pixels per point.
@@ -42,7 +37,8 @@ enum AchievementShareFormat: String, CaseIterable, Identifiable, Sendable {
 
 /// Everything a shared card and its caption can say. It can only be made from an achievement in the catalog that was
 /// earned, or from a streak milestone, and every word comes from this file or from the catalog's name and medal. It has
-/// no way to receive an amount, a merchant, an account, a person, a note or a date, so none can end up on a card.
+/// no way to receive an amount, a merchant, an account, a note or a date, so none can end up on a card. The one thing the
+/// person adds is their own name, when they want it there.
 struct AchievementShareContent: Equatable, Sendable, Identifiable {
     let id: String
     let title: String
@@ -50,11 +46,15 @@ struct AchievementShareContent: Equatable, Sendable, Identifiable {
     let artwork: TallyMedalArtwork
     /// The current streak in days, when the person added it.
     private(set) var streakDays: Int?
+    /// The name they put on it, if any.
+    private(set) var name: String?
+    /// Set for a streak milestone.
+    private var milestone: Int?
 
     static let eyebrow = "Achievement earned"
     static let brand = "TallySeam"
     static let tagline = "Small habits. A clearer picture."
-    static let callToAction = "Get TallySeam"
+    static let credit = "Tracked with TallySeam"
 
     /// The days in a row worth a card of their own.
     static let streakMilestones = [3, 7, 14, 30, 60, 100, 180, 365]
@@ -66,6 +66,7 @@ struct AchievementShareContent: Equatable, Sendable, Identifiable {
         title = progress.definition.name
         message = Self.message(progress.id)
         artwork = progress.definition.artwork
+        milestone = nil
     }
 
     /// The highest milestone a streak of this many days has passed; nil before the first one.
@@ -74,6 +75,7 @@ struct AchievementShareContent: Equatable, Sendable, Identifiable {
         id = "streak-\(reached)"
         title = "\(reached) Days in a Row"
         message = "Every day looked over, \(reached) days running."
+        milestone = reached
         artwork = TallyMedalArtwork(id: "streak-\(reached)", shape: .rosette, tone: reached >= 100 ? .gold : .teal, symbol: "flame.fill", glyph: "\(reached)")
     }
 
@@ -84,21 +86,34 @@ struct AchievementShareContent: Equatable, Sendable, Identifiable {
         return copy
     }
 
+    /// The same card with a name on it, or without one.
+    func withName(_ name: String?) -> AchievementShareContent {
+        var copy = self
+        copy.name = name.map(PersonName.clean).flatMap { $0.isEmpty ? nil : $0 }
+        return copy
+    }
+
+    /// Whose it is: "Aravind completed a 30-day tracking streak." or "Shared by Aravind".
+    var nameLine: String? {
+        guard let name else { return nil }
+        return milestone.map { "\(name) completed a \($0)-day tracking streak." } ?? SharingAttribution.sharedBy(name)
+    }
+
     var streakLine: String? { streakDays.map { "\($0)-day streak" } }
 
     /// Every line printed on the card, in reading order.
     var lines: [String] {
-        [Self.brand, Self.eyebrow, title, message, streakLine, Self.tagline, Self.callToAction, AppLinks.downloadDisplay].compactMap { $0 }
+        [Self.brand, Self.eyebrow, title, message, streakLine, nameLine, Self.tagline, Self.credit, AppLinks.appStore].compactMap { $0 }
     }
 
     /// The text offered beside the picture. The person can change it before it goes anywhere.
     var caption: String {
-        "\(Self.eyebrow): \(title). \(message) I keep my records with TallySeam, privately on my iPhone. \(AppLinks.download)"
+        ["\(Self.eyebrow): \(title). \(message) I keep my records with TallySeam, privately on my iPhone.", AppLinks.appStore].compactMap { $0 }.joined(separator: " ")
     }
 
     /// What the picture shows, for VoiceOver.
     var pictureDescription: String {
-        (["Card with a medal", title, message, streakLine].compactMap { $0 }).joined(separator: ". ")
+        (["Card with a medal", title, message, streakLine, nameLine].compactMap { $0 }).joined(separator: ". ")
     }
 
     /// One line for each achievement, written for other people: about the habit, never about money.

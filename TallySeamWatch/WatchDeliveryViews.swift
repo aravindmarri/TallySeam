@@ -6,6 +6,7 @@ import SwiftUI
 /// The screen after Send. It follows the payment until the iPhone has it.
 struct WatchDeliveryView: View {
     @Environment(WatchSessionModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let id: UUID
     @Binding var path: [WatchRoute]
 
@@ -15,33 +16,47 @@ struct WatchDeliveryView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                if let item = model.outbox[id] {
-                    WatchDeliveryStatus(item: item)
-                    TimelineView(.periodic(from: .now, by: 5)) { moment in
-                        if item.offersRetry(now: moment.date) {
-                            Button("Try Again") { model.deliver(retryingNow: true) }
-                                .buttonStyle(WatchActionStyle())
-                                .accessibilityHint("Sends it once more. It never becomes two entries.")
-                                .accessibilityIdentifier("delivery.retry")
-                        }
-                    }
-                } else {
-                    Text("This payment is no longer on your watch.").font(.footnote).foregroundStyle(WatchTheme.secondary)
+        Group {
+            if let item = model.outbox[id] {
+                WatchDeliveryStatus(item: item)
+            } else {
+                Text("This payment is no longer on your watch.").font(.footnote).foregroundStyle(WatchTheme.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Always on the screen, whatever the watch's size: only the words above scroll.
+        .safeAreaInset(edge: .bottom, spacing: 4) { buttons }
+        .navigationTitle("Quick Capture")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Done, and beside it Try Again when that can help. One under the other at the accessibility text sizes.
+    private var buttons: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { moment in
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                if model.outbox[id]?.offersRetry(now: moment.date) == true {
+                    Button("Try Again") { model.deliver(retryingNow: true) }
+                        .buttonStyle(WatchActionStyle())
+                        .accessibilityHint("Sends it once more. It never becomes two entries.")
+                        .accessibilityIdentifier("delivery.retry")
                 }
                 Button("Done") { path = [] }
                     .buttonStyle(WatchActionStyle(isPrimary: true))
                     .accessibilityIdentifier("delivery.done")
             }
-            .padding(.horizontal, 2)
-            .padding(.bottom, 8)
+            // Side by side, "Try Again" has to stay on one line on the smallest watch.
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .navigationTitle("Quick Capture")
-        .navigationBarTitleDisplayMode(.inline)
+        .padding(.horizontal, 2)
     }
 }
 
+/// What became of a payment. The ring gets smaller, then goes, before the words have to scroll: they say the same.
 struct WatchDeliveryStatus: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let item: WatchOutboxItem
@@ -58,32 +73,47 @@ struct WatchDeliveryStatus: View {
 
     var body: some View {
         let words = WatchDeliveryWords(item)
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().stroke(tint.opacity(0.25), lineWidth: 5)
-                Circle()
-                    .trim(from: 0, to: isDone ? 1 : (item.state == .sent ? 0.66 : 0.25))
-                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: isDone ? "checkmark" : words.symbol).font(.title3.weight(.bold)).foregroundStyle(tint)
-            }
-            .frame(width: 56, height: 56)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
+        ViewThatFits(in: .vertical) {
+            status(words, ring: 56)
+            status(words, ring: 36)
+            status(words, ring: nil)
+            ScrollView { status(words, ring: nil) }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: item.state)
+        // The words, not only the state: a try that failed leaves the state as it was, and brings Try Again.
+        .onChange(of: words) { _, now in
+            AccessibilityNotification.Announcement("\(now.title). \(now.detail)").post()
+        }
+    }
+
+    private func status(_ words: WatchDeliveryWords, ring size: CGFloat?) -> some View {
+        VStack(spacing: 4) {
+            if let size { ring(words, size: size) }
             Text(words.title).font(.headline).foregroundStyle(WatchTheme.text)
             Text(words.detail).font(.footnote).foregroundStyle(WatchTheme.secondary)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: item.state)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("delivery.status")
-        // The words, not only the state: a try that failed leaves the state as it was, and brings Try Again.
-        .onChange(of: words) { _, now in
-            AccessibilityNotification.Announcement("\(now.title). \(now.detail)").post()
+    }
+
+    private func ring(_ words: WatchDeliveryWords, size: CGFloat) -> some View {
+        let lineWidth: CGFloat = size < 50 ? 4 : 5
+        return ZStack {
+            Circle().stroke(tint.opacity(0.25), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: isDone ? 1 : (item.state == .sent ? 0.66 : 0.25))
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: isDone ? "checkmark" : words.symbol)
+                .font(size < 50 ? .footnote.weight(.bold) : .title3.weight(.bold)).foregroundStyle(tint)
         }
+        .padding(lineWidth / 2)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -106,7 +136,7 @@ struct WatchOutboxView: View {
             }
             ForEach(model.outbox.items) { item in
                 row(item)
-                    .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(WatchTheme.surface))
+                    .listRowBackground(WatchTheme.shape.fill(WatchTheme.surface))
                     .swipeActions {
                         Button(role: .destructive) { removing = item } label: { Label("Remove", systemImage: "trash") }
                     }
@@ -133,6 +163,8 @@ struct WatchOutboxView: View {
                 .font(.footnote.weight(.semibold)).foregroundStyle(WatchTheme.text).lineLimit(2).privacySensitive()
             Label(words.title, systemImage: words.symbol).font(.caption2)
                 .foregroundStyle(item.state == .refused || item.lastTryFailed ? WatchTheme.warning : WatchTheme.brand)
+                // "Waiting for your iPhone" needs two lines on every watch.
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             Text(item.capture.createdAt, format: .dateTime.weekday(.abbreviated).hour().minute())
                 .font(.caption2).foregroundStyle(WatchTheme.secondary)
         }

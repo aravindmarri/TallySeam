@@ -44,7 +44,7 @@ final class AchievementShareTests: XCTestCase {
             let content = try XCTUnwrap(AchievementShareContent(progress(id, earned: true)))
             let d = TallyAchievementService.definition(id)
             let approved = [AchievementShareContent.brand, AchievementShareContent.eyebrow, d.name, AchievementShareContent.message(id),
-                            AchievementShareContent.tagline, AchievementShareContent.callToAction, AppLinks.downloadDisplay]
+                            AchievementShareContent.tagline, AchievementShareContent.credit]
             XCTAssertEqual(content.lines, approved, id.rawValue)
             for text in content.lines + [content.caption, content.pictureDescription] {
                 XCTAssertNil(text.range(of: #"[$€£¥₹]|\d+[.,]\d{2}"#, options: .regularExpression), text)
@@ -59,11 +59,29 @@ final class AchievementShareTests: XCTestCase {
         XCTAssertEqual(Set(TallyAchievementID.allCases.map(AchievementShareContent.message)).count, TallyAchievementID.allCases.count)
     }
 
-    func testTheCaptionCarriesTheOneConfiguredAddress() throws {
+    /// No link before the app is on the App Store, and then only one to its page there.
+    func testNothingSharedHasALinkUntilThereIsAnAppStorePage() throws {
         let content = try XCTUnwrap(AchievementShareContent(progress(.firstStitch, earned: true)))
-        XCTAssertTrue(content.caption.hasSuffix(AppLinks.download))
-        XCTAssertEqual(AppLinks.downloadDisplay, "aravindmarri.github.io/TallySeam")
-        XCTAssertNotNil(URL(string: AppLinks.download)?.host())
+        if let page = AppLinks.appStore {
+            XCTAssertEqual(URL(string: page)?.host(), "apps.apple.com")
+            XCTAssertTrue(content.caption.hasSuffix(page))
+        } else {
+            for text in content.lines + [content.caption] {
+                XCTAssertNil(text.range(of: #"https?:|www\.|\.(io|com)\b"#, options: .regularExpression), text)
+            }
+        }
+    }
+
+    func testANameIsOnTheCardOnlyWhenItIsGiven() throws {
+        let content = try XCTUnwrap(AchievementShareContent(progress(.momentum, earned: true)))
+        XCTAssertNil(content.nameLine)
+        XCTAssertNil(content.withName("   ").nameLine)
+        XCTAssertEqual(content.withName(" Aravind ").nameLine, "Shared by Aravind")
+        XCTAssertNil(content.withName("Aravind").withName(nil).nameLine)
+        XCTAssertFalse(content.withName("Aravind").caption.contains("Aravind"), "the caption is the person's to change")
+        let streak = try XCTUnwrap(AchievementShareContent(streakOf: 33)).withName("Aravind")
+        XCTAssertEqual(streak.nameLine, "Aravind completed a 30-day tracking streak.")
+        XCTAssertTrue(streak.lines.contains("Tracked with TallySeam"))
     }
 
     func testPicturesAreExactlyTheFormatsPixels() throws {
@@ -87,7 +105,7 @@ final class AchievementShareTests: XCTestCase {
         let all = try TallyAchievementID.allCases.map { try XCTUnwrap(AchievementShareContent(progress($0, earned: true))) }
             + AchievementShareContent.streakMilestones.map { try XCTUnwrap(AchievementShareContent(streakOf: $0)) }
         for format in AchievementShareFormat.allCases {
-            for content in all.flatMap({ [$0, $0.withStreak(365)] }) {
+            for content in all.flatMap({ [$0, $0.withStreak(365), $0.withStreak(365).withName(String(repeating: "Wolfeschlegel ", count: 3))] }) {
                 let inside = UIHostingController(rootView: AchievementShareCard(content: content, format: format).inside.environment(\.dynamicTypeSize, .large))
                 let height = inside.sizeThatFits(in: CGSize(width: format.width, height: 1)).height
                 XCTAssertLessThanOrEqual(height, CGFloat(format.height), "\(content.title), \(format.title), streak \(content.streakDays ?? 0)")

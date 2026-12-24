@@ -66,7 +66,7 @@ struct InvestmentsView: View {
     /// Without holdings the total is the one from the latest check-in, the same as in Net Worth.
     private func checkInSummary(_ s: MonthlySnapshot) -> some View {
         let month = SnapshotMonth.date(for: s.month, calendar: app.finance.calendar)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             Text("Investments").font(.subheadline.weight(.medium)).opacity(0.9)
             Text(CurrencyMath.format(s.investmentsMinorUnits, currencyCode: s.currencyCode))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
@@ -79,7 +79,7 @@ struct InvestmentsView: View {
     }
 
     private func summary(_ p: InvestmentValuation) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Portfolio Value").font(.subheadline.weight(.medium)).opacity(0.9)
             Text(CurrencyMath.format(p.currentValueMinorUnits, currencyCode: currency))
                 .font(.largeTitle.weight(.bold).monospacedDigit())
@@ -176,7 +176,7 @@ struct InvestmentRow: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.onBrand)
                     .frame(width: 44, height: 44)
-                    .background(Theme.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.brand, in: .tally(Radius.field))
                     .accessibilityHidden(true)
             }
             AdaptiveRow(alignment: .top) {

@@ -88,19 +88,13 @@ struct ScreenshotReviewView: View {
                     self.outcome = nil
                 } label: {
                     Label(left == 1 ? "Review Next (1 left)" : "Review Next (\(left) left)", systemImage: "arrow.forward.circle.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
-            Button { dismiss() } label: { Text("Back to List").frame(maxWidth: .infinity) }
-                .buttonStyle(.quiet)
+            Button { dismiss() } label: { Text("Back to List") }
+                .buttonStyle(.tally(.secondary))
         }
-        .padding(24)
-        .frame(maxWidth: 480)
-        .accessibilityElement(children: .contain)
-        // The form is gone: VoiceOver moves to what became of it.
-        .onAppear { AccessibilityNotification.ScreenChanged().post() }
+        .resultScreen()
     }
 }
 
@@ -190,7 +184,7 @@ struct ScreenshotReviewForm: View {
     private var previewSection: some View {
         Section {
             Button { showPreview = true } label: {
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     ScreenshotThumbnail(data: item.previewJPEG, size: 60)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Screenshot \(item.position)").font(.headline)
@@ -307,7 +301,7 @@ struct ScreenshotReviewForm: View {
 
     private func matchRow(_ match: FinancialInboxMatch) -> some View {
         let record = (try? app.transactions.fetch(id: match.transactionId))?.record
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(record?.title ?? "A recorded transaction").font(.subheadline.weight(.semibold))
                 Spacer()
@@ -348,21 +342,28 @@ struct ScreenshotReviewForm: View {
         }
     }
 
+    /// The main button stands on its own: in one section with the rows, their card would have square corners beside it.
+    @ViewBuilder
     private var actionsSection: some View {
+        if !review.blockers.isEmpty {
+            Section {
+                ForEach(Array(review.blockers.enumerated()), id: \.offset) { _, blocker in
+                    Label(blocker.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+        }
         Section {
-            ForEach(Array(review.blockers.enumerated()), id: \.offset) { _, blocker in
-                Label(blocker.message, systemImage: "exclamationmark.circle")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.warning)
-            }
             Button { record() } label: {
-                Label(review.recordActionTitle, systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
+                Label(review.recordActionTitle, systemImage: "checkmark.circle.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             .disabled(!review.canRecord)
             .listRowBackground(Color.clear)
-
+            .listRowInsets(EdgeInsets())
+        }
+        Section {
             Button { saveToInbox() } label: {
                 Label("Save to Inbox", systemImage: "tray.and.arrow.down")
             }

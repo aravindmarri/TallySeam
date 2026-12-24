@@ -56,6 +56,11 @@ struct SavingsGoalsView: View {
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
     private var calendar: Calendar { app.finance.calendar }
 
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         let records = contributions.map(\.record)
         let progress = goals.map { SavingsPlanService.progress($0.record, contributions: records, now: .now, calendar: calendar) }
@@ -70,9 +75,7 @@ struct SavingsGoalsView: View {
                         Text("Set a target, such as a trip or an emergency fund, and note what you put toward it.")
                     } actions: {
                         Button("Add a Goal") { editing = .new(currencyCode: currency, kind: .goal) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .tint(Theme.brand)
+                            .buttonStyle(.tally(.primary))
                     }
                 }
             }
@@ -104,6 +107,7 @@ struct SavingsGoalsView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Savings Goals")
         .toolbar {
             Button { editing = .new(currencyCode: currency, kind: .goal) } label: { Image(systemName: "plus") }
@@ -120,7 +124,7 @@ struct SavingsGoalsView: View {
             let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
             if let s = SavingsPlanService.emergencyFund(records: records, currencyCode: currency, now: .now, calendar: calendar) {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Label("Emergency Fund", systemImage: "shield.lefthalf.filled").font(.headline)
                         Text("You spent \(s.averageMonthlySpendingMinorUnits.money(s.currencyCode)) a month on average over the last \(s.monthsUsed) months. Three months of that is \(s.threeMonthsMinorUnits.money(s.currencyCode)); six months is \(s.sixMonthsMinorUnits.money(s.currencyCode)).")
                             .font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -219,9 +223,9 @@ struct GoalDetailView: View {
                 .accessibilityElement(children: .combine)
                 HStack {
                     Button { adding = .add(goalId: p.id, currencyCode: code) } label: { Label("Add Money", systemImage: "plus.circle.fill") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.tally(.primary))
                     Button { adding = .withdraw(goalId: p.id, currencyCode: code) } label: { Label("Take Out", systemImage: "minus.circle") }
-                        .buttonStyle(.quiet)
+                        .buttonStyle(.tally(.secondary))
                         .disabled(p.savedMinorUnits == 0)
                 }
                 .tint(Theme.brand)
@@ -542,6 +546,11 @@ struct CashFlowForecastView: View {
             .clampedSum()
     }
 
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger, mode: .cashPlan)
         let f = CashFlowForecastService.forecast(records: records, bills: bills.map(\.forecastInput), goalPlansPerMonthMinorUnits: goalPlans,
@@ -617,6 +626,7 @@ struct CashFlowForecastView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Cash-Flow Forecast")
     }
 }

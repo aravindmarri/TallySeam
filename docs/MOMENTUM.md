@@ -1450,7 +1450,7 @@ streak milestones. `AchievementShareContent` can only be made from an earned ach
 holds only words from the catalog and from its own file: there is no way to hand it an amount, a merchant, an account, a
 person, a note or a date. `AchievementSharePicture` draws it at 1080 × 1080, 1080 × 1350 or 1080 × 1920 pixels.
 `AchievementShareView` shows that picture first; sending is the system share sheet. Adding the current streak is off
-until it is turned on. The address on the card is `AppLinks.download`, the only place to change it.
+until it is turned on. Since 2.4 a name can be added, and the card has no address until `AppLinks.appStore` is set.
 
 ### Medals
 

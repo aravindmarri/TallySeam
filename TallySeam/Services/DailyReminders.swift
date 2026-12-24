@@ -65,8 +65,11 @@ enum DailyReminderPlanner {
     static let horizonDays = 7
     /// iOS keeps at most 64 pending notifications per app. Bill reminders use at most
     /// `BillReminderPlanner.maxPending`, so the two together stay within the limit. One a day, and one more for a
-    /// check-in put off with "Remind Me Later".
-    static let maxPending = horizonDays + 1
+    /// check-in put off with "Remind Me Later", and the next statements someone asked to be reminded of.
+    static let maxPending = horizonDays + 1 + maxStatements
+    /// Reminders about statements further ahead than the coming days, the soonest first.
+    static let maxStatements = 2
+    static let statementHorizonDays = 62
 
     static let titles = ["Ready for your Daily Tally?", "Your Daily Tally"]
     static let bodies = [
@@ -109,10 +112,26 @@ enum DailyReminderPlanner {
                 last = day
             }
         }
+        result += statements(settings, highlights: highlights, today: today, planned: result, now: now, calendar: calendar)
         if let later = snoozed(settings, history: history, reviewedDays: reviewedDays, today: today, planned: result, now: now, calendar: calendar) {
             result.append(later)
         }
         return Array(result.sorted { $0.fireDate < $1.fireDate }.prefix(maxPending))
+    }
+
+    /// Reminders about expected statements on days that have no other: later than the coming week, or with the daily reminder
+    /// off, because someone asked for these by themselves. Only a pause holds them back.
+    private static func statements(_ settings: EngagementSettings, highlights: ReminderHighlights, today: DayKey, planned: [PlannedReminder],
+                                   now: Date, calendar: Calendar) -> [PlannedReminder] {
+        guard settings.isOn(.statements) else { return [] }
+        let taken = Set(planned.compactMap { day(in: $0.id) })
+        return highlights.statementsOn.keys.sorted().filter { !taken.contains($0) && !settings.isPaused(on: $0) && (0...statementHorizonDays).contains(today.days(to: $0)) }
+            .compactMap { day -> PlannedReminder? in
+                let minute = settings.quietHours.nearestAllowed(settings.daily.minuteOfDay)
+                guard let fire = fireDate(day: day, minuteOfDay: minute, calendar: calendar), fire > now else { return nil }
+                return reminder(.statement, day: day, fireDate: fire)
+            }
+            .prefix(maxStatements).map { $0 }
     }
 
     /// Whether `day` has a reminder of its own, still to come or already sent. The time of day doesn't matter here.
@@ -158,6 +177,8 @@ enum DailyReminderPlanner {
         case .weeklyReview: (title: "Your weekly review is ready", body: "See how your week went.")
         case .catchUp: (title: "Welcome back", body: "Let's get everything up to date.")
         case .inbox: (title: "A few things are waiting", body: "Ready to finish reviewing your entries?")
+        // No bank, account or amount: this shows on the Lock Screen.
+        case .statement: (title: "Statement check-in", body: "A statement you were expecting may be ready to import.")
         case .changedActivity: (title: "One more thing", body: "There's new activity to review.")
         default: (title: titles[pick % titles.count], body: bodies[pick % bodies.count])
         }
@@ -179,7 +200,7 @@ enum DailyReminderPlanner {
 
     /// The same, with what the reminder is about when that isn't the day itself, so a tap opens the right screen.
     static func id(for day: DayKey, kind: CheckInKind) -> String {
-        [.monthlyReview, .weeklyReview, .catchUp, .inbox, .changedActivity].contains(kind) ? id(for: day) + "." + kind.rawValue : id(for: day)
+        [.monthlyReview, .weeklyReview, .catchUp, .inbox, .changedActivity, .statement].contains(kind) ? id(for: day) + "." + kind.rawValue : id(for: day)
     }
 
     /// The day in an identifier, or nil when it isn't one of these reminders.
@@ -197,9 +218,11 @@ enum DailyReminderPlanner {
 
     /// Delivered reminders to take away: all of them when reminders are off, otherwise those for days
     /// now reviewed. Other notifications (bill reminders, other apps) are never touched.
-    static func staleDelivered(_ delivered: [String], settings: DailyReminderSettings, reviewedDays: Set<DayKey>) -> [String] {
+    static func staleDelivered(_ delivered: [String], settings: DailyReminderSettings, reviewedDays: Set<DayKey>, isWaitingForStatement: Bool = false) -> [String] {
         delivered.filter { id in
             guard id.hasPrefix(idPrefix) else { return false }
+            // About a statement, not about the day: gone once the statement is here.
+            if kind(in: id) == .statement { return !isWaitingForStatement }
             // One asked for with "Remind Me Later" doesn't need the daily reminder to be on.
             guard settings.isEnabled || id.hasSuffix(laterSuffix) else { return true }
             guard let day = day(in: id) else { return true }
@@ -237,13 +260,13 @@ final class DailyReminderService {
         var history = store.history
         history.noteSentReminders(today: today, minute: RoutineClock.minute(of: now, calendar: cal))
         if history != store.history { store.history = history }
-        let isUsed = settings.timing != .off || history.isSnoozed(on: today)
+        let highlights = highlights?(now, cal) ?? ReminderHighlights()
+        let isUsed = settings.timing != .off || history.isSnoozed(on: today) || !highlights.statementsOn.isEmpty
         // Yesterday is included so a delivered reminder for a day reviewed late is cleared too.
         let reviewed = isUsed
             ? reviews.currentlyReviewedDays(from: today.adding(days: -1), through: today.adding(days: DailyReminderPlanner.horizonDays),
                                             today: today, calendar: cal)
             : []
-        let highlights = settings.timing == .off ? ReminderHighlights() : highlights?(now, cal) ?? ReminderHighlights()
         let plan = isUsed
             ? DailyReminderPlanner.plan(settings, history: history, smartTimes: settings.timing == .smart ? store.routine.smartTime?.times : nil,
                                         highlights: highlights, reviewedDays: reviewed, now: now, calendar: cal)
@@ -255,7 +278,8 @@ final class DailyReminderService {
         let daily = settings.daily
         let task = Task {
             await previous?.value
-            await Self.apply(plan, scheduler: scheduler, calendar: cal, settings: daily, reviewedDays: reviewed)
+            await Self.apply(plan, scheduler: scheduler, calendar: cal, settings: daily, reviewedDays: reviewed,
+                             isWaitingForStatement: highlights.isWaitingForStatement)
             let isAllowed = expected.isEmpty ? false : await scheduler.authorization() == .allowed
             guard !Task.isCancelled else { return }
             // Without permission none will appear, so none is waited for.
@@ -268,9 +292,9 @@ final class DailyReminderService {
     }
 
     nonisolated static func apply(_ plan: [PlannedReminder], scheduler: any NotificationScheduling, calendar: Calendar,
-                                  settings: DailyReminderSettings, reviewedDays: Set<DayKey>) async {
+                                  settings: DailyReminderSettings, reviewedDays: Set<DayKey>, isWaitingForStatement: Bool = false) async {
         let delivered = await scheduler.deliveredIdentifiers()
-        let stale = DailyReminderPlanner.staleDelivered(delivered, settings: settings, reviewedDays: reviewedDays)
+        let stale = DailyReminderPlanner.staleDelivered(delivered, settings: settings, reviewedDays: reviewedDays, isWaitingForStatement: isWaitingForStatement)
         if !stale.isEmpty { await scheduler.removeDelivered(stale) }
         let old = await scheduler.pendingIdentifiers().filter { $0.hasPrefix(DailyReminderPlanner.idPrefix) }
         if !old.isEmpty { await scheduler.removePending(old) }

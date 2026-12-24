@@ -52,11 +52,11 @@ enum DailyAllowanceLoader {
     /// back to them is never income. Confirmed purposes apply as they do for budgets: money moved between the
     /// person's own accounts, lent or invested is not spending, and a loan payment counts in full because it has left
     /// the spending plan (so paying a loan never makes the allowance grow).
-    static func personalRecords(context: ModelContext) throws -> [TransactionRecord] {
-        let all = try context.fetch(FetchDescriptor<MoneyTransaction>()).map(\.record)
-        let splits = try context.fetch(FetchDescriptor<TransactionSplit>()).map(\.value)
-        let ledger = try context.fetch(FetchDescriptor<SplitLedgerEntry>()).map(\.value)
-        return LedgerReporting.reportingRecords(SplitMath.personalRecords(all, splits: splits, ledger: ledger),
-                                                ledger: try LiabilityRepository.reportingLedger(context: context), mode: .cashPlan)
+    static func personalRecords(context: ModelContext) throws -> [TransactionRecord] { try personalRecords(.live(context)) }
+
+    /// Throws when any of them can't be read: a part of the records would make the allowance too large.
+    static func personalRecords(_ reads: StoreReads) throws -> [TransactionRecord] {
+        LedgerReporting.reportingRecords(SplitMath.personalRecords(try reads.transactions(), splits: try reads.splits(), ledger: try reads.splitLedger()),
+                                         ledger: try reads.reportingLedger(), mode: .cashPlan)
     }
 }

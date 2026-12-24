@@ -77,10 +77,16 @@ struct CheckInContent: Equatable, Sendable {
             primary = button(.reviewToday)
             secondary = [button(.addTransaction, "Add Missing Transaction"), button(.later)]
         case .inbox:
-            systemImage = "tray"
-            title = "A few things are waiting"
-            message = "Ready to finish reviewing your entries?"
+            systemImage = c.isAboutStatements ? "doc.text.magnifyingglass" : "tray"
+            title = c.isAboutStatements ? "Let's finish your statement" : "A few things are waiting"
+            message = c.isAboutStatements ? "There's a statement waiting for review." : "Ready to finish reviewing your entries?"
             primary = button(.reviewInbox)
+            secondary = [button(.later)]
+        case .statement:
+            systemImage = "doc.text.magnifyingglass"
+            title = "Statement check-in"
+            message = "A statement you were expecting may be ready. When you have it, you can import it here."
+            primary = button(.importStatement)
             secondary = [button(.later)]
         case .changedActivity:
             systemImage = "arrow.triangle.2.circlepath"

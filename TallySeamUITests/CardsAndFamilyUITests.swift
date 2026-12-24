@@ -19,6 +19,9 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         let second = debit.element(boundBy: 1)
         guard reach(second, in: app) else { return }
         type("Synthetic Joint Debit", into: second)
+        // Return puts the keyboard away: a drag that starts on its keys doesn't scroll the page.
+        second.typeText("\n")
+        settle()
         XCTAssertFalse(text("is already added. Use a different name", in: app).exists)
 
         guard addCard("creditCard", "Synthetic Gold", in: app), addCard("creditCard", "Synthetic Store", in: app),
@@ -31,7 +34,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         XCTAssertEqual(credit.count, 2, "Only that card is taken away.")
         capture("fc-35b-several-named-cards")
 
-        app.buttons["Go to dashboard"].firstMatch.tap()
+        guard finishGuide(app, expecting: "4 added") else { return }
         let methods = app.buttons["Payment Methods"].firstMatch
         guard openSettings(methods, in: app, page: "Payment Methods") else { return }
         for name in ["Synthetic Travel Debit", "Synthetic Joint Debit", "Synthetic Gold", "Synthetic Store", "Everyday Debit", "Rewards Credit Card"] {
@@ -47,7 +50,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         XCTAssertTrue(text("Synthetic Joint Debit", in: app).exists)
         XCTAssertEqual(debit.count, 0)
         capture("fc-35d-opened-again")
-        app.buttons["Go to dashboard"].firstMatch.tap()
+        guard finishGuide(app, expecting: "already set up") else { return }
         XCTAssertTrue(app.tabBars.buttons["Settings"].firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -101,7 +104,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         type("demx-pass-fkrp-ctur-esxx ", into: field)
         open.tap()
         XCTAssertTrue(app.navigationBars["Family Snapshot"].firstMatch.waitForExistence(timeout: 30) || app.navigationBars["Snapshot"].firstMatch.exists)
-        XCTAssertTrue(text("From Sam", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Shared by Sam", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(text("It isn't added to your own records", in: app).exists)
         settle()
         capture("fc-37b-opened")
@@ -109,7 +112,7 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         capture("fc-37c-opened-lower")
         app.buttons["Done"].firstMatch.tap()
 
-        let kept = app.buttons.matching(NSPredicate(format: "label CONTAINS 'From Sam'")).firstMatch
+        let kept = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Shared by Sam'")).firstMatch
         XCTAssertTrue(kept.waitForExistence(timeout: 10), "Kept to look at again.")
         settle()
         capture("fc-37d-shared-with-you")
@@ -189,6 +192,28 @@ final class CardsAndFamilyUITests: EntryUITestCase {
         let start = app.buttons["Get started"].firstMatch
         guard start.waitForExistence(timeout: 10) else { XCTFail("The guide did not open."); return false }
         start.tap()
+        settle()
+        // Only the cards are set up here.
+        let payment = element("setup.choose.payment", in: app)
+        guard reach(payment, in: app) else { return false }
+        payment.tap()
+        element("onboarding.primary", in: app).tap()
+        let isOpen = text("How do you usually pay?", in: app).waitForExistence(timeout: 10)
+        XCTAssertTrue(isOpen, "The cards come next.")
+        settle()
+        return isOpen
+    }
+
+    /// Continues to the summary, checks its line about the cards, and saves by going to Home.
+    @MainActor
+    private func finishGuide(_ app: XCUIApplication, expecting words: String) -> Bool {
+        element("onboarding.primary", in: app).tap()
+        let line = element("setup.summary.payment", in: app)
+        guard line.waitForExistence(timeout: 10) else { XCTFail("No summary."); return false }
+        XCTAssertTrue(line.label.contains(words), line.label)
+        let home = app.buttons["Explore Home"].firstMatch
+        guard home.waitForExistence(timeout: 5) else { XCTFail("No way to Home."); return false }
+        home.tap()
         settle()
         return true
     }

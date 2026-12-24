@@ -18,6 +18,8 @@ enum ScreenshotDemo {
 
     /// With the demo argument: keep the hidden amounts of the launch before.
     static let keepPrivacyArgument = "--tallyseam-screenshots-keep-privacy"
+    /// With `launchArgument`: the settings can't be read, so TallySeam can't tell whether the app lock is on.
+    static let unreadableSettingsArgument = "--tallyseam-unreadable-settings"
 
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -39,6 +41,7 @@ enum ScreenshotDemo {
         // Every demo launch starts with amounts shown, unless a test checks that hiding them is remembered.
         if !ProcessInfo.processInfo.arguments.contains(keepPrivacyArgument) { DisplayPrivacy().reset() }
 
+        DemoSetup.forgetEarlierLaunches()
         DemoWidgets.choose(widgets)
 
         let receiptsFolder = FileManager.default.temporaryDirectory
@@ -48,6 +51,8 @@ enum ScreenshotDemo {
         // Screenshots show the screens themselves, never an unlock celebration on top of them.
         let achievementPreferences = TallyAchievementPreferences(defaults: defaults)
         achievementPreferences.setCelebrationsEnabled(false)
+        var reads = StoreReads.live(persistence.context)
+        if ProcessInfo.processInfo.arguments.contains(unreadableSettingsArgument) { reads.settings = { throw CocoaError(.fileReadUnknown) } }
         let container = AppContainer(persistence: persistence,
                                      receiptStorage: ReceiptStorageService(rootURL: receiptsFolder),
                                      authenticator: engagement?.authenticator ?? widgets?.authenticator ?? entry?.authenticator
@@ -56,7 +61,8 @@ enum ScreenshotDemo {
                                      notificationScheduler: engagement?.scheduler ?? SilentNotificationScheduler(),
                                      reminderDefaults: DemoEngagement.defaults(for: engagement, now: now, calendar: calendar),
                                      achievementPreferences: achievementPreferences,
-                                     shareHandover: DemoShare.handover(share, now: now, calendar: calendar))
+                                     shareHandover: DemoShare.handover(share, now: now, calendar: calendar),
+                                     reads: reads)
         let shownAt = engagement?.shownAt(now, calendar: calendar) ?? now
         let data = ScreenshotDemoData(app: container, calendar: container.finance.calendar, now: shownAt, engagement: engagement)
         try data.insertAll()
@@ -69,6 +75,7 @@ enum ScreenshotDemo {
         try DemoRecords.requested?.addRecords(to: container, now: now, calendar: container.finance.calendar)
         container.onboarding = nil
         container.selectedTab = .home
+        try DemoSetup.requested?.show(in: container, now: now)
         if let entry { Task { try await entry.run(now: now, calendar: calendar) } }
         return container
     }

@@ -30,7 +30,7 @@ struct CaptureEvidenceView<Value: Equatable & Sendable>: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.brand)
         } else {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Label(field.state.title, systemImage: field.state.systemImage)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(field.state.needsUser ? Theme.warning : Theme.brand)
@@ -77,7 +77,9 @@ struct CaptureStatusSection: View {
                     Button { review.setStatus(status) } label: { Label(status.title, systemImage: status.systemImage) }
                 }
             } label: {
-                Label("Change Status", systemImage: "slider.horizontal.3")
+                // Its symbol goes at the largest text sizes, where the words need the whole row.
+                Label("Change Status", systemImage: "slider.horizontal.3").labelStyle(.cardTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {
             Text("What This Is")

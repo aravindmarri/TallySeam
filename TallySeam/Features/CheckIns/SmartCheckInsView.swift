@@ -285,7 +285,7 @@ struct WeekdayPicker: View {
                     HStack(spacing: 8) { ForEach(order.suffix(3), id: \.self, content: day) }
                 }
             } else {
-                HStack(spacing: 6) { ForEach(order, id: \.self, content: day) }
+                HStack(spacing: 8) { ForEach(order, id: \.self, content: day) }
             }
         }
         .padding(.vertical, 4)

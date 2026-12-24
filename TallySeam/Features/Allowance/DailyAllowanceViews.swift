@@ -64,7 +64,7 @@ struct DailyAllowanceSheet: View {
 
     var body: some View {
         NavigationStack {
-            DailyAllowanceView(initialCurrency: currencyCode)
+            ReadsAgain { DailyAllowanceView(initialCurrency: currencyCode) }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
@@ -81,14 +81,14 @@ struct DailyAllowanceCard: View {
 
     var body: some View {
         NavigationLink { DailyAllowanceView(initialCurrency: report.currencyCode) } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label("Daily Allowance", systemImage: "calendar.day.timeline.left").font(.headline).labelStyle(.cardTitle)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.forward").foregroundStyle(Theme.textDisabled).accessibilityHidden(true)
                 }
-                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
                 layout {
                     Text(AllowanceText.amount(report))
                         .font(.title2.weight(.bold).monospacedDigit())
@@ -158,6 +158,11 @@ struct DailyAllowanceView: View {
         _currency = State(initialValue: initialCurrency)
     }
 
+    /// A total or an allowance from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger, _budgets.fetchError, _bills.fetchError, _reserves.fetchError)
+    }
+
     private var calendar: Calendar { app.finance.calendar }
 
     private var personalRecords: [TransactionRecord] {
@@ -207,6 +212,7 @@ struct DailyAllowanceView: View {
             notes(report)
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Daily Allowance")
         .sheet(item: $editingReserve) { route in
             ReserveEditorView(route: route) { record in

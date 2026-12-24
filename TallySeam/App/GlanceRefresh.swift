@@ -6,10 +6,13 @@ import SwiftUI
 ///
 /// - At once: TallySeam comes to the front or leaves it, the app lock or a choice about amounts changes, and the day, the
 ///   time zone or the clock changes.
+/// - A few times more, further and further apart, when the records couldn't be read or the copy couldn't be written.
 /// - Shortly after the last of a run of saves: recording, editing, importing, reviewing or restoring anything.
 struct GlanceRefresh: ViewModifier {
     /// Long enough that a run of saves (an import, Undo) is worked out once.
     static let pauseAfterSaving = Duration.seconds(2)
+    /// How long to wait before each try after a failed one. After the last, the next save or the next visit tries again.
+    static let pausesAfterFailing: [Duration] = [.seconds(2), .seconds(10), .seconds(30), .seconds(120)]
 
     /// Everything a glance depends on that isn't a saved record.
     struct Choices: Equatable {
@@ -36,6 +39,8 @@ struct GlanceRefresh: ViewModifier {
     @AppStorage(AllowancePreferences.includeBillsKey) private var includeBills = true
     @AppStorage(TallyRingsPreferences.weeklyGoalKey) private var weeklyGoal = TallyRingsConfig.defaultWeeklyGoal
     @State private var saves = 0
+    /// Failed tries in a row.
+    @State private var failures = 0
 
     private var choices: Choices {
         Choices(lockIsOn: settings.first?.requireBiometricUnlock ?? false, currency: settings.first?.preferredCurrencyCode ?? "",
@@ -55,11 +60,19 @@ struct GlanceRefresh: ViewModifier {
                 guard saves > 0, (try? await Task.sleep(for: Self.pauseAfterSaving)) != nil else { return }
                 refresh()
             }
+            .task(id: failures) {
+                guard failures > 0, failures <= Self.pausesAfterFailing.count,
+                      (try? await Task.sleep(for: Self.pausesAfterFailing[failures - 1])) != nil else { return }
+                refresh()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refresh() }
     }
 
-    private func refresh() { TallyGlanceWriter.refresh(app: app) }
+    private func refresh() {
+        TallyGlanceWriter.refresh(app: app)
+        failures = TallyGlanceWriter.needsAnotherTry ? min(failures + 1, Self.pausesAfterFailing.count + 1) : 0
+    }
 }
 
 extension View {

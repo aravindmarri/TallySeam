@@ -56,16 +56,33 @@ struct UpdatePriceView: View {
         }
     }
 
+    private func warning(_ entry: PriceEntry) -> String? {
+        switch entry {
+        case .invalid(let message): message
+        case .price(let p) where !p.isSamePrice && p.isFarFromLastPrice: "This is very different from the current price. Check the decimal point."
+        default: nil
+        }
+    }
+
     private func priceSection(_ h: InvestmentHolding, entry: PriceEntry) -> some View {
         Section {
-            TextRow("New price") { stacked in
-                TextField(h.currencyCode, text: $text)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(stacked ? .leading : .trailing)
-                    .monospacedDigit()
-                    .focused($isTyping)
-                    .accessibilityLabel("New price per share in \(currencyName(h.currencyCode))")
-                    .accessibilityIdentifier("updatePrice.field")
+            // The reason stands in the field's own row: the number pad covers what comes further down.
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                TextRow("New price") { stacked in
+                    TextField(h.currencyCode, text: $text)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
+                        .monospacedDigit()
+                        .focused($isTyping)
+                        .accessibilityLabel("New price per share in \(currencyName(h.currencyCode))")
+                        .accessibilityIdentifier("updatePrice.field")
+                }
+                if let warning = warning(entry) {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(Typography.helper).foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("updatePrice.invalid")
+                }
             }
             Button("Price Hasn't Changed") { text = TransactionDraft.editableAmount(h.currentPriceMinorUnits, currencyCode: h.currencyCode) }
                 .frame(minHeight: Theme.minTapTarget)
@@ -75,12 +92,8 @@ struct UpdatePriceView: View {
             Text("Price per Share")
         } footer: {
             switch entry {
-            case .invalid(let message):
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning).accessibilityIdentifier("updatePrice.invalid")
             case .price(let p) where p.isSamePrice:
                 Text("This is the price you already have. Saving confirms it, and its date becomes today.")
-            case .price(let p) where p.isFarFromLastPrice:
-                Label("This is very different from the current price. Check the decimal point.", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
             default:
                 Text("Prices are entered by you. TallySeam never looks them up online.")
             }

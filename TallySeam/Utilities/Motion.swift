@@ -20,6 +20,8 @@ enum Motion: String, CaseIterable, Sendable {
     case chart
     /// A medal appearing.
     case achievement
+    /// The amount of a Money Wrapped page counting up. The longest there is.
+    case story
 
     /// Seconds.
     var duration: Double {
@@ -32,12 +34,13 @@ enum Motion: String, CaseIterable, Sendable {
         case .content: 0.3
         case .chart: 0.5
         case .achievement: 0.5
+        case .story: 0.8
         }
     }
 
     private var animation: Animation {
         switch self {
-        case .press, .reveal, .chart: .easeOut(duration: duration)
+        case .press, .reveal, .chart, .story: .easeOut(duration: duration)
         case .control, .value, .content, .expand: .smooth(duration: duration)
         case .achievement: .spring(duration: duration, bounce: 0.12)
         }

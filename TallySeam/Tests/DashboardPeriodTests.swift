@@ -303,9 +303,13 @@ final class DashboardPeriodTests: XCTestCase {
             settings.selectedDashboardPeriod = .year
             try store.context.save()
         }
-        let settings = try PersistenceService(storeURL: url).settings()
-        XCTAssertEqual(settings.selectedDashboardPeriod, .year)
-        XCTAssertEqual(settings.selectedDashboardPeriodRaw, "year")
+        // The settings can be read only while their store is open.
+        let reopened = try PersistenceService(storeURL: url)
+        try withExtendedLifetime(reopened) {
+            let settings = try reopened.settings()
+            XCTAssertEqual(settings.selectedDashboardPeriod, .year)
+            XCTAssertEqual(settings.selectedDashboardPeriodRaw, "year")
+        }
     }
 
     func testAnUnknownChoiceShowsTheMonth() {

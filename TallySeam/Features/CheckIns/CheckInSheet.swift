@@ -27,22 +27,20 @@ struct CheckInSheet: View {
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("checkIn.notice")
-                    Button { app.engagement.closed() } label: { primaryLabel("Done") }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.brand)
+                    Button { app.engagement.closed() } label: { Text("Done") }
+                        .buttonStyle(.tally(.primary))
                 } else {
                     actions(content)
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 28)
+            .padding(.top, 24)
             .padding(.bottom, 16)
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(height), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.surface)
@@ -55,7 +53,7 @@ struct CheckInSheet: View {
     }
 
     private func header(_ content: CheckInContent) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 Image(systemName: content.systemImage)
                     .font(.system(size: 28, weight: .semibold))
@@ -68,7 +66,7 @@ struct CheckInSheet: View {
                     Image(systemName: "xmark")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
-                        .frame(width: Theme.minTapTarget, height: Theme.minTapTarget)
+                        .frame(width: Theme.minTapTarget + 4, height: Theme.minTapTarget + 4)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -91,38 +89,27 @@ struct CheckInSheet: View {
     }
 
     private func actions(_ content: CheckInContent) -> some View {
-        VStack(spacing: 10) {
-            Button { app.engagement.respond(content.primary.action) } label: { primaryLabel(content.primary.title) }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
+        VStack(spacing: 12) {
+            Button { app.engagement.respond(content.primary.action) } label: { Text(content.primary.title) }
+                .buttonStyle(.tally(.primary))
                 .accessibilityIdentifier("checkIn.\(content.primary.action.rawValue)")
             // Side by side while both names fit in full.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { secondary(content.secondary, isWrapping: false) }
-                VStack(spacing: 10) { secondary(content.secondary, isWrapping: true) }
+                HStack(spacing: 12) { secondary(content.secondary, isWrapping: false) }
+                VStack(spacing: 12) { secondary(content.secondary, isWrapping: true) }
             }
         }
         .disabled(app.engagement.isAsking)
-    }
-
-    private func primaryLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
-            .multilineTextAlignment(.center)
-            .foregroundStyle(Theme.onBrand)
-            .frame(maxWidth: .infinity, minHeight: 36)
     }
 
     private func secondary(_ buttons: [CheckInContent.Button], isWrapping: Bool) -> some View {
         ForEach(buttons) { button in
             Button { app.engagement.respond(button.action) } label: {
                 Text(button.title)
-                    .font(.subheadline.weight(.semibold))
                     .lineLimit(isWrapping ? nil : 1)
                     .fixedSize(horizontal: !isWrapping, vertical: isWrapping)
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.quiet)
+            .buttonStyle(.tally(.secondary))
             .accessibilityIdentifier("checkIn.\(button.action.rawValue)")
         }
     }
@@ -152,10 +139,9 @@ struct ReminderTimeView: View {
             .safeAreaInset(edge: .bottom) {
                 BottomActionBar {
                     Button { save() } label: {
-                        Text("Set Reminder").font(.headline).frame(maxWidth: .infinity, minHeight: 36).foregroundStyle(Theme.onBrand)
+                        Text("Set Reminder")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.brand)
+                    .buttonStyle(.tally(.primary))
                     .disabled(app.engagement.isAsking)
                     .accessibilityIdentifier("reminderTime.save")
                 } secondary: {

@@ -87,7 +87,7 @@ struct TransactionDetailView: View {
 
     private func headerSection(_ t: MoneyTransaction) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(CurrencyMath.format(t.amountMinorUnits, currencyCode: t.currencyCode))
                     .font(.largeTitle.weight(.semibold).monospacedDigit())
                 Label(typeLabel(t), systemImage: t.transactionType.symbol)

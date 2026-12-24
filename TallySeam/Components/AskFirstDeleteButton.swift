@@ -46,7 +46,7 @@ private struct DeleteFailureNotice: ViewModifier {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let message {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
                             .font(.subheadline)
                             .foregroundStyle(Theme.warning)
@@ -56,9 +56,9 @@ private struct DeleteFailureNotice: ViewModifier {
                             .accessibilityIdentifier("deleteFailure.dismiss")
                     }
                     .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .background(.regularMaterial, in: .tally(Radius.field))
                     .padding(.horizontal)
-                    .padding(.top, 6)
+                    .padding(.top, 8)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("deleteFailure.notice")
                     .transition(.opacity)

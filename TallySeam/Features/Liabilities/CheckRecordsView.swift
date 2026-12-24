@@ -147,7 +147,7 @@ private struct ResultHeader: View {
     let message: String
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
         layout {
             Image(systemName: symbol).font(.largeTitle).foregroundStyle(tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
@@ -209,14 +209,15 @@ struct RecordIssueView: View {
                 }
             }
             Section {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(issue.kind.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text(issue.kind.explanation).foregroundStyle(Theme.textSecondary)
                 }
                 .padding(.vertical, 4)
             }
-            Section("What You Can Do") { Text(issue.kind.advice) }
+            // Nothing is left to do once it is corrected.
             if !isSettled {
+                Section("What You Can Do") { Text(issue.kind.advice) }
                 Section {
                     ForEach(current.records) { RecordReferenceRow(record: $0) }
                 } header: {

@@ -121,7 +121,7 @@ struct TallyTapHeader: View {
     init() {}
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 16) {
             Image(systemName: "wave.3.right.circle.fill")
                 .font(.system(size: 40))
                 .foregroundStyle(Theme.brand)

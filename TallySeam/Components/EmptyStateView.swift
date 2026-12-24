@@ -14,10 +14,7 @@ struct EmptyStateView: View {
             Text(message)
         } actions: {
             if let actionTitle, let action {
-                Button(action: action) {
-                    Text(actionTitle).foregroundStyle(Theme.onBrand)
-                }
-                .buttonStyle(.borderedProminent)
+                Button(actionTitle, action: action).buttonStyle(.tally(.primary))
             }
         }
     }

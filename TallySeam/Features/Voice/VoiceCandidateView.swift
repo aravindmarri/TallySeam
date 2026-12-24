@@ -48,26 +48,20 @@ struct VoiceCandidateView: View {
             if let next {
                 Button { onOpen(next.id) } label: {
                     Label(left == 1 ? "Review Next (1 left)" : "Review Next (\(left) left)", systemImage: "arrow.forward.circle.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
+                .buttonStyle(.tally(.primary))
             }
             if session.items.count > 1 {
-                Button { onList() } label: { Text("Back to List").frame(maxWidth: .infinity) }
-                    .buttonStyle(.quiet)
+                Button { onList() } label: { Text("Back to List") }
+                    .buttonStyle(.tally(.secondary))
             }
-            Button { onRecordAnother() } label: { Label("Record Another", systemImage: "mic.badge.plus").frame(maxWidth: .infinity) }
-                .buttonStyle(.quiet)
+            Button { onRecordAnother() } label: { Label("Record Another", systemImage: "mic.badge.plus") }
+                .buttonStyle(.tally(.secondary))
             if next == nil {
                 Button("Done") { onDone() }
             }
         }
-        .padding(24)
-        .frame(maxWidth: 480)
-        .accessibilityElement(children: .contain)
-        // The form is gone: VoiceOver moves to what became of it.
-        .onAppear { AccessibilityNotification.ScreenChanged().post() }
+        .resultScreen()
     }
 
     static func symbol(_ state: VoiceReviewItem.State) -> String {
@@ -227,7 +221,7 @@ struct VoiceCandidateForm: View {
 
     private func matchRow(_ match: FinancialInboxMatch) -> some View {
         let record = (try? app.transactions.fetch(id: match.transactionId))?.record
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(record?.title ?? "A recorded transaction").font(.subheadline.weight(.semibold))
                 Spacer()
@@ -250,21 +244,28 @@ struct VoiceCandidateForm: View {
 
     // MARK: Actions
 
+    /// The main button stands on its own: in one section with the rows, their card would have square corners beside it.
+    @ViewBuilder
     private var actionsSection: some View {
+        if !review.blockers.isEmpty {
+            Section {
+                ForEach(Array(review.blockers.enumerated()), id: \.offset) { _, blocker in
+                    Label(blocker.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+        }
         Section {
-            ForEach(Array(review.blockers.enumerated()), id: \.offset) { _, blocker in
-                Label(blocker.message, systemImage: "exclamationmark.circle")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.warning)
-            }
             Button { record() } label: {
-                Label(review.recordActionTitle, systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
+                Label(review.recordActionTitle, systemImage: "checkmark.circle.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.brand)
+            .buttonStyle(.tally(.primary))
             .disabled(!review.canRecord || isSaving)
             .listRowBackground(Color.clear)
-
+            .listRowInsets(EdgeInsets())
+        }
+        Section {
             Button { saveToInbox() } label: {
                 Label("Save to Inbox", systemImage: "tray.and.arrow.down")
             }

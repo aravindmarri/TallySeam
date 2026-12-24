@@ -21,6 +21,8 @@ enum AppShortcutDestination: Sendable, Hashable, CaseIterable {
     /// Opened by a reminder that is about more than the day: a review that is ready, days to catch up on, or a day whose
     /// records changed.
     case monthlyReview, weeklyReview, catchUp, changedDay
+    /// The Import tab, opened by a reminder about an expected statement.
+    case importStatement
     /// Tally Voice, at the review of what was given to Siri or a shortcut. nil opens it to speak or type.
     case entry(SiriEntryRequest?)
 
@@ -28,7 +30,7 @@ enum AppShortcutDestination: Sendable, Hashable, CaseIterable {
     var holdsWords: Bool { if case .entry(.some) = self { true } else { false } }
 
     static let allCases: [AppShortcutDestination] = [.addExpense, .addIncome, .dailyTally, .inbox, .allowance, .scanReceipt, .rings, .bills(nil), .monthlyReview,
-                                                     .weeklyReview, .catchUp, .changedDay, .entry(nil)]
+                                                     .weeklyReview, .catchUp, .changedDay, .importStatement, .entry(nil)]
 }
 
 /// Holds the one screen an App Shortcut or a reminder asked for, in memory only, until TallySeam is open, unlocked and idle.
@@ -108,6 +110,7 @@ enum AppShortcutRouting {
         case .weeklyReview: app.storyRoute?.period == .week
         case .catchUp: app.catchUpRoute != nil
         case .changedDay: app.dailyReview != nil && app.dailyReview?.day == app.latestChangedDay(now: now) ?? DayKey(now, calendar: app.finance.calendar)
+        case .importStatement: app.selectedTab == .scan
         case .bills(let id): app.billsRoute.map { id == nil || $0.billId == id } ?? false
         case .entry(let request): request == nil && app.siriEntryRoute != nil
         }
@@ -138,6 +141,7 @@ enum AppShortcutRouting {
         case .catchUp: app.presentCatchUp()
         // Reviewed since the reminder was sent: today instead.
         case .changedDay: app.presentDailyReview(app.latestChangedDay(now: .now))
+        case .importStatement: app.selectedTab = .scan
         case .bills(let id):
             // A bill deleted since the reminder was sent opens the list, never an empty screen.
             app.billsRoute = BillsRoute(billId: id.flatMap { (try? app.bills.fetch(id: $0))?.id })
@@ -178,6 +182,7 @@ final class ReminderTapHandler: NSObject, UNUserNotificationCenterDelegate, Send
             case .catchUp: .catchUp
             case .inbox: .inbox
             case .changedActivity: .changedDay
+            case .statement: .importStatement
             default: .dailyTally
             }
         }

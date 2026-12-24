@@ -94,10 +94,9 @@ struct NetWorthCard: View {
             }
             if o.isCheckInDue {
                 Button(action: onCheckIn) {
-                    Label("Monthly check-in", systemImage: "calendar.badge.checkmark").foregroundStyle(Theme.onBrand)
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                    Label("Monthly check-in", systemImage: "calendar.badge.checkmark")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.tally(.primary))
                 .accessibilityIdentifier("home.netWorth.checkIn")
             }
         }
@@ -118,7 +117,7 @@ struct NetWorthCard: View {
     }
 
     private func figures(_ o: NetWorthOverview, _ text: NetWorthText) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(text.money(o.netWorthMinorUnits))
                     .font(.title.weight(.bold).monospacedDigit())
@@ -159,7 +158,7 @@ struct NetWorthCard: View {
     }
 
     private func part(_ title: String, _ lines: [NetWorthOverview.Line], total: Int64, _ text: NetWorthText) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).accessibilityAddTraits(.isHeader)
             ForEach(lines) { line in
                 AmountRow(label: line.component.title, amount: text.amount(line), systemImage: line.component.symbol,
@@ -171,7 +170,7 @@ struct NetWorthCard: View {
                 .fontWeight(.semibold)
         }
         .font(.body)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 
     /// The whole card in words, with "hidden" in place of every amount while they are hidden.

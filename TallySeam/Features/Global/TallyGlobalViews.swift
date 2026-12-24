@@ -112,6 +112,11 @@ struct TallyGlobalView: View {
         return DateRange(start: year.start, end: year.end)
     }
 
+    /// A figure from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger)
+    }
+
     var body: some View {
         let records = LedgerReporting.reportingRecords(SplitMath.personalRecords(transactions.map(\.record), splits: splitShares.map(\.value), ledger: splitLedger.map(\.value)), ledger: reportingLedger)
         let totals = TallyGlobalService.currencyTotals(records: records, in: range, calendar: calendar)
@@ -142,6 +147,7 @@ struct TallyGlobalView: View {
             }
         }
         .brandScreen()
+        .unavailable(when: cannotRead)
         .navigationTitle("Tally Global")
         .toolbar {
             Button { recording = true } label: { Image(systemName: "paperplane") }

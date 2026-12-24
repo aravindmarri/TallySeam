@@ -158,8 +158,8 @@ struct ScreenshotBatchView: View {
     private func row(_ item: ScreenshotImportItem) -> some View {
         let content = HStack(spacing: 12) {
             ScreenshotThumbnail(data: item.previewJPEG, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title(item)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title(item)).titleLine()
                 Text(detail(item)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(2)
                 ScreenshotPhaseLabel(item: item)
             }
@@ -257,7 +257,7 @@ struct ScreenshotThumbnail: View {
         }
         .frame(width: size, height: size * 1.4)
         .background(Theme.brand.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(.tally(Radius.small))
         .accessibilityHidden(true)
         .task(id: data?.count) {
             guard let data else { image = nil; return }

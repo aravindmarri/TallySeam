@@ -165,6 +165,11 @@ struct StatementHeader: Equatable, Sendable {
     var lastFour: String?
     var periodStart: Date?
     var periodEnd: Date?
+    /// Read from the statement, worked out from another date on it, or corrected by the person.
+    var periodEndSource: StatementDateSource = .extracted
+    /// The day printed as the statement's own date. Not the closing date, the payment date or the day of the import.
+    var issueDate: Date?
+    var issueDateSource: StatementDateSource = .extracted
     var openingBalance: Int64?
     var closingBalance: Int64?
     var totalDeposits: Int64?
@@ -243,6 +248,7 @@ enum StatementHeaderExtractor {
             }
             if dates.count == 1, lower.contains("closing date") || lower.contains("statement date"), h.periodEnd == nil {
                 h.periodEnd = dates[0]
+                if !lower.contains("closing date") { h.periodEndSource = .estimated }
                 h.periodStart = calendar.date(byAdding: DateComponents(month: -1, day: 1), to: dates[0])
             }
         }
@@ -251,7 +257,9 @@ enum StatementHeaderExtractor {
         if h.periodEnd == nil,
            let d = head.prefix(10).lazy.compactMap({ MoneyText.fullDates(in: $0, calendar: calendar).first }).first {
             h.periodEnd = d
+            h.periodEndSource = .estimated
         }
+        h.issueDate = issueDate(in: head, calendar: calendar)
 
         for line in head where line.lowercased().contains("due date") {
             if let d = MoneyText.fullDates(in: line, calendar: calendar).first { h.paymentDueDate = d; break }
@@ -275,6 +283,24 @@ enum StatementHeaderExtractor {
             }
         }
         return h
+    }
+
+    /// The day a line calls the statement date, or a date by itself among the first lines ("November 6, 2026   Page 1 of 6").
+    private static func issueDate(in head: [String], calendar: Calendar) -> Date? {
+        for line in head {
+            let lower = line.lowercased()
+            guard ["statement date", "statement issued", "date issued", "issue date", "issued on"].contains(where: lower.contains) else { continue }
+            // "Statement date 11/06/26   Payment due date 12/01/26" gives the first; one before its label isn't it.
+            if let label = lower.range(of: "statement date") ?? lower.range(of: "issue"),
+               let d = MoneyText.fullDates(in: String(lower[label.lowerBound...]), calendar: calendar).first { return d }
+        }
+        for line in head.prefix(10) {
+            let lower = line.lowercased(), dates = MoneyText.fullDates(in: line, calendar: calendar)
+            guard dates.count == 1, !["due", "closing", "period", "through", "cycle", "opening", " to ", "since"].contains(where: lower.contains),
+                  StatementLineParser.leadingDates(line) == nil || MoneyText.tokens(in: line).isEmpty else { continue }
+            return dates[0]
+        }
+        return nil
     }
 
     /// Last four digits of a masked or full account/card number. A full number is cut to four digits.

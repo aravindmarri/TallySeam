@@ -24,9 +24,8 @@ struct DailyCalendarView: View {
                 legend.card()
                 Button { app.presentCatchUp() } label: {
                     Label("Catch Up on Several Days", systemImage: "arrow.uturn.backward.circle")
-                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.quiet).tint(Theme.brand)
+                .buttonStyle(.tally(.secondary))
                 Text("Or open any past day to review it on its own.")
                     .font(.caption).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             }
@@ -58,7 +57,7 @@ struct DailyCalendarView: View {
     }
 
     private var grid: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
                     Text(weekdaySymbol(i)).font(.caption2.weight(.semibold)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity)
@@ -98,7 +97,7 @@ struct DailyCalendarView: View {
 
     private var summary: some View {
         let coverage = DailyReviewCoverage(states: Array(summaries.values.map(\.state)))
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             Text("This month").font(.headline).accessibilityAddTraits(.isHeader)
             if coverage.eligibleDays == 0 {
                 Text("No days to review yet.").font(.subheadline).foregroundStyle(Theme.textSecondary)

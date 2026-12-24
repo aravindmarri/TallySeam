@@ -214,11 +214,7 @@ final class SmartCheckInsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 90))
         settle()
         let income = element("home.hideIncome", in: app), netWorth = element("home.hideNetWorth", in: app)
-        guard reach(income, in: app) else { return }
-        income.tap()
-        guard reach(netWorth, in: app) else { return }
-        netWorth.tap()
-        settle()
+        guard hide(income, in: app), hide(netWorth, in: app) else { return }
         app.terminate()
 
         app = launch("dailySome", Self.keepPrivacy)
@@ -295,7 +291,8 @@ final class SmartCheckInsUITests: XCTestCase {
         XCTAssertTrue(element("checkIns.time", in: app).waitForExistence(timeout: 10))
         settle()
         XCUIDevice.shared.press(.home)
-        let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
+        // By its words: what kind of element iOS makes of a notification changes between versions. Both daily titles have these.
+        let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Daily Tally'")).firstMatch
         guard banner.waitForExistence(timeout: 200) else { return XCTFail("The reminder didn't come.") }
         capture("sc-27-notification", springboard)
         XCTAssertNil(banner.label.range(of: "$"), banner.label)
@@ -347,8 +344,10 @@ final class SmartCheckInsUITests: XCTestCase {
         }
         let app = launch("fixed", Self.largest)
         guard openCheckInSettings(app) else { return }
-        for page in 0..<8 { capture("sc-23-largest-settings-\(page)", app); swipeUp(app) }
-        XCTAssertTrue(element("checkIns.reset", in: app).exists, "The whole page can be reached.")
+        let last = element("checkIns.reset", in: app)
+        for page in 0..<40 where !(last.exists && last.isHittable) { capture("sc-23-largest-settings-\(page)", app); swipeUp(app) }
+        capture("sc-23-largest-settings-end", app)
+        XCTAssertTrue(last.exists && last.isHittable, "The whole page can be reached.")
     }
 
     /// Apple's own accessibility audit on each new screen. Every finding is written down; none is hidden.
@@ -447,13 +446,29 @@ final class SmartCheckInsUITests: XCTestCase {
     @MainActor
     private func gone(_ element: XCUIElement) -> Bool {
         let left = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        return XCTWaiter.wait(for: [left], timeout: 8) == .completed
+        // A busy simulator can take eight seconds for the first look alone.
+        return XCTWaiter.wait(for: [left], timeout: 25) == .completed
     }
 
     /// Something that begins with (or contains) these words.
     @MainActor
     private func text(_ start: String, _ later: String = "", in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", start, later.isEmpty ? start : later)).firstMatch
+    }
+
+    /// Taps an eye and makes sure the amount is hidden before anything is concluded from it. A busy simulator can miss a tap
+    /// altogether, so one that changed nothing is tried once more.
+    @MainActor
+    private func hide(_ eye: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard reach(eye, in: app) else { return false }
+        let before = eye.label
+        for _ in 0..<2 where eye.label == before {
+            eye.tap()
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", before), object: eye)], timeout: 6)
+        }
+        let isHidden = eye.label != before
+        XCTAssertTrue(isHidden, "The eye doesn't hide anything: \(before)")
+        return isHidden
     }
 
     @MainActor
@@ -508,7 +523,7 @@ final class SmartCheckInsUITests: XCTestCase {
     private func reach(_ target: XCUIElement, in app: XCUIApplication, margin: CGFloat = 100, down: Bool = false) -> Bool {
         let height = app.windows.firstMatch.frame.height
         func clear() -> Bool { target.exists && target.isHittable && target.frame.minY > margin && target.frame.maxY < height - margin + 60 }
-        for _ in 0..<18 where !clear() {
+        for _ in 0..<40 where !clear() {
             let goesDown = target.exists && target.frame.height > 0 ? target.frame.midY < height / 2 : down
             if goesDown { swipeDown(app) } else { swipeUp(app) }
         }

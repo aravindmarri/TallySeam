@@ -344,11 +344,18 @@ final class VisualRefinementUITests: XCTestCase {
         for (name, extra) in [("standard", [String]()), ("largest", Self.largest)] {
             let app = launch(extra)
             let row = app.buttons["Getting Started"].firstMatch
-            guard openSettings(app), reach(row, in: app, pages: 14) else { continue }
+            guard openSettings(app), reach(row, in: app, pages: 40) else { continue }
             row.tap()
             let start = app.buttons["Get started"].firstMatch
             guard start.waitForExistence(timeout: 10) else { XCTFail("The guide did not open, \(name)."); continue }
             start.tap()
+            settle()
+            // Only the cards are set up here.
+            let payment = element("setup.choose.payment", in: app)
+            guard reach(payment, in: app) else { continue }
+            payment.tap()
+            let primary = element("onboarding.primary", in: app)
+            primary.tap()
             settle()
             XCTAssertFalse(element("onboarding.applePay", in: app).exists, "Apple Pay isn't a choice.")
 
@@ -362,12 +369,11 @@ final class VisualRefinementUITests: XCTestCase {
             capture("vr-guide-typing-\(name)", app)
             field.typeText("\n")
             settle()
-            let finish = app.buttons["Go to dashboard"].firstMatch
-            XCTAssertTrue(finish.isHittable, "The buttons are back after typing, \(name).")
+            XCTAssertTrue(primary.isHittable, "The buttons are back after typing, \(name).")
 
             app.navigationBars.buttons.firstMatch.tap()
             settle()
-            start.tap()
+            primary.tap()
             settle()
             guard reach(field, in: app) else { continue }
             XCTAssertEqual(field.value as? String, "Synthetic Gold", "Kept while going back, \(name).")
@@ -377,9 +383,12 @@ final class VisualRefinementUITests: XCTestCase {
             for e in [field, remove] { XCTAssertTrue(e.frame.minX >= 12 && e.frame.maxX <= screen.width - 12, "\(e.label) is inside the card, \(name).") }
             capture("vr-guide-cards-\(name)", app)
 
-            finish.tap()
+            primary.tap()
+            let home = app.buttons["Explore Home"].firstMatch
+            guard home.waitForExistence(timeout: 10) else { XCTFail("No summary, \(name)."); continue }
+            home.tap()
             let methods = app.buttons["Payment Methods"].firstMatch
-            guard openSettings(app), reach(methods, in: app, pages: 14) else { continue }
+            guard openSettings(app), reach(methods, in: app, pages: 40) else { continue }
             methods.tap()
             let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic Gold'")).firstMatch
             XCTAssertTrue(saved.waitForExistence(timeout: 10), "In Payment Methods at once, \(name).")
@@ -391,7 +400,7 @@ final class VisualRefinementUITests: XCTestCase {
         for (name, extra) in [("standard", [String]()), ("largest", Self.largest)] {
             let app = launch(extra)
             let row = app.buttons["Family Sharing"].firstMatch
-            guard openSettings(app), reach(row, in: app, pages: 14) else { continue }
+            guard openSettings(app), reach(row, in: app, pages: 40) else { continue }
             row.tap()
             let share = app.buttons["Share a Family Snapshot"].firstMatch
             guard share.waitForExistence(timeout: 10), reach(share, in: app) else { continue }
@@ -537,12 +546,17 @@ final class VisualRefinementUITests: XCTestCase {
     private func reach(_ target: XCUIElement, in app: XCUIApplication, pages: Int = 24, down: Bool = false) -> Bool {
         let height = app.windows.firstMatch.frame.height
         func clear() -> Bool { target.exists && target.isHittable && target.frame.midY > 100 && target.frame.midY < height - 100 }
+        // The last button of a page without a tab bar stays low, however far one scrolls. It counts once the page has stopped.
+        var last = CGRect.null, isAtTheEnd = false
         for _ in 0..<pages where !clear() {
+            let frame = target.exists ? target.frame : .null
+            if !frame.isNull, frame == last, target.isHittable { isAtTheEnd = true; break }
+            last = frame
             // Already past it: come back.
             let goesDown = target.exists && target.frame.height > 0 ? target.frame.midY < height / 2 : down
             if goesDown { swipeDown(app) } else { swipeUp(app) }
         }
-        let found = clear()
+        let found = clear() || (isAtTheEnd && target.isHittable)
         XCTAssertTrue(found, "Can't be reached: \(target)")
         return found
     }

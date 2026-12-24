@@ -195,7 +195,7 @@ private struct SharedItemRow: View {
         Section {
             HStack(alignment: .top, spacing: 12) {
                 SharedFilePreview(file: file, store: app.sharedItems.store)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(file.name).font(.subheadline.weight(.semibold)).lineLimit(2).truncationMode(.middle)
                     Text(detail).font(.caption).foregroundStyle(Theme.textSecondary)
                     if let problem = item.problem {
@@ -263,7 +263,7 @@ private struct SharedFilePreview: View {
         }
         .frame(width: 48, height: 60)
         .background(Theme.brand.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(.tally(Radius.small))
         .accessibilityHidden(true)
         .task(id: file.id) {
             guard file.format == .image, let store else { return }

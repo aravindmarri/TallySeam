@@ -43,7 +43,7 @@ struct BillDetailView: View {
                 LabeledContent(kind == .bill ? "Next due" : "Next renewal", value: bill.nextDueDate.formatted(date: .abbreviated, time: .omitted))
                 LabeledContent("Status") {
                     // Not a Label: beside a title in a list, its icon column stretched the row to several times its height.
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: status.symbol).accessibilityHidden(true)
                         Text(statusText(status, terms: terms))
                     }

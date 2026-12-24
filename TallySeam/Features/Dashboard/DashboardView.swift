@@ -19,7 +19,10 @@ struct DashboardView: View {
     @AppStorage(AllowancePreferences.rolloverKey) private var allowanceRollover: AllowanceRolloverMode = .off
     @AppStorage(AllowancePreferences.includeBillsKey) private var allowanceIncludesBills = true
     @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
+    @AppStorage(PersonalizationStore.goalsKey) private var goals = ""
+    @AppStorage(PersonalizationStore.guidanceKey) private var guidance: PersonalizationStore.Guidance = .notStarted
     @State private var showAccountSetup = false
+    @State private var showBudget = false
     @State private var showCheckIn = false
     @State private var showScreenshots = false
     @State private var showVoice = false
@@ -34,6 +37,11 @@ struct DashboardView: View {
     private var text: DashboardPeriodText {
         DashboardPeriodText(period: period, title: model.title(period), isCurrent: model.isCurrent(period), hidesIncome: hidesIncome,
                             calendar: app.finance.calendar)
+    }
+
+    /// A total or an allowance from a part of the records would be wrong.
+    private var cannotRead: Bool {
+        RecordsRead.failed(_transactions.fetchError, _splitShares.fetchError, _splitLedger.fetchError, $reportingLedger, _budgets.fetchError, _bills.fetchError, _reserves.fetchError)
     }
 
     var body: some View {
@@ -52,32 +60,49 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Theme.spacing) {
-                    periodSelector
-                    // Someone with no transactions yet sees how to add the first one before four $0.00 tiles.
-                    if transactions.isEmpty { todaySection }
-                    summaryGrid(summary)
-                    if summary.excludedOtherCurrencyCount > 0 {
-                        Label(DashboardPeriodText.otherCurrencies(summary.excludedOtherCurrencyCount), systemImage: "info.circle")
-                            .font(.footnote).foregroundStyle(Theme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    HomeGreetingLine()
+                    if cannotRead {
+                        periodSelector
+                        RecordsUnavailableCard()
+                        quickActions
+                    } else {
+                        periodSelector
+                        // Someone with no transactions yet sees how to add the first one before four $0.00 tiles.
+                        if transactions.isEmpty { todaySection }
+                        summaryGrid(summary)
+                        if summary.excludedOtherCurrencyCount > 0 {
+                            Label(DashboardPeriodText.otherCurrencies(summary.excludedOtherCurrencyCount), systemImage: "info.circle")
+                                .font(.footnote).foregroundStyle(Theme.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        // Recording comes right after the period's figures, near the top at every text size.
+                        quickActions
+                        // Your Daily Tally, Tally Rings and Tally Confidence, once: here, or above for someone new.
+                        if !transactions.isEmpty { todaySection }
+                        // What asks for something, then what fits the goals. Each is there only when it applies.
+                        StatementFollowUpCard()
+                        SetupChecklistCard(hasBudget: !budgets.isEmpty, hasPaymentMethod: !paymentMethods.isEmpty, hasStatement: !statementLines.isEmpty,
+                                           addBudget: { showBudget = true }, addPaymentMethod: { showAccountSetup = true })
+                        HomeShortcutsCard()
+                        // Someone new sets up cards and cash first; later the prompt waits below what they came to see. After
+                        // Getting Started the list above has it.
+                        if asksForAccounts, transactions.isEmpty { accountSetupPrompt }
+                        // The goals decide the order, and only the goals: nothing moves by itself.
+                        ForEach(HomeLayout.sections(for: FinancialFocus.decode(goals)), id: \.self) { section in
+                            switch section {
+                            case .allowance: if let allowance = allowanceReport(records: planRecords) { DailyAllowanceCard(report: allowance) }
+                            case .budgets: budgetsSection(records: planRecords, categoryByID: categoryByID)
+                            case .netWorth: NetWorthCard(currencyCode: currency) { showCheckIn = true }
+                            case .bills: billsSection
+                            case .recent:
+                                recentSection(recent, categoryByID: categoryByID)
+                                if asksForAccounts, !transactions.isEmpty { accountSetupPrompt }
+                            case .spending: spendingSection(records: records, categories: categories)
+                            case .cashFlow: cashFlowSection(records: records)
+                            case .owedToMe: OwedToMeCard(currencyCode: currency)
+                            }
+                        }
                     }
-                    // Recording comes right after the period's figures, near the top at every text size.
-                    quickActions
-                    // Your Daily Tally, Tally Rings and Tally Confidence, once: here, or above for someone new.
-                    if !transactions.isEmpty { todaySection }
-                    if let allowance = allowanceReport(records: planRecords) {
-                        DailyAllowanceCard(report: allowance)
-                    }
-                    // Someone new sets up cards and cash first; later the prompt waits below what they came to see.
-                    if paymentMethods.isEmpty && transactions.isEmpty { accountSetupPrompt }
-                    billsSection
-                    recentSection(recent, categoryByID: categoryByID)
-                    if paymentMethods.isEmpty && !transactions.isEmpty { accountSetupPrompt }
-                    budgetsSection(records: planRecords, categoryByID: categoryByID)
-                    spendingSection(records: records, categories: categories)
-                    cashFlowSection(records: records)
-                    NetWorthCard(currencyCode: currency) { showCheckIn = true }
-                    OwedToMeCard(currencyCode: currency)
                 }
                 .padding(.horizontal)
                 .padding(.bottom, Theme.spacing)
@@ -87,6 +112,7 @@ struct DashboardView: View {
             .onPossibleNewDay { model.followToday(period) }
             .sheet(item: $editorRoute) { TransactionEditorView(route: $0) }
             .sheet(isPresented: $showAccountSetup) { AccountSetupView() }
+            .sheet(isPresented: $showBudget) { BudgetEditorView(route: .new(currencyCode: currency)) }
             .sheet(isPresented: $showCheckIn) { MonthlyCheckInView() }
         }
     }
@@ -105,6 +131,8 @@ struct DashboardView: View {
                                              includeBills: allowanceIncludesBills)
             .first { $0.currencyCode == currency && $0.state == .measured }
     }
+
+    private var asksForAccounts: Bool { paymentMethods.isEmpty && guidance == .notStarted }
 
     private var todaySection: some View {
         HomeTodaySection(transactionCount: transactions.count, statementLineCount: statementLines.count,
@@ -162,9 +190,9 @@ struct DashboardView: View {
             Text("See spending by debit card, credit card, cash, or whatever you use.")
                 .font(.subheadline).foregroundStyle(Theme.textSecondary)
             Button { showAccountSetup = true } label: {
-                Text("Set Up Accounts").foregroundStyle(Theme.onBrand)
+                Text("Set Up Accounts")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.tally(.primary))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -346,7 +374,7 @@ struct QuickActionLayout<Content: View>: View {
             VStack(spacing: 8) { content }
         } else {
             ViewThatFits(in: .horizontal) {
-                EqualWidthRow(columns: 4, spacing: 6) { content }
+                EqualWidthRow(columns: 4, spacing: 4) { content }
                 EqualWidthRow(columns: 2, spacing: 8) { content }
             }
         }
@@ -392,14 +420,14 @@ struct QuickActionLabel: View {
     var isPrimary = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+        let shape = RoundedRectangle.tally(Radius.button)
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 4))
         layout {
             Image(systemName: systemImage).font(.body.weight(.semibold)).accessibilityHidden(true)
             Text(title).font(.footnote.weight(.semibold)).lineLimit(1).fixedSize()
         }
         .padding(.horizontal, 4)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 50, maxHeight: .infinity)
         .foregroundStyle(isPrimary ? Theme.onBrand : Theme.brandText)
         .background(isPrimary ? Theme.brand : Theme.surface, in: shape)
