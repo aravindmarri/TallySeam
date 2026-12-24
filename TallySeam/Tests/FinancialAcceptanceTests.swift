@@ -267,6 +267,84 @@ final class FinancialAcceptanceTests: XCTestCase {
         XCTAssertEqual(try allowance(m.app, now: at(15, 9)).dailyAllowanceMinorUnits, 9_219)
     }
 
+    // MARK: The corrections of 2.4.1 together
+
+    /// Budget 3,000.00. A purchase typed as ٢٤٫٥٠ from a file that writes its day as 20270305, and a card statement with a purchase of
+    /// 60.00 and a return of 20.00: 24.50 + 60.00 - 20.00 = 64.50 spent. Set aside: rent of 1,000.00 due on the 20th. A bill
+    /// of 90.00, overdue since February 25, is listed but not taken off until it is paid. On the 15th, 17 days are left:
+    /// (3,000.00 - 64.50 - 1,000.00) / 17 = 1,935.50 / 17 = 113.85.
+    func testBillsStatementsAndForeignDigitsInOneMonth() throws {
+        let app = try makeApp(budget: 300_000), context = app.persistence.context, today = at(15, 9)
+        let table = try CSVParser.parse("Date,Description,Amount\n20270305,Synthetic Bakery,\"-٢٤٫٥٠\"\n20270230,Not a day,\"-1.00\"\n")
+        let source = CSVImportSource(table: table, hasHeaderRow: true)
+        let plan = CSVTransactionImporter.plan(source: source, mapping: source.suggestedMapping(calendar: calendar, locale: Locale(identifier: "en_US")),
+                                               options: CSVImportOptions(currencyCode: "USD"), categories: [], existing: [],
+                                               suggester: HeuristicCategorySuggestionService(), calendar: calendar, now: today)
+        let rows = plan.recordsToImport(includeDuplicates: false)
+        XCTAssertEqual(rows.map(\.amountMinorUnits), [2_450], "February 30 is no day, so its row is refused")
+        XCTAssertEqual(rows.first.map { calendar.dateComponents([.year, .month, .day], from: $0.transactionDate) }, DateComponents(year: 2027, month: 3, day: 5))
+        try app.transactions.insertImported(rows)
+
+        let card = PaymentMethod(name: "Synthetic Card", type: .creditCard, lastFourDigits: "1111")
+        context.insert(card)
+        context.insert(PaymentMethod(name: "Cash", type: .cash))
+        try context.save()
+        let lines = ["Chase", "Card ending in 1111", "Opening/Closing Date 03/01/2027 - 03/14/2027", "Previous Balance $0.00", "New Balance $40.00",
+                     "Purchases", "03/08 SYNTHETIC SHOP 60.00", "Payments and Credits", "03/10 SYNTHETIC SHOP RETURN -20.00"]
+        let preview = StatementImportService.preview(text: DocumentText(pages: [DocumentPage(index: 0, lines: lines, source: .plainText)]),
+                                                     format: .text, defaultCurrency: "USD", calendar: calendar, now: today)
+        let statements = StatementRepository(context: context)
+        let statement = try statements.saveStatement(preview, filename: "synthetic.pdf", fingerprint: UUID().uuidString, paymentMethodId: card.id,
+                                                     config: ReconciliationConfig(), calendar: calendar)
+        for line in try statements.fetchLines(statementId: statement.id) {
+            let decision = try statements.proposedNewTransaction(lineId: line.id, categories: [], paymentMethods: [card], suggester: HeuristicCategorySuggestionService())
+            try statements.createTransaction(lineId: line.id, decision: decision, now: today)
+        }
+        XCTAssertEqual(try statements.fetchStatement(id: statement.id)?.reconciliationStatus, .reconciled)
+        XCTAssertEqual(try surfaces(app, now: today), .all(6_450, 0), "a return is money back, never income")
+
+        func bill(_ title: String, _ amount: String, due: Date) throws -> RecurringBill {
+            var draft = BillDraft(currencyCode: "USD", nextDueDate: due)
+            draft.title = title
+            draft.amountText = amount
+            draft.rule = .monthly
+            return try app.bills.save(draft, now: at(1, month: 2))
+        }
+        let rent = try bill("Synthetic Rent", "1000.00", due: at(20)), power = try bill("Synthetic Power", "90.00", due: at(25, month: 2))
+        let before = try allowance(app, now: today)
+        XCTAssertEqual(before.billsMinorUnits, 100_000)
+        XCTAssertEqual(before.staleOverdueBills.map(\.amountMinorUnits), [9_000])
+        XCTAssertEqual(before.dailyAllowanceMinorUnits, 11_385)
+
+        // The rent costs 34.00 more than was set aside: 1,901.50 / 17 = 111.85. Today is not overspent.
+        try app.bills.markPaid(billId: rent.id, payment: .newTransaction(amountMinorUnits: 103_400, date: today, paymentMethodId: nil), now: today)
+        let paid = try allowance(app, now: today)
+        XCTAssertEqual(paid.leftTodayMinorUnits, 11_185)
+        XCTAssertEqual(paid.billsMinorUnits, 0)
+        XCTAssertEqual(try surfaces(app, now: today), .all(109_850, 0), "the month counts the whole payment once")
+        // Paying February's bill takes 90.00 off, and March 25 is now set aside: (1,901.50 - 90.00 - 90.00) / 17 = 1,721.50 / 17 = 101.26.
+        try app.bills.markPaid(billId: power.id, payment: .newTransaction(amountMinorUnits: 9_000, date: today, paymentMethodId: nil), now: today)
+        let settled = try allowance(app, now: today)
+        XCTAssertEqual(settled.leftTodayMinorUnits, 10_126)
+        XCTAssertEqual(settled.billsMinorUnits, 9_000, "March 25 is still to come")
+        XCTAssertEqual(settled.staleOverdueBills.count, 0)
+        XCTAssertEqual(try surfaces(app, now: today), .all(118_850, 0))
+        XCTAssertEqual(try overallBudget(app), 118_850)
+        let glance = TallyGlanceWriter.current(app: app, amountsShown: true, now: today, timeZone: calendar.timeZone)
+        XCTAssertEqual(glance.allowance?.leftTodayMinorUnits, 10_126, "widgets and Apple Watch")
+
+        // Restored into a new installation that already has its own Cash.
+        let other = try makeApp(budget: nil), payload = try app.backup.makePayload(now: today)
+        other.persistence.context.insert(PaymentMethod(id: AutomaticCash.id, name: AutomaticCash.name, type: .cash))
+        try other.persistence.context.save()
+        for _ in 0..<2 {
+            _ = try other.backup.restore(payload)
+            XCTAssertEqual(try surfaces(other, now: today), .all(118_850, 0))
+            XCTAssertEqual(try allowance(other, now: today).leftTodayMinorUnits, 10_126)
+            XCTAssertEqual(try other.persistence.context.fetch(FetchDescriptor<PaymentMethod>()).filter { $0.type == .cash }.count, 1)
+        }
+    }
+
     /// The app's own CSV file, imported again, finds every row already there.
     func testTheAppsOwnCSVFileImportedAgainAddsNothing() throws {
         let m = try makeMonth()

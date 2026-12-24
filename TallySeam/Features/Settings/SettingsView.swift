@@ -355,9 +355,6 @@ struct AboutDeveloperView: View {
                 Link(destination: URL(string: "https://aravindmarri.com")!) {
                     Label("Website", systemImage: "person.crop.square")
                 }
-                Link(destination: URL(string: "https://blogs.aravindmarri.com")!) {
-                    Label("Blog", systemImage: "globe")
-                }
                 Link(destination: URL(string: "https://github.com/aravindmarri")!) {
                     Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
