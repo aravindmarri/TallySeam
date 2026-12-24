@@ -152,8 +152,10 @@ struct NetWorthDetailView: View {
                             .accessibilityValue(text.spoken(m.netWorthMinorUnits))
                     }
                     .foregroundStyle(Theme.brand)
-                    .chartXAxis { AxisMarks(values: axisDates(o.history)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
                     .chartFrame(height: 180)
+                    .chartMonths(o.history.map(\.date)) {
+                        AxisMarks(values: axisDates(o.history)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) }
+                    }
                     .padding(.vertical, 8)
                 }
                 // Kept with the check-ins it compares, away from the total, which also counts loans and debts.

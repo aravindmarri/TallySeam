@@ -5,6 +5,32 @@ extension View {
     /// A chart's height. At the accessibility text sizes it is taller and its scale has fewer amounts, so they don't run
     /// into each other.
     func chartFrame(height: CGFloat) -> some View { modifier(ChartFrame(height: height)) }
+
+    /// Months under a chart. At the accessibility text sizes "Dec" was cut to "D…", so there the first and the last month are
+    /// written under it in full.
+    func chartMonths<Axis: AxisContent>(_ months: [Date], @AxisContentBuilder axis: @escaping () -> Axis) -> some View {
+        modifier(ChartMonths(months: months, axis: axis))
+    }
+}
+
+private struct ChartMonths<Axis: AxisContent>: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let months: [Date]
+    let axis: () -> Axis
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                content.chartXAxis(.hidden)
+                if let first = months.min(), let last = months.max() {
+                    Text(ChartMonthWords.range(first, last)).font(.caption).foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            content.chartXAxis(content: axis)
+        }
+    }
 }
 
 private struct ChartFrame: ViewModifier {

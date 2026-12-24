@@ -133,7 +133,7 @@ struct DataManagementView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Backup & Data")
+        .screenTitle("Backup & Data")
         .disabled(working)
         .overlay { if working { ProgressView("Working…").padding().background(.regularMaterial, in: .tally(Radius.field)) } }
         .sheet(item: $passwordPurpose) { purpose in

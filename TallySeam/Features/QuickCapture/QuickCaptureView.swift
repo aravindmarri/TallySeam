@@ -13,6 +13,8 @@ struct QuickCaptureView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: QuickCaptureModel
     @State private var showDetails = false
+    @ScaledMetric(relativeTo: .largeTitle) private var amountPoints = AmountTextSize.usual
+    @State private var amountWidth: CGFloat = 0
     @State private var showAllCategories = false
     @State private var showScreenshots = false
     @State private var showVoice = false
@@ -282,8 +284,9 @@ struct QuickCaptureView: View {
     /// The amount with its currency's symbol. The currency comes from Settings (or from the record being repeated,
     /// finished or paid) and isn't chosen here; the full editor keeps the currency picker for the rare exception.
     /// Large while the amount is short; steps down for long amounts so it stays on one line.
+    /// It grows with the text size of the iPhone as far as the row is wide.
     private var amountFont: Font {
-        let size: CGFloat = amountInput.count <= 8 ? 52 : (amountInput.count <= 11 ? 42 : 34)
+        let size = AmountTextSize.points(characters: amountInput.count, symbol: currencySymbol.count, scale: amountPoints / AmountTextSize.usual, width: amountWidth)
         return .system(size: size, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
@@ -307,6 +310,7 @@ struct QuickCaptureView: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { amountWidth = $0 }
             .contentShape(Rectangle())
             .onTapGesture { amountFocused = true }
             if showsCurrencyCode {

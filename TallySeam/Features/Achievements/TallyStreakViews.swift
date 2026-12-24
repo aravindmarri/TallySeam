@@ -211,7 +211,7 @@ struct TallyLongTermProgressView: View {
             .padding()
         }
         .brandScreen()
-        .navigationTitle("Long-Term Progress")
+        .screenTitle("Long-Term Progress")
         .achievementShare($sharing)
         .refreshesAchievements()
     }

@@ -116,7 +116,7 @@ struct WatchDeliveryWords: Equatable, Sendable {
             symbol = "exclamationmark.arrow.circlepath"
         case .waiting:
             title = "Waiting for your iPhone"
-            detail = "It's kept on your watch and goes out when your iPhone is near. You can close TallySeam."
+            detail = "It goes out when your iPhone is near. You can close TallySeam."
             symbol = "clock"
         case .sent:
             title = "Sent"

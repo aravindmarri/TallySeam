@@ -462,6 +462,7 @@ struct LoanBalanceChartSection: View {
                 .chartFrame(height: 180)
                 .accessibilityLabel("Loan balance over time")
                 .accessibilityValue(summary)
+                .chartMonths((history + future).map(\.date)) { AxisMarks() }
                 if !projected.isEmpty { Toggle("Show estimate", isOn: $showProjection) }
             } header: {
                 Text("Balance Over Time")

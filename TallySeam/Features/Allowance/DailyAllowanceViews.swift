@@ -213,7 +213,7 @@ struct DailyAllowanceView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Daily Allowance")
+        .screenTitle("Daily Allowance")
         .sheet(item: $editingReserve) { route in
             ReserveEditorView(route: route) { record in
                 do {

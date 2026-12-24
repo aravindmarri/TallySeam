@@ -150,12 +150,12 @@ struct WatchDetailsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 // First, so it is seen without scrolling.
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(WatchTheme.warning)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(isIncome ? "Income" : "Expense").font(.caption2.weight(.semibold))
                         .foregroundStyle(isIncome ? WatchTheme.income : WatchTheme.expense)
                     Text(amountText.isEmpty ? "No amount yet" : "\(WatchCurrency.shown(amountText)) \(model.currencyCode)")
@@ -176,6 +176,12 @@ struct WatchDetailsView: View {
                     .accessibilityHint("Speak, scribble or type")
                     .accessibilityIdentifier("capture.note")
 
+                // Under what it sends, and never over it: on the 40 mm watch a button fixed to the bottom covered the field.
+                Button { send() } label: { Label("Send to iPhone", systemImage: "arrow.up.forward.app") }
+                    .buttonStyle(WatchActionStyle(isPrimary: true))
+                    .disabled(!canSend)
+                    .accessibilityIdentifier("capture.send")
+
                 if problem == nil {
                     Text(canSend ? "It waits in your Financial Inbox. Nothing is recorded until you finish it on your iPhone."
                          : "Go back to enter an amount, or say what it was for.")
@@ -184,16 +190,6 @@ struct WatchDetailsView: View {
             }
             .padding(.horizontal, 2)
             .padding(.bottom, 8)
-        }
-        // Always on the screen, whatever the watch's size.
-        .safeAreaInset(edge: .bottom, spacing: 4) {
-            Button { send() } label: { Label("Send to iPhone", systemImage: "arrow.up.forward.app") }
-                .buttonStyle(WatchActionStyle(isPrimary: true))
-                .disabled(!canSend)
-                .accessibilityIdentifier("capture.send")
-                .padding(.horizontal, 2)
-                // The words scroll away under it, not around it.
-                .background(.black)
         }
         .navigationTitle("Details")
         .navigationBarTitleDisplayMode(.inline)

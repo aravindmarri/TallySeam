@@ -87,10 +87,35 @@ struct CategoryChart: View {
 
 /// Horizontal bar chart for ranked breakdowns (payment methods, merchants).
 struct RankedBarChart: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let slices: [ChartSlice]
     let currencyCode: String
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize { rows } else { chart }
+    }
+
+    /// Names and amounts don't fit beside bars at the accessibility text sizes: each has its own lines, with its bar under it.
+    private var rows: some View {
+        let largest = max(1, slices.map(\.minorUnits).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 16) {
+            ForEach(slices) { s in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(s.label)
+                    Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)).monospacedDigit().foregroundStyle(Theme.textSecondary).amountLine()
+                    Capsule().fill(Theme.color(s.colorIdentifier).gradient)
+                        .frame(height: 10)
+                        .scaleEffect(x: max(0.02, CGFloat(Double(max(0, s.minorUnits)) / Double(largest))), anchor: .leading)
+                        .accessibilityHidden(true)
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var chart: some View {
         Chart(slices) { s in
             BarMark(x: .value("Amount", CurrencyMath.plotValue(s.minorUnits, currencyCode: currencyCode)),
                     y: .value("Name", s.label))

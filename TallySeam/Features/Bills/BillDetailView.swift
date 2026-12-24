@@ -78,7 +78,7 @@ struct BillDetailView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(bill.title)
+        .screenTitle(bill.title)
         .toolbar { Button("Edit") { editing = .edit(bill) } }
         .sheet(item: $editing) { BillEditorView(route: $0) }
         .sheet(item: $payingBill) { BillPaymentView(bill: $0) }

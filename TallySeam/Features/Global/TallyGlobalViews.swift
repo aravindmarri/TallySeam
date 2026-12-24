@@ -149,7 +149,7 @@ struct TallyGlobalView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Tally Global")
+        .screenTitle("Tally Global")
         .toolbar {
             Button { recording = true } label: { Image(systemName: "paperplane") }
                 .accessibilityLabel("Record money sent")
@@ -358,7 +358,7 @@ struct ExchangeRatesView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Your Exchange Rates")
+        .screenTitle("Your Exchange Rates")
         .toolbar {
             Button { editing = newRate() } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Add rate")

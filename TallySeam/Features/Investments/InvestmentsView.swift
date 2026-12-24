@@ -267,8 +267,10 @@ struct PortfolioHistoryChart: View {
                         .accessibilityValue(CurrencyMath.format(p.minorUnits, currencyCode: p.currencyCode))
                 }
                 .chartForegroundStyleScale(["Investments": Theme.brand, "Net Worth": Theme.income])
-                .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
                 .chartFrame(height: 200)
+                .chartMonths(points.map(\.date)) {
+                    AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) }
+                }
 
                 ChartDataTable(rows: Self.tableRows(snapshots, calendar: calendar))
             }

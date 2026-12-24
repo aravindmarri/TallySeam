@@ -109,7 +109,7 @@ struct SavingsGoalsView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Savings Goals")
+        .screenTitle("Savings Goals")
         .toolbar {
             Button { editing = .new(currencyCode: currency, kind: .goal) } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Add goal")
@@ -288,7 +288,7 @@ struct GoalDetailView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(p.goal.title)
+        .screenTitle(p.goal.title)
         .sheet(item: $editing) { route in GoalEditorView(route: route) { try app.goals.save($0, now: .now) } }
         .sheet(item: $adding) { route in ContributionEditorView(route: route) { try app.goals.addContribution($0, now: .now) } }
         .alert("Delete \(p.goal.title)?", isPresented: $confirmDelete) {
@@ -615,6 +615,7 @@ struct CashFlowForecastView: View {
                 .chartFrame(height: 200)
                 .accessibilityLabel("Projected cash flow")
                 .accessibilityValue(f.months.last.map { "Running total after \(f.months.count) months: \($0.cumulativeMinorUnits.money(currency))" } ?? "")
+                .chartMonths(f.months.map(\.monthStart)) { AxisMarks() }
             } header: {
                 Text("Each Month and Running Total")
             } footer: {
@@ -666,6 +667,6 @@ struct CashFlowForecastView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Cash-Flow Forecast")
+        .screenTitle("Cash-Flow Forecast")
     }
 }

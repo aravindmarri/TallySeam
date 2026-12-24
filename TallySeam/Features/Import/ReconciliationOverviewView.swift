@@ -36,7 +36,7 @@ struct ReconciliationOverviewView: View {
             statementsSection
         }
         .brandScreen()
-        .navigationTitle("Reconciliation")
+        .screenTitle("Reconciliation")
     }
 
     private func coverageSection(_ c: SpendingCoverage) -> some View {

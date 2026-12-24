@@ -96,7 +96,7 @@ struct MoneyWrappedView: View {
         }
         .brandScreen()
         .unavailable(when: cannotRead)
-        .navigationTitle("Money Wrapped")
+        .screenTitle("Money Wrapped")
         .fullScreenCover(item: $playing) { ReviewStoryView(period: $0.period) }
     }
 }

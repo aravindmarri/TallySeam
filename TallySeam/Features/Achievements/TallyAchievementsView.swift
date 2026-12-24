@@ -79,7 +79,7 @@ struct TallyAchievementsView: View {
             .padding()
         }
         .brandScreen()
-        .navigationTitle("Achievements")
+        .screenTitle("Achievements")
         .achievementShare($sharing)
         .refreshesAchievements()
     }

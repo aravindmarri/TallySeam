@@ -46,7 +46,7 @@ struct FamilySharingView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Family Sharing")
+        .screenTitle("Family Sharing")
         .onAppear(perform: reload)
         .sheet(isPresented: $composing) { FamilyShareComposerView() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in read(result) }
@@ -278,7 +278,7 @@ struct FamilySnapshotView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(isPreview ? "Preview" : "Family Snapshot")
+        .screenTitle(isPreview ? "Preview" : "Family Snapshot")
     }
 
     private func billText(_ b: FamilySnapshot.BillLine, code: String) -> String {

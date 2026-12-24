@@ -245,7 +245,7 @@ struct ChooseTransactionView: View {
         .searchable(text: $search)
         .task { fitting = (try? app.statements.fittingTransactions(lineId: lineId)) ?? [] }
         .brandScreen()
-        .navigationTitle("Choose Transaction")
+        .screenTitle("Choose Transaction")
         .alert("Can't Confirm", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
@@ -332,7 +332,7 @@ struct NewTransactionFromLineView: View {
             }
         }
         .brandScreen()
-        .navigationTitle(forceTransfer ? "Add Transfer" : "Add Transaction")
+        .screenTitle(forceTransfer ? "Add Transfer" : "Add Transaction")
         .task {
             load()
             await loadInsight()

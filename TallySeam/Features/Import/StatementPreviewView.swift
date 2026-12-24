@@ -392,7 +392,7 @@ struct ExtractedTextView: View {
             }
         }
         .brandScreen()
-        .navigationTitle("Extracted Text")
+        .screenTitle("Extracted Text")
     }
 }
 
