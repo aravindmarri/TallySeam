@@ -1,7 +1,7 @@
 # Production audit: 2.4, for release 2.4.1
 
 Audited: `main` at `72acd944813e70b56560bc9b419a7dceb4be94f0` (tag `v2.4`, schema 14.0.0), 24 December 2026.
-Corrections: branch `release/2.4-production-audit`, version 2.4.1, no database change. **`v2.4` does not contain them.**
+Corrections: version 2.4.1, no database change. The first part of this page is the audit; "Settled after the audit" is the work that followed. **`v2.4` does not contain them.**
 The audit before this one is [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md). Its results are history, not evidence for 2.4.
 
 ## How it was checked
@@ -23,7 +23,12 @@ The audit before this one is [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md).
 | The same simulator, last code ([run 51539924341](https://github.com/aravindmarri/tallyseam/actions/runs/51539924341)) | 2.4.1, `0200cf3` | 2,191 | 2,191 | 0 | 0 | 0 | 0 |
 | The unsigned device archive, last code ([run 51539924341](https://github.com/aravindmarri/tallyseam/actions/runs/51539924341)) | 2.4.1, `0200cf3` | 1 job | 1 | 0 | 0 | 0 | 0 |
 | The unsigned device archive ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)) | with the corrections | 1 job | 1 | 0 | 0 | 0 | 0 |
-| Linux, stand-ins | with the corrections | 1,912 | 1,903 | 7 | 0 | 0 | 2 |
+| **Final app code:** Xcode 26.6, iPhone 17 Pro, iOS 26.5 simulator ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)) | 2.4.1, `62cf193` | 2,238 | 2,238 | 0 | 0 | 0 | 0 |
+| **Final app code:** the unsigned device archive, all five parts (same run) | 2.4.1, `62cf193` | 1 job | 1 | 0 | 0 | 0 | 0 |
+| **Corrected screen tests:** design, privacy, Quick Add, sharing cards, largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | 2.4.1, `85f577c` | 24 | 24 | 0 | 0 | 0 | 0 |
+| The new setup in the same run, stopped by the time limit | 2.4.1, `85f577c` | 7 | 2 | 0 | 0 | 5 | 0 |
+| Every Apple Watch screen, 40 and 49 mm ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)) | 2.4.1, `90139ee` | 14 screens | 14 | 0 | 0 | 0 | 0 |
+| Linux, stand-ins, during the audit | with the first corrections | 1,912 | 1,903 | 7 | 0 | 0 | 2 |
 | Python checks of the repository tools | with the corrections | 203 | 203 | 0 | 0 | 0 | 0 |
 | Every area and nine journeys on the simulator ([run 51518555818](https://github.com/aravindmarri/tallyseam/actions/runs/51518555818)) | 2.4.1, `c38e32f` | 9 | 8 | 1 | 0 | 0 | 0 |
 | Every area and the journeys, smallest iPhone and iPhone 17 Pro ([run 51539933416](https://github.com/aravindmarri/tallyseam/actions/runs/51539933416)) | 2.4.1, `0200cf3` | 12 | 11 | 1 | 0 | 0 | 0 |
@@ -35,22 +40,23 @@ The audit before this one is [PRODUCTION_AUDIT_2.2.md](PRODUCTION_AUDIT_2.2.md).
 | The same ([run 51513075249](https://github.com/aravindmarri/tallyseam/actions/runs/51513075249)) | `v2.4` | 46 | 34 | 3 | 0 | 9 | 0 |
 | Screen tests, 10 chosen ones ([run 51485741082](https://github.com/aravindmarri/tallyseam/actions/runs/51485741082)) | `79539ed`, older than `v2.4` | 10 | 8 | 2 | 0 | 0 | 0 |
 
+Rows with a commit before the last one are the audit's own results and stay here as history.
+
 The 7 Linux failures and the 2 blocked tests (one class crashes) are the same without the corrections, and pass in Xcode. They
 need parts of Apple's frameworks that Linux doesn't have. The sixteen screen test failures were
 read as coming from the tests, not from the app: how a test types, an order of Home from 2.3, an old name in Money Wrapped, rows that were not scrolled into view, a
 tap in the middle of the screen that opened a row (twice, the same journey), a picture in Photos that the test could not open, a slow simulator, and a reminder whose time had passed before iOS was allowed to send it. So
-**sharing from Photos and the arrival of a reminder are still unproven.** The tests were
+sharing from Photos and the arrival of a reminder were still unproven then. They stay unproven until rows 5 and 6 of [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) are done on an iPhone. The tests were
 corrected without removing a check. The cancelled ones ran into the time limit of the Mac. The seven tests of the new setup were
 among them. They ran later: six passed, and the seventh typed 2500 before the 4050.00 that was already there, so the budget became
-25,004,050.00 and the daily allowance, correctly, 806,582.25. Of the corrected tests, the one of the year page has passed; the others have not
-run again.
+25,004,050.00 and the daily allowance, correctly, 806,582.25. All of them were corrected. The ones that ran again on the final code are in the table; the others are repeated with the release.
 
 | Severity | Found | Fixed in 2.4.1 | Left |
 |---|---:|---:|---|
 | P0 | 0 | 0 | None found |
-| P1 | 5 | 1 | RA-20 to RA-23. All need the maintainer; none is in the app's code |
-| P2 | 9 | 6 | RA-24, RA-25. RA-26 was settled in the repository settings |
-| P3 | 21 | 13 | RA-27 to RA-34 |
+| P1 | 5 | 1, and RA-20 and RA-21 with the release | RA-22 (signed build) and RA-23 (device tests). Neither is a fault of the app's code |
+| P2 | 9 | 8 | None. RA-26 was settled in the repository settings |
+| P3 | 21 | 21 | None in the app. The blog's server (RA-33) is the maintainer's |
 
 P0: data loss, exposed amounts, wrong totals with real consequences. P1: blocks a release. P2: important. P3: small.
 
@@ -139,25 +145,27 @@ was type-checked, but nobody has looked at the screen.
 | RA-17 | Tally Global | A rate of 0.00004 was shown as 0 | Four decimals only. Small rates show their digits | `TallyGlobalViews.swift` | Fixed, unseen |
 | RA-19 | Tally Tap | The settings said that waiting payments are lost when TallySeam closes. They are kept for up to 7 days | Old text. Corrected | `TallyTapSettingsView.swift`, `PaymentCaptureCenter.swift` | Fixed, unseen |
 
-## Left
+## Settled after the audit
 
-| ID | Sev. | What | Why it stays | Who |
-|---|---|---|---|---|
-| RA-20 | P1 | The website's privacy policy is older than the app: widgets, Apple Watch, sharing and achievement cards are missing | The text is ready in `site/`. "Publish website (manual)" has to be run | Maintainer |
-| RA-21 | P1 | The App Store screenshots show 2.2.1, and there are none for Apple Watch | Need a Mac run of `screenshots.yml`, then a look. Guideline 2.3.3 | Maintainer's approval, then a run |
-| RA-22 | P1 | No signed build of 2.4.1. The unsigned device archive passed `ci_verify_app.sh` with all five parts; `ci_verify_signature.sh` has not run | Signing happens only in the TestFlight run, which needs approval | Maintainer |
-| RA-23 | P1 | Updating, restoring, Face ID, notifications, widgets and Apple Watch have not been tried on a device | A simulator can't show it: [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) | Maintainer |
-| RA-24 | P2 | Paying a bill that Daily Allowance had set aside makes today look overspent, and the allowance for later days rises | The month's total is right. Changing it changes a documented rule | Maintainer decides |
-| RA-25 | P2 | A large statement stops the screen. In 2.4: 300 lines took 7 seconds with 10,000 transactions, 31 with 50,000 | Shortened in 2.4.1, by nearly half in the largest case (measured on Linux, with the same matches). The screen still stops: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | Later version |
-| RA-26 | P2 | The merge checks of `main` were relaxed: tests were not required | Settled on 24 December: they are required again | Done |
-| RA-27 | P3 | A new iPhone that made "Cash" in Getting Started has two after a restore | Accounts are matched by ID, not by name. Nothing is lost | Later version |
-| RA-28 | P3 | Skipping the whole guide keeps USD whatever the region is | Deliberate; Settings changes it | Maintainer decides |
-| RA-29 | P3 | The forecast leaves out bills still unpaid from earlier months | Bills shows them as overdue | Later version |
-| RA-30 | P3 | At the largest text, "Achievements" and "Selected Days" are cut off, chart labels shorten, and the amount in Quick Add doesn't grow, and "Overall" in Tally Confidence breaks inside the word | [ACCESSIBILITY_AUDIT.md](ACCESSIBILITY_AUDIT.md) | Later version |
-| RA-31 | P3 | Dates such as 20240131 in a CSV file are not read | They are shown as not read, never dropped | Later version |
-| RA-32 | P3 | Amounts typed with Arabic or Hindi digits are refused | Refused, never misread | Later version |
-| RA-34 | P3 | On Apple Watch, the name of a payment, and the explanation on the 40 mm size, sit partly behind the button at the bottom until you scroll | The button always stays on the screen, on purpose | Later version |
-| RA-33 | P3 | The maintainer's blog sends an incomplete certificate chain, so some programs refuse it | Outside this repository | Maintainer |
+The audit left RA-20 to RA-34 open. They were worked on the same day, in 2.4.1. "Fixed, tested" means here that the tests passed in Xcode.
+
+| ID | Sev. | What was wrong | What was done | Test or evidence | Status |
+|---|---|---|---|---|---|
+| RA-20 | P1 | The published privacy policy was older than the app | The text in `site/` covers every part of 2.4.1. It is published after the merge | `tools/check_app_store.py --site-only` | Ready; published with the release |
+| RA-21 | P1 | The App Store screenshots showed 2.2.1, and there were none for Apple Watch | Ten iPhone screens in two sizes and five Apple Watch screens, taken from 2.4.1 | `appstore/screenshots/en-US` | Done, looked at |
+| RA-22 | P1 | No signed build with the corrections | The TestFlight run of `v2.4.1` signs and checks all five parts, after the maintainer's approval | The run of the tag | Open until that run |
+| RA-23 | P1 | Nothing was tried on an iPhone or Apple Watch | A simulator can't show it: [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) | None yet | **Open: maintainer** |
+| RA-24 | P2 | Paying a bill that Daily Allowance had set aside made today look overspent | The payment releases what was set aside and is taken off the month once, never off the day: [MOMENTUM.md](../MOMENTUM.md) | `TallyDailyAllowanceTests` (9 new), `FinancialAcceptanceTests` | Fixed, tested |
+| RA-25 | P2 | A large statement stopped the screen | Only transactions that can fit are compared, in the background, with progress and Cancel: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | `StatementScaleTests`; same matches as the old matcher | Fixed, tested |
+| RA-26 | P2 | The merge checks of `main` were relaxed | Required again since 24 December | Repository settings | Done |
+| RA-27 | P3 | Two "Cash" after setting up and restoring | The Cash that TallySeam makes by itself has one fixed ID. Accounts that a person made are never joined | `NewInstallationTests` | Fixed, tested |
+| RA-28 | P3 | US dollars whatever the region | A new installation starts with the region's currency, USD when it isn't supported. Existing records never change | `NewInstallationTests` | Fixed, tested |
+| RA-29 | P3 | The forecast left out bills unpaid from earlier months | Every due date that passed without a payment is owed once, with its own section and a way to the bill | `SavingsGoalsTests` (5 new) | Fixed, tested |
+| RA-30 | P3 | Largest text: cut-off titles, short chart labels, a small amount in Quick Add, "Overall" broken in the word | Titles move into the bar, charts and choices change their layout, the amount grows with the text | `LargestTextTests`; pictures at the largest text ([run 51642868823](https://github.com/aravindmarri/tallyseam/actions/runs/51642868823)) | Fixed, tested. Quick Add, Home and the choices seen; charts not yet |
+| RA-31 | P3 | Dates such as 20240131 were not read | Read as year, month, day. Impossible days are refused, and other orders without separators are never guessed | `NumberTextTests` | Fixed, tested |
+| RA-32 | P3 | Arabic, Hindi and other digits were refused | Every amount field reads them. Mixed or malformed numbers are still refused | `NumberTextTests` | Fixed, tested |
+| RA-33 | P3 | The maintainer's blog sends an incomplete certificate chain | No TallySeam page is affected: website, privacy policy and support load over HTTPS. The app no longer links to the blog. The server needs its intermediate certificate | Live check | App: done. Server: **open, maintainer** |
+| RA-34 | P3 | On the 40 mm watch, text sat behind the button at the bottom | The button is at the end of the page and scrolls with it | Pictures of every watch screen on 40 and 49 mm were looked at ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)) | Fixed, seen |
 
 ## Checked and correct
 

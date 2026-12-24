@@ -3,7 +3,7 @@
 **2.4 and 2.4.1 use schema 14.0.0, the same as 2.2 to 2.3.** Updating from any of them changes nothing in the database. Checked on 24 December
 2026: no stored model changed between `v2.3` and 2.4.1.
 
-The tests below passed in Xcode with the corrections of 2.4.1 ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)).
+The tests below passed in Xcode with the corrections of 2.4.1 ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)).
 **Updating a real iPhone has never been reported.** Every step before it only adds
 tables or one optional field, and SwiftData does it when the app opens.
 

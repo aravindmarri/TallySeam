@@ -40,7 +40,8 @@ look finished, but App Store Connect was not looked at again.
 8. **Owner action:** decide availability on Apple silicon Macs and Apple Vision Pro (recommended: untick both, see
    [APP_STORE_SUBMISSION.md](APP_STORE_SUBMISSION.md#6-pricing-and-availability)).
 9. **Owner action:** GitHub Pages is enabled, and the home, privacy and support pages, plus the About links
-   (aravindmarri.com, blogs.aravindmarri.com, github.com/aravindmarri), load over HTTPS.
+   (aravindmarri.com, github.com/aravindmarri), load over HTTPS. The app no longer links to blogs.aravindmarri.com: that server sends its
+   certificate without the intermediate one. To repair it, install the full chain (`fullchain.pem` instead of `cert.pem`) on the blog's host.
 10. **Owner action, needs Apple enrollment:** review the committed screenshots in `appstore/screenshots/en-US/`, then enter
     the App Store Connect answers: age rating 4+, App Privacy "Data Not Collected", price Free, Manual release, App Review
     contact, copyright, category and content rights.
@@ -88,7 +89,7 @@ look finished, but App Store Connect was not looked at again.
 | Launch screen and orientation | Done: generated launch screen, portrait, iPhone only |
 | `ITSAppUsesNonExemptEncryption` | Done: `NO` (see [EXPORT_COMPLIANCE.md](EXPORT_COMPLIANCE.md)) |
 | `UIRequiredDeviceCapabilities` | Done: `arm64` only, set in `project.yml` (Apple's key documentation asks for it) |
-| Screenshots: 1 to 10 per size (we provide 6), PNG or JPEG, no alpha ([specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)) | Done: 1320 x 2868 and 1206 x 2622; no iPad screenshots needed |
+| Screenshots: 1 to 10 per size (10 for iPhone, 5 for Apple Watch), PNG or JPEG, no alpha ([specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)) | Done: 1320 x 2868, 1206 x 2622 and, for Apple Watch, 410 x 502; no iPad screenshots needed |
 | Metadata limits ([app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information), [version information](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)) | Done: checked by `tools/check_app_store.py` |
 | Version 2.4.1, build number `(10000 + run number).attempt`, for example `10042.1` | Done |
 | Bundle ID registered as an explicit App ID | **Maintainer** |
@@ -230,8 +231,8 @@ The app is now five signed parts. The tables above were checked for 2.2.2; this 
 | Item | Status |
 |---|---|
 | Name and goals are typed by the person and stay on the iPhone. A name leaves it only inside something the person shares, after a preview | Done. App Privacy stays Data Not Collected |
-| Description and review notes match 2.4 | Done |
-| Privacy policy: name, statement reminders, achievement cards | Done in `site/privacy.html`; **Maintainer** publishes it. On 24 December the live page was still older |
-| iPhone and Apple Watch screenshots | **Maintainer.** The iPhone set shows 2.2.1. There is none for Apple Watch |
-| Device archive with all five parts | Done for 2.4.1, unsigned (run 51518549959) |
+| Description and review notes match 2.4.1 | Done |
+| Privacy policy: name, statement reminders, achievement cards | Done in `site/privacy.html`; published with "Publish website (manual)" after the merge of 2.4.1 |
+| iPhone and Apple Watch screenshots | Done: taken from 2.4.1 |
+| Device archive with all five parts | Done for 2.4.1, unsigned: [BUILD_STATUS.md](BUILD_STATUS.md) |
 | Everything only a device can show | **Device:** [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) sections 26 to 31 |

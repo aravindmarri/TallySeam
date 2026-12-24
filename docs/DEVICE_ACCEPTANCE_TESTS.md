@@ -559,6 +559,13 @@ Use made-up names and records. Statement rows need a test statement whose date i
 | DEV-REL-13 | In a statement's preview, change the closing balance and tap Save & Find Matches with the keyboard open. | The saved statement has the new balance. | | |
 | DEV-REL-14 | Note a payment on the watch, restart the iPhone, unlock it and open TallySeam. | The payment is in the Financial Inbox, once. | | |
 | DEV-REL-15 | Largest text: the monthly check-in, Settings > Apple Watch and Money Wrapped. | Nothing is cut off or covered. | | |
+| DEV-REL-16 | With a monthly budget and a bill set aside, note what is left today. Bills > the bill > pay the expected amount. | What is left today stays the same. "Bills paid today" is in the explanation. | | |
+| DEV-REL-17 | Settings > Budgets > Cash-Flow Forecast, with a bill unpaid since last month. | The bill is under the overdue ones, once. A tap opens it. | | |
+| DEV-REL-18 | Import a long made-up statement and tap Save & Find Matches. | Progress is shown, the screen answers, and Cancel leaves nothing behind. | | |
+| DEV-REL-19 | On an iPhone without TallySeam, region India: skip Getting Started. | Settings shows Indian rupees. | | |
+| DEV-REL-20 | Choose cash in Getting Started, then restore a backup that has a Cash. | Payment Methods lists one Cash. | | |
+| DEV-REL-21 | Arabic keyboard: type ١٢٫٥٠ in Quick Add. | The entry is 12.50. | | |
+| DEV-REL-22 | The smallest watch you have: note an expense and open the waiting list. | Every word can be scrolled into view, and Send and Done can be tapped. | | |
 
 ## Recording results
 
@@ -609,6 +616,7 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | 28. Release 2.3: widgets, Apple Watch, sharing, Siri, year view | | |
 | 29. Version 2.4: reliability and design system | | |
 | 30. Version 2.4: Getting Started, profile, statements and named sharing | | |
+| 31. Version 2.4.1: corrections of the release audit | | |
 
 DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue

@@ -1,7 +1,6 @@
 # Financial reconciliation
 
-Checked for 2.4.1 on 24 December 2026. Both parts below passed in Xcode with the corrections
-([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)). **Unexplained differences: none.**
+Checked for 2.4.1 on 24 December 2026. Everything below passed in Xcode on the final code ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)). **Unexplained differences: none.**
 
 ## 1. The rules, one by one
 
@@ -25,6 +24,21 @@ compared for the allowance. The expected values were worked out by hand.
 | 12 | Edit, delete, restore, restore twice, import the app's own CSV | Each total moves once; nothing is added twice | same |
 | | **The month: spent / received** | **250.00 / 4,000.00** | same |
 | | Budget used / allowance on the 15th | 812.77 / 92.19 | same |
+
+### The corrections of 2.4.1 together
+
+`testBillsStatementsAndForeignDigitsInOneMonth`, March 2027, budget 3,000.00, seen on March 15 with 17 days left. Worked out by hand:
+
+| Step | Calculation | Expected | Actual |
+|---|---|---:|---:|
+| A CSV row of 20270305 with ٢٤٫٥٠, and one of 20270230 | February 30 is refused | 24.50 spent | same |
+| A card statement: 60.00 bought, 20.00 returned | 24.50 + 60.00 - 20.00 | 64.50 spent, 0 received | same |
+| Rent of 1,000.00 due on the 20th; 90.00 overdue since February 25 | (3,000.00 - 64.50 - 1,000.00) / 17 | 113.85 a day | same |
+| The rent is paid with 1,034.00 | (3,000.00 - 64.50 - 1,034.00) / 17 | 111.85 left today, not overspent | same |
+| The overdue bill is paid; March 25 is now set aside | (1,901.50 - 90.00 - 90.00) / 17 | 101.26 left today | same |
+| The month, on Home, Reports, Global, family, cash flow and Wrapped | 64.50 + 1,034.00 + 90.00 | 1,188.50 | same |
+| Widgets and Apple Watch | | 101.26 | same |
+| Restored twice where "Cash" already exists | | The same figures, one Cash | same |
 
 ## 2. The reference ledger
 
@@ -76,6 +90,8 @@ values are in `TallySeam/Tests/LedgerReconciliationTests.swift`, so every build 
 
 ## Differences found and corrected in 2.4.1
 
+- Paying a bill that was set aside counted against the day as well (RA-24).
+- Bills unpaid from earlier months were missing from the forecast (RA-29).
 - A return on a card statement was read as a purchase (RA-05).
 - A balance in another currency was called settled in Splits (RA-09).
 - Repeating an entry after a bill in another currency changed the currency (RA-08).

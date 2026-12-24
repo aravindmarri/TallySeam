@@ -281,8 +281,17 @@ from the 2.4 release audit.
   - A corrected statement balance is kept when you save with the keyboard open.
   - Lists and totals say when records can't be read, instead of showing none or zero. A split or an import isn't saved over them.
   - A page of a scanned statement that can't be read is named, instead of being left out.
-  - Saving and matching a large statement takes less time.
-  - Loan estimates name amounts as money, "no change" in Reports has no arrow down, and more layouts fit the largest text without breaking an amount.
+  - Paying a bill that Daily Allowance had set aside no longer makes today look overspent. The payment counts once, in the month.
+  - The forecast includes bills still unpaid from earlier months, apart from the ones to come, and leads to each.
+  - A long statement is compared with your transactions in the background, with progress and Cancel, and confirming many matches
+    at once takes a moment instead of minutes.
+  - A new installation starts with the currency of the iPhone's region instead of US dollars. Existing records never change.
+  - Restoring a backup after Getting Started no longer leaves two "Cash" accounts.
+  - CSV dates such as 20240131 are read, and amounts can be typed with Arabic, Hindi and other digits.
+  - On a small Apple Watch, Send to iPhone and Done scroll with the page instead of covering the text.
+  - About the Developer no longer links to a page that some iPhones could refuse to open.
+  - Loan estimates name amounts as money, "no change" in Reports has no arrow down, and titles, charts, choices and
+    the amount in Quick Add fit the largest text.
 - Version 2.4: when records or settings can't be read, TallySeam says so and tries again by itself. Home, reports, budgets
   and the Daily Allowance show no amounts instead of $0.00, and widgets and the watch show none either.
 - Version 2.4, Apple Watch: Send to iPhone and Done are always fully on the screen, on every watch size. Before, they could be cut

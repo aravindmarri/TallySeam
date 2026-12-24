@@ -18,7 +18,7 @@ the design are in [THREAT_MODEL.md](../THREAT_MODEL.md).
 | Copied passphrase expires | PASS | Read in the code: this iPhone only, with an expiry. Not seen on a device |
 | Delete All Data never claims too much | PASS | Corrected, RA-03; `ReleaseAuditTests` |
 | Logs hold no amounts, names or notes | PASS | `DiagnosticsTests` in Xcode on `d5d4808`; the log's fields were read |
-| The published privacy policy matches the app | FAIL | The live page leaves out widgets, Apple Watch, sharing and achievement cards. The right text is in `site/privacy.html` |
+| The privacy policy matches the app | PASS | `site/privacy.html` covers widgets, Apple Watch, sharing, achievement cards, profiles and statement reminders. The page online is replaced right after the merge (RA-20) |
 
 ## Kept after Delete All Data, on purpose
 

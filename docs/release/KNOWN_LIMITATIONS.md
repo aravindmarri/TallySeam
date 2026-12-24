@@ -11,8 +11,8 @@ None loses data. Where the person could be surprised, the app says so.
 - **A bill saved by an earlier version on a month's last day** (for example February 28) stays on the last day. Edit its due
   date to choose another day.
 - **Deleting a payment** puts the due date back only when that payment had moved it and nothing changed since.
-- **Paying a bill that Daily Allowance had set aside** makes today look overspent and raises the allowance of later days. The month's total is right.
-- The forecast leaves out bills still unpaid from earlier months.
+- **A bill overdue since before this month** is owed in the forecast and listed in Daily Allowance, but not taken off the day's share
+  until it is paid: most such bills were paid and not marked.
 - A tapped reminder opens its bill only when no other screen is open over TallySeam; otherwise the app just opens.
 
 ## Budgets and money
@@ -23,7 +23,7 @@ None loses data. Where the person could be surprised, the app says so.
 - Finish Later does not keep "Counts in" another month. Set it again when finishing.
 - What someone owes you in another currency is shown, but Settle Up records only your main currency.
 - Subscriptions lists only your main currency, and says so. Bills lists them all.
-- Dates such as 20240131 in a CSV file, and amounts typed with Arabic or Hindi digits, are not read. The app says so.
+- A CSV date without separators is read only as year, month, day (20240131). Other orders would be a guess, so they are shown as not read.
 - There is no yearly budget. Home's year adds up the monthly limits.
 - A holding's price is what was typed last, with its date. TallySeam never looks prices up.
 - Check Records compares records with each other. It can't know whether a balance matches the lender's, and it corrects nothing
@@ -32,8 +32,9 @@ None loses data. Where the person could be surprised, the app says so.
 ## App
 
 - **With the app lock on, leaving TallySeam clears an entry that isn't saved.** The setting says so. Finish Later keeps it.
-- Skipping the whole of Getting Started keeps US dollars. Settings changes it.
-- Restoring a backup on an iPhone where Getting Started already made "Cash" leaves two of them. No transaction is lost.
+- A new installation starts with the currency of the iPhone's region when it is one of the seven TallySeam offers for this, else with US dollars.
+  Settings changes it. An update never changes it.
+- Two cash accounts that a person made are never joined by a restore, even with the same name.
 - Closing TallySeam in the middle of an entry loses that entry.
 - After a flight, days follow the new time zone once TallySeam has been closed and opened again. Stored times are right.
 - Currency, appearance, the first day of the week, Month or Year on Home, app lock, hidden amounts, reminder, Smart Check-Ins,
@@ -64,9 +65,8 @@ None loses data. Where the person could be surprised, the app says so.
 ## Size
 
 - Tests time the work behind each screen up to 50,000 transactions: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). Up to 1,000, everything is quick.
-- **From about 10,000 transactions** Home needs nearly a second after a save, and saving and matching a statement of 300 lines stops the
-  screen for several seconds. At 50,000 it is about 4 seconds and well over 10.
+- **From about 10,000 transactions** Home needs nearly a second after a save, at 50,000 about 4 seconds. Matching a long statement runs
+  in the background with progress; saving its lines at the end still holds the screen for a moment.
 - A very large restore stops the screen for a few seconds too.
 
-At the largest text sizes, charts keep their height, so their labels are crowded; the table under each chart has the values.
-The "Achievements" title is cut off, and Quick Add's amount doesn't grow.
+At the largest text sizes charts show fewer labels; the table under each chart has every value.

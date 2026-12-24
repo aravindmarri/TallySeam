@@ -81,10 +81,25 @@ it needs once instead of once a line.
 the matcher of 2.4, kept word for word in `ReferenceStatementMatcher.swift`, over 450 lines and 15,000 transactions in five time zones, with learned
 names, used transactions and every date window. The number of matches to confirm was the same in all nine cases above.
 
-**The screen stays free.** While 300 lines were compared with 10,000 transactions, the main actor was never held longer than 0.01 seconds in that
-test. Saving the finished lines still happens on the main actor.
+**The screen stays free.** While 300 lines were compared with 10,000 transactions, the main actor was held for at most 0.18 seconds at a time in
+Xcode (0.01 on Linux). Saving the finished lines still happens on the main actor.
 
-The times in Xcode are added from the final test run.
+In Xcode 26.6 on the iPhone 17 Pro simulator, commit `62cf193` ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)),
+in seconds. "Import" and "Find again" run in the background:
+
+| Transactions | Lines | Import | Find again | Show the statement | Confirm all at once |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 50 | 0.05 | 0.06 | 0.01 | 12 matches: 0.02 |
+| 1,000 | 300 | 0.26 | 0.43 | 0.03 | 33: 0.10 |
+| 1,000 | 1,000 | 1.15 | 1.34 | 0.09 | 39: 0.33 |
+| 10,000 | 50 | 0.34 | 0.39 | 0.01 | 13: 0.05 |
+| 10,000 | 300 | 1.35 | 1.46 | 0.05 | 85: 0.20 |
+| 10,000 | 1,000 | 2.64 | 3.21 | 0.17 | 228: 0.53 |
+| 50,000 | 50 | 1.14 | 1.07 | 0.01 | 13: 0.03 |
+| 50,000 | 300 | 3.96 | 4.10 | 0.06 | 90: 0.19 |
+| 50,000 | 1,000 | 10.1 | 11.0 | 0.25 | 292: 0.57 |
+
+In 2.4, 300 lines against 50,000 transactions stopped the screen for 31 seconds on such a Mac.
 
 ## What it means (2.4)
 

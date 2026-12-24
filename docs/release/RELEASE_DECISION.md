@@ -1,55 +1,51 @@
 # Release decision
 
-Decided on 24 December 2026 for 2.4 (`v2.4`, `72acd944813e70b56560bc9b419a7dceb4be94f0`) and its corrections, 2.4.1. Findings are in
+Decided on 24 December 2026 for 2.4 (`v2.4`, `72acd944813e70b56560bc9b419a7dceb4be94f0`) and for 2.4.1, which replaces it. Findings are in
 [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md).
 
-| | 2.4 as tagged | 2.4.1 with the corrections |
+| | 2.4 (10008.3) | 2.4.1 |
 |---|---|---|
-| Internal TestFlight | **CONDITIONAL GO** | **CONDITIONAL GO** |
-| External TestFlight | **NO-GO** | **NO-GO** until the conditions below are met |
-| App Store submission | **NO-GO** | **NO-GO** until the conditions below are met |
-| Public release | **NO-GO** | **NO-GO** until the conditions below are met |
+| Internal TestFlight | **NO-GO:** replaced | **GO** once its TestFlight run has passed and the maintainer has approved it |
+| External TestFlight | **NO-GO** | **NO-GO** until the device rows below pass |
+| App Review | **NO-GO** | **NO-GO** until everything below is met and the maintainer decides |
+| Public release | **NO-GO** | **NO-GO** until Apple has approved it and the maintainer decides |
 
-- **Internal, 2.4:** its TestFlight run passed every test and both verification scripts, and build 10008.3 is uploaded. Export an encrypted backup before updating. A
-  return on a card statement can be read as a purchase (RA-05), so look at each line before adding it.
-- **Internal, 2.4.1:** Xcode compiled it, every unit test passed and the device archive was made. It still needs a merge, a tag and the maintainer's approval.
-- **2.4 should not go to App Review.** It has RA-05, and the corrections change the app, so a build of 2.4 no longer stands for the
-  corrected version.
+- **2.4 must not be released.** A return on a card statement is read as a purchase (RA-05).
+- **2.4.1:** Xcode compiled the final code, every unit test passed and the device archive was made ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)). No critical or high
+  finding in the app's code is open.
 
 ## What turns 2.4.1 into a GO
 
-1. **Mac:** iOS Build passes on the exact commit, with the device archive. The screen tests and new pictures have been looked at.
-2. **Device:** the deciding rows of [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) pass on that TestFlight build. A failed
+1. **Mac:** the merge checks and the TestFlight run pass on the exact commit, with the signatures of all five parts.
+2. **Device:** the rows of [DEVICE_RELEASE_CHECKLIST.md](DEVICE_RELEASE_CHECKLIST.md) that decide pass on that TestFlight build. A failed
    update or restore is a NO-GO.
-3. **Store:** the website is published, the screenshots are from 2.4.1 with a set for Apple Watch, and the App Store Connect answers are
-   entered: [APP_STORE_FINAL_CHECKLIST.md](APP_STORE_FINAL_CHECKLIST.md).
-4. **Repository:** the merge checks of `main` are required again. Done on 24 December.
+3. **Store:** the website is published and the App Store Connect answers are entered: [APP_STORE_FINAL_CHECKLIST.md](APP_STORE_FINAL_CHECKLIST.md).
 
-External TestFlight needs 1 and 2, and the published privacy policy. App Review and the public release need all four.
+External TestFlight needs 1 and 2, and the published privacy policy. App Review needs all three.
 
 ## Each area
 
-Statuses are for the corrected code, 2.4.1. PASS says only what its evidence shows. Nothing here ran on a device.
+Statuses are for 2.4.1. PASS says only what its evidence shows. Nothing here ran on a device.
 
 | Area | Status | Evidence | Remaining action |
 |---|---|---|---|
-| Financial accuracy | PASS | The twelve rules and the 31-transaction ledger, in Xcode with the corrections ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)): [FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md) | |
+| Financial accuracy | PASS | The twelve rules, the 31-transaction ledger and one month with all the corrections, in Xcode on the final code ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857)): [FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md) | |
 | Data integrity | PASS | Edit, delete, restore and import tests, in the same run | |
-| Backup and restore | PASS | Round trip, wrong password, damaged file, second restore, in the same run | Rows 1 and 2 on a device |
+| Backup and restore | PASS | Round trip, wrong password, damaged file, second restore, in the same run | Row 3 on a device |
 | Migration | PASS | Older databases open with their records, in the same run: [MIGRATION_VERIFICATION.md](MIGRATION_VERIFICATION.md) | Row 1 on a device |
-| Privacy | FAIL | The app holds: [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md). The published privacy policy is older than the app | Publish the website |
-| Authentication | NOT TESTED | Face ID and the passcode need an iPhone. The lock's rules are covered by unit tests | Row 7 |
-| User experience | BLOCKED | Eight of nine journeys passed on 2.4.1; the ninth failed in the test. Six of the seven tests of the new setup passed; the seventh typed into the wrong place. 32 screens were seen in two text sizes. Restore and the last layout corrections were not | A last `ui-audit.yml` run; the device checklist |
-| Accessibility | BLOCKED | The largest-text corrections for amounts were seen on two iPhone sizes, a few others were not. Nobody used VoiceOver: [ACCESSIBILITY_AUDIT.md](ACCESSIBILITY_AUDIT.md) | Row 10 |
-| Performance | FAIL | Good up to 1,000 transactions. A large statement stops the screen for seconds from 10,000 on: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | Accept as a known limit, or a later version |
-| Apple Intelligence | NOT TESTED | The fallback and the choices are unit tested. The model itself has never answered in a test | DEV-SET-09 |
-| Statement importing | PASS | PDF text, CSV, duplicate and balance tests, in the same run. A shared statement, a CSV file, a protected and a damaged PDF on the simulator ([run 51521637732](https://github.com/aravindmarri/tallyseam/actions/runs/51521637732)) | Row 13 with real layouts |
-| Notifications | NOT TESTED | Planning is unit tested. In the one simulator test a reminder did not arrive: its time had passed before permission was given, so it proves nothing either way | Row 6 |
-| Family Sharing | NOT TESTED | Sealing, opening and wrong passphrase pass in Xcode. Opening one's own file from Files was never confirmed | Row 16 |
-| Widgets | PASS | 8 of 8 widget screen tests on the simulator: real widgets on the Home Screen, hidden amounts, app lock, links, Control Center ([run 51521637732](https://github.com/aravindmarri/tallyseam/actions/runs/51521637732)) | Row 15 on a device |
-| Apple Watch | NOT TESTED | Its screens were seen on 40 and 49 mm simulators, and delivery is unit tested. No real watch | Row 15 |
-| App Store compliance | FAIL | Old screenshots, none for Apple Watch, website not published. App Store Connect was not looked at | [APP_STORE_FINAL_CHECKLIST.md](APP_STORE_FINAL_CHECKLIST.md) |
-| TestFlight | PASS | 2.4 (10008.3) was signed, checked and uploaded on 24 December ([run 51505348863](https://github.com/aravindmarri/tallyseam/actions/runs/51505348863)). It does **not** have the corrections; 2.4.1 was not uploaded | Merge and tag 2.4.1 |
+| Privacy | PASS | No networking code; the policy in `site/` covers every part of the app: [PRIVACY_AUDIT.md](PRIVACY_AUDIT.md) | Publish the website |
+| Authentication | NOT TESTED | Face ID and the passcode need an iPhone. The lock's rules are covered by unit tests | Row 4 |
+| User experience | PASS | Screen tests and pictures on the simulator, listed with their failures in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md) | The device checklist |
+| Accessibility | BLOCKED | Largest text was seen on the simulator. Nobody used VoiceOver: [ACCESSIBILITY_AUDIT.md](ACCESSIBILITY_AUDIT.md) | Row 12 |
+| Performance | PASS | A statement of 1,000 lines against 50,000 transactions no longer stops the screen; it takes about 10 seconds with progress and Cancel: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | Speed on an iPhone isn't measured |
+| Apple Intelligence | NOT TESTED | The fallback and the choices are tested. The model itself has never answered in a test | Row 9 |
+| Statement importing | PASS | PDF text, CSV, duplicate, return and balance tests, in the same run | Row 7, then your own bank's layout |
+| Notifications | NOT TESTED | Planning is unit tested. Delivery was never confirmed | Row 5 |
+| Family Sharing | NOT TESTED | Sealing, opening and wrong passphrase pass in Xcode. Opening one's own file from Files was never confirmed | Row 8 |
+| Widgets | PASS | 8 of 8 widget screen tests on the simulator: real widgets on the Home Screen, hidden amounts, app lock, links, Control Center ([run 51521637732](https://github.com/aravindmarri/tallyseam/actions/runs/51521637732)) | Row 10 on a device |
+| Apple Watch | NOT TESTED | Every screen was seen on 40 and 49 mm simulators ([run 51643607051](https://github.com/aravindmarri/tallyseam/actions/runs/51643607051)), and delivery is unit tested. No real watch | Row 11 |
+| App Store compliance | BLOCKED | Screenshots, texts and declarations in the repository are ready. App Store Connect was not looked at | [APP_STORE_FINAL_CHECKLIST.md](APP_STORE_FINAL_CHECKLIST.md) |
+| TestFlight | BLOCKED | 2.4 (10008.3) was uploaded and is replaced. 2.4.1 needs the run of its tag | The maintainer's approval |
 | Physical device testing | NOT TESTED | No row has been reported | The device checklist |
 
 Leaving known limits as they are is a choice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

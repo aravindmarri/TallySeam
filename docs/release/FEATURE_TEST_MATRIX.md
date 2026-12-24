@@ -3,7 +3,7 @@
 Every feature of TallySeam 2.4.1, where it opens, what it stores and what checks it. Unit tests are in `TallySeam/Tests`,
 simulator journeys in `TallySeamUITests`.
 
-**The unit tests named here passed in Xcode with the corrections of 2.4.1** ([run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959),
+**The unit tests named here passed in Xcode with the corrections of 2.4.1** ([run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857),
 [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md)). Results of the tests ending in `UITests` are in [PRODUCTION_AUDIT.md](PRODUCTION_AUDIT.md).
 
 **Manual status** describes simulator pictures. *Seen* means they were looked at in 2.2.2 or 2.3, before the new design, and is no evidence for
@@ -45,7 +45,7 @@ Nothing here was tested by hand on an iPhone.
 | Screenshot import | Home; Import | Choose, read, review, save | ScreenshotReviewView | MoneyTransaction, InboxDraft | ScreenshotExtractionTests, ScreenshotReviewTests, ScreenshotImportIntegrationTests | Seen in 2.4.1 | None |
 | Tally Voice | Home; Import; Shortcut | Speak or type, review, save | TallyVoiceView | MoneyTransaction, InboxDraft | VoiceParserTests, VoiceReviewTests, VoiceIntegrationTests, VoiceCaptureControllerTests | First screen seen in 2.4.1; speech: device needed | None |
 | Tally Tap | Shortcuts automation; Settings | Capture, map card, review | TallyTapReviewView, TallyTapSettingsView | Staged captures, InboxDraft | TallyTapStagingTests, TallyTapReviewTests, TallyTapIntegrationTests, PaymentCaptureFlowTests, PaymentCaptureValidationTests | Settings seen in 2.4.1; capture: device needed | UX-06, RA-04 |
-| Statement import | Import | Read, check, match, add, delete | StatementPreviewView, StatementDetailView | ImportedStatement, StatementTransaction, ImportSession | StatementImportTests, StatementLayoutTests, StatementReviewTests, PhaseDImportTests | Review of a statement seen in 2.4.1; matching and saved statement: code only | UX-06, UX-10, PERF-01, PERF-04, RA-05, RA-06, RA-11, RA-16, RA-25 |
+| Statement import | Import | Read, check, match, add, delete | StatementPreviewView, StatementDetailView | ImportedStatement, StatementTransaction, ImportSession | StatementImportTests, StatementLayoutTests, StatementReviewTests, StatementScaleTests, PhaseDImportTests, WholeJourneyUITests | Review of a statement seen in 2.4.1; matching and saved statement: code only | UX-06, UX-10, PERF-01, PERF-04, RA-05, RA-06, RA-11, RA-16, RA-25 |
 | Reconciliation | Import; statement | Confirm, release a match | ReconciliationOverviewView | ReconciliationMatch, MerchantAlias | ReconciliationTests | Code only | None |
 | CSV import | Import; Settings, Backup & Data | Map columns, preview, add | CSVImportView | MoneyTransaction, saved mapping | CSVTests, FuzzTests, ReleaseRegressionTests | Code only | UX-06, UX-10, UX-16, QA-08, QA-09, RA-31 |
 | Learned names | Import, Saved Statements | View, forget one or all | LearnedNamesView | MerchantAlias | FeatureConnectionTests, ReconciliationTests | Code only | None |
@@ -83,9 +83,9 @@ Nothing here was tested by hand on an iPhone.
 | D | Transfer between own accounts, undone | `ReleaseJourneyTests` |
 | E | Card purchase, then the card is paid off | `ReleaseJourneyTests` |
 | F | Expense made a bill, unlinked, linked again | `ReleaseJourneyTests`, `NavigationExperienceUITests` |
-| G | The same payment from a statement and by hand | `StatementReviewTests`, `ReconciliationTests`, `CSVTests` |
+| G | The same payment from a statement and by hand | `StatementReviewTests`, `ReconciliationTests`, `CSVTests`; on screen until it is reconciled: `WholeJourneyUITests` |
 | H | Update from an earlier version | [MIGRATION_VERIFICATION.md](MIGRATION_VERIFICATION.md) |
-| I | Backup, new iPhone, restore | `PhaseEBackupTests`, `FinancialIntegrityTests`, `ReleaseIntegrityTests` |
+| I | Backup, new iPhone, restore | `PhaseEBackupTests`, `FinancialIntegrityTests`, `ReleaseIntegrityTests`; on screen with the file picker: `WholeJourneyUITests` |
 | J | Offline | `InstallReadinessTests` (no request is made); the rest needs an iPhone in Airplane Mode |
 | K | Net worth from stored records | `ReleaseJourneyTests`, `NetWorthOverviewTests` |
 | L | Interrupted entry and receipt | `FinancialInboxIntegrationTests`, `QuickAddObligationTests`; closing the app mid-entry loses the entry |
@@ -96,13 +96,13 @@ Followed through the code and the tests above. **None was played from start to e
 
 | | Person | Result |
 |---|---|---|
-| A | First time | Skip leaves nothing behind. USD whatever the region (RA-28) |
-| B | On a budget | $2,500.00 over 31 days gives $80.64. Paying a bill that was set aside looks like overspending (RA-24) |
+| A | First time | Skip leaves nothing behind. The region's currency: corrected (RA-28) |
+| B | On a budget | $2,500.00 over 31 days gives $80.64. Paying a bill that was set aside no longer looks like overspending: corrected (RA-24) |
 | C | Several cards | A card payment counts once. A return on a statement was read as a purchase: corrected (RA-05) |
 | D | Family | The month could be wrong in another time zone: corrected (RA-02). Opening one's own file from Files was never confirmed |
 | E | Investor | Purchases aren't spending; old prices show their date |
 | F | With debt | Only principal lowers a loan. Paying part of a bill isn't tracked: a known limit |
 | G | Private | Hidden amounts stay hidden in 2.4 pictures. Face ID, widgets and watch need a device |
 | H | Existing customer | No change of the database in 2.4. The update was never tried on a device |
-| I | Accessibility | The largest text has flaws (RA-30). VoiceOver was not tried |
-| J | Ten years of records | Works, but a large statement stops the screen for seconds (RA-25) |
+| I | Accessibility | The largest text was corrected (RA-30). VoiceOver was not tried |
+| J | Ten years of records | Works. A large statement is compared in the background: corrected (RA-25) |

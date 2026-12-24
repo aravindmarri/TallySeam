@@ -4,7 +4,9 @@ _Last updated: 2026-12-24_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-26` runner with Xcode 26.6 pinned, XcodeGen).
 
-## Version 2.4 and the 2.4.1 release audit
+## Version 2.4 and 2.4.1
+
+**2.4.1 is the release candidate. 2.4 (10008.3) must not be released:** it reads a card return as a purchase (RA-05).
 
 | Check | Result |
 |---|---|
@@ -13,11 +15,14 @@ Development happens on Windows. iOS builds and tests run on GitHub Actions (`.gi
 | 2.4: iOS Build and Swift CodeQL on `main` | Cancelled. Swift CodeQL passed on `d5d4808` |
 | 2.4: TestFlight | Run 51505348863 passed the same 2,169 tests on 24 December. **Uploaded as 10008.3**, without the corrections of 2.4.1 |
 | 2.4: screen tests | 8 of 10 chosen ones passed on `79539ed`, before the last corrections. The 2 failures are in the tests. The rest did not run |
-| 2.4.1: simulator compile and tests | **Pass: 2,191 of 2,191** (2,047 XCTest and 144 Swift Testing; [run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)). Widgets, Share extension and Apple Watch app compiled |
+| 2.4.1, first corrections: simulator compile and tests | **Pass: 2,191 of 2,191** (2,047 XCTest and 144 Swift Testing; [run 51518549959](https://github.com/aravindmarri/tallyseam/actions/runs/51518549959)). Widgets, Share extension and Apple Watch app compiled |
 | 2.4.1: XCTest on the oldest iOS of the Macs, 26.2 | Pass: 2,047 of 2,047 (run 51521637732) |
 | 2.4.1: unsigned device archive | **Pass**, all five parts (run 51518549959) |
 | 2.4.1: CodeQL, Swift and workflows | Pass (run 51518552793) |
-| 2.4.1: tests on Linux with stand-ins | 1,903 of 1,912 passed. The 9 others need Apple's frameworks |
+| 2.4.1, final app code: simulator compile and tests | **Pass: 2,238 of 2,238** (2,094 XCTest and 144 Swift Testing; [run 51645976857](https://github.com/aravindmarri/tallyseam/actions/runs/51645976857), commit `62cf193`). Widgets, Share extension and Apple Watch app compiled |
+| 2.4.1, final app code: unsigned device archive | **Pass**, all five parts (same run) |
+| 2.4.1: screen tests on the final code | [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md) |
+| 2.4.1: tests on Linux with stand-ins, during the audit | 1,903 of 1,912 passed. The 9 others need Apple's frameworks |
 | Real iPhone | **Nothing reported.** [release/DEVICE_RELEASE_CHECKLIST.md](release/DEVICE_RELEASE_CHECKLIST.md) |
 
 Findings and decision: [release/PRODUCTION_AUDIT.md](release/PRODUCTION_AUDIT.md), [release/RELEASE_DECISION.md](release/RELEASE_DECISION.md).

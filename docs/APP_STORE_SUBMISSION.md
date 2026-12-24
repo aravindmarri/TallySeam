@@ -166,7 +166,7 @@ Never put the contact details from this step in the repository.
 | iPhone screenshots, 6.9-inch (1320 x 2868) | `appstore/screenshots/en-US/iPhone-6.9/` |
 | iPhone screenshots, 6.3-inch (1206 x 2622) | `appstore/screenshots/en-US/iPhone-6.3/` |
 | iPad screenshots | None: the app is iPhone only |
-| Apple Watch screenshots | From 2.3 on: **Maintainer** adds them on the **Apple Watch** tab, all in one of Apple's sizes ([APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md#6-the-first-release-with-all-five-parts)) |
+| Apple Watch screenshots | `appstore/screenshots/en-US/Apple-Watch/` (410 x 502), on the **Apple Watch** tab |
 | Promotional Text | `appstore/metadata/en-US/promotional_text.txt` |
 | Description | `appstore/metadata/en-US/description.txt` |
 | Keywords | `appstore/metadata/en-US/keywords.txt` |
