@@ -155,6 +155,8 @@ final class WholeJourneyUITests: EntryUITestCase {
         tab.tap()
         settle()
         if app.buttons["Import Backup"].firstMatch.exists { return true }
+        // Still open from the step before, but scrolled to its end.
+        if app.navigationBars["Backup & Data"].exists { return reach(app.buttons["Import Backup"].firstMatch, in: app, down: true) }
         let row = app.buttons["Backup & Data"].firstMatch
         guard reach(row, in: app) else { return false }
         row.tap()
