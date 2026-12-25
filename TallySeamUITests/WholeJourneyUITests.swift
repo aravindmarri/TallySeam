@@ -124,6 +124,13 @@ final class WholeJourneyUITests: EntryUITestCase {
         if !app.buttons["Import Backup"].firstMatch.exists { guard openData(app) else { return } }
         app.buttons["Import Backup"].firstMatch.tap()
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'TallySeam' AND label CONTAINS[c] 'backup'")).firstMatch
+        if !file.waitForExistence(timeout: 10) {
+            // Files can open on its recent files, which don't list the new one yet.
+            let browse = app.buttons["Browse"].firstMatch
+            if browse.exists { browse.tap(); settle(2) }
+            let phone = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'On My iPhone'")).firstMatch
+            if !file.exists, phone.waitForExistence(timeout: 5), phone.isHittable { phone.tap() }
+        }
         guard file.waitForExistence(timeout: 20) else { capture("wj-backup-no-file"); return XCTFail("The file picker doesn't show the backup.") }
         file.tap()
         let open = app.navigationBars["Open Backup"]
