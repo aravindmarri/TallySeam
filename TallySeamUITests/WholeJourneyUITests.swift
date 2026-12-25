@@ -63,8 +63,11 @@ final class WholeJourneyUITests: EntryUITestCase {
         }
         let reconciled = text("Reconciled: every line reviewed and the balance verified", in: app)
         guard reach(reconciled, in: app, down: true) else { capture("wj-statement-not-reconciled"); return }
-        XCTAssertTrue(text("4 of 4 lines reviewed", in: app).exists)
         capture("wj-statement-reconciled")
+        // The count stands above it, and leaves the list of elements while it is off the screen.
+        let count = text("4 of 4 lines reviewed", in: app)
+        for _ in 0..<4 where !count.exists { swipeDown(app) }
+        XCTAssertTrue(count.exists, "Every line is counted.")
     }
 
     // MARK: A backup
@@ -98,7 +101,10 @@ final class WholeJourneyUITests: EntryUITestCase {
         delete.tap()
         let field = app.textFields["DELETE"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        guard replaceText(in: field, with: "DELETE", app: app) else { return }
+        // The empty field shows the word to type, so its value says nothing. The button below is only enabled by the typed word.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard opens.")
+        field.typeText("DELETE")
         let sure = app.buttons.matching(NSPredicate(format: "label == 'Delete All Data'")).allElementsBoundByIndex.last { $0.exists && $0.isEnabled && $0.isHittable }
         guard let sure else { capture("wj-backup-no-delete"); return XCTFail("Delete All Data can't be tapped.") }
         sure.tap()
