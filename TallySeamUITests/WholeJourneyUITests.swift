@@ -104,7 +104,10 @@ final class WholeJourneyUITests: EntryUITestCase {
         // The empty field shows the word to type, so its value says nothing. The button below is only enabled by the typed word.
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard opens.")
-        field.typeText("DELETE")
+        // Return closes the keyboard, which covers the button.
+        field.typeText("DELETE\n")
+        XCTAssertTrue(gone(app.keyboards.firstMatch), "The keyboard closes.")
+        settle()
         let sure = app.buttons.matching(NSPredicate(format: "label == 'Delete All Data'")).allElementsBoundByIndex.last { $0.exists && $0.isEnabled && $0.isHittable }
         guard let sure else { capture("wj-backup-no-delete"); return XCTFail("Delete All Data can't be tapped.") }
         sure.tap()

@@ -324,7 +324,7 @@ jobs:
       LABEL: ${{ matrix.label }}
       # The names people know, also used by the gallery. The iPhone SE has the smallest screen iOS 17 and later run on.
       DEVICE: ${{ fromJSON('{"small":"iPhone SE (3rd generation)","standard":"iPhone 17 Pro","large":"iPhone 17 Pro Max"}')[matrix.label] }}
-      CLASSES: ${{ fromJSON('{"dashboard":"YearDashboardUITests RecordToolsUITests WholeJourneyUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests DesignSystemUITests PersonalizationUITests"}')[matrix.part] }}
+      CLASSES: ${{ fromJSON('{"dashboard":"WholeJourneyUITests YearDashboardUITests RecordToolsUITests","system":"WidgetsUITests ShareUITests SiriEntryUITests","capture":"CardsAndFamilyUITests WatchSettingsUITests SmartCheckInsUITests","looks":"VisualRefinementUITests DesignSystemUITests PersonalizationUITests"}')[matrix.part] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
