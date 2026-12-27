@@ -31,9 +31,9 @@ LOANS AND DEBTS
 - Repayment schedules and extra payment results are estimates from the numbers you enter.
 
 WIDGETS AND APPLE WATCH
-- Home Screen and Lock Screen widgets for your daily allowance and Tally Rings. Control Center buttons on iOS 18 or later.
+- Home Screen and Lock Screen widgets: quick actions, today, daily allowance, Tally Rings, upcoming bills and inbox. Control Center buttons on iOS 18 or later.
 - The Apple Watch app shows today's allowance status, your rings and how many entries wait. Note an expense or income on your wrist and finish it on your iPhone. With complications.
-- Widgets and the watch show no amounts until you turn them on.
+- Four privacy levels, from quick actions only to a few amounts. No amounts until you choose them.
 
 DAILY HABITS
 - Review your day in a few taps, and find drafts and receipts waiting in the Financial Inbox.

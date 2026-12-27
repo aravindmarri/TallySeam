@@ -12,8 +12,9 @@ enum GlanceState: Equatable, Sendable {
     case unavailable
     /// TallySeam hasn't written anything yet, or everything was deleted.
     case notReady
-    /// TallySeam's app lock is on.
-    case locked
+    /// Actions only: the app lock is on and nothing else was chosen for that time, TallySeam can't tell whether it is, or
+    /// the person wants it so. There is nothing here to hide any more, so a widget offers its action instead of a lock.
+    case actionsOnly
     /// What was written is about other days.
     case outOfDate
     /// The glance for that very day.
@@ -24,7 +25,7 @@ enum GlanceState: Equatable, Sendable {
     static func at(_ date: Date, glance: TallyGlance?, isAvailable: Bool, calendar: Calendar) -> GlanceState {
         guard isAvailable else { return .unavailable }
         guard let glance = glance?.applyingPrivacyRules(), !glance.day.isEmpty else { return .notReady }
-        if glance.appLockOn { return .locked }
+        if glance.level == .maximum { return .actionsOnly }
         return glance.on(TallyGlance.dayString(for: date, calendar: calendar)).map(GlanceState.ready) ?? .outOfDate
     }
 }
@@ -41,7 +42,8 @@ struct GlanceTimeline: Equatable, Sendable {
     /// else reloads it.
     var askAgain: Date
 
-    static func plan(glance: TallyGlance?, isAvailable: Bool, now: Date, calendar: Calendar) -> GlanceTimeline {
+    /// `followsTheDay`: also at noon and at six, for the widget whose words follow the time of day.
+    static func plan(glance: TallyGlance?, isAvailable: Bool, now: Date, calendar: Calendar, followsTheDay: Bool = false) -> GlanceTimeline {
         var moments = [Moment(date: now, state: .at(now, glance: glance, isAvailable: isAvailable, calendar: calendar))]
         var midnight = nextMidnight(after: now, calendar: calendar)
         let askAgain = midnight
@@ -51,6 +53,15 @@ struct GlanceTimeline: Equatable, Sendable {
             moments.append(Moment(date: midnight, state: .at(midnight, glance: glance, isAvailable: isAvailable, calendar: calendar)))
             midnight = nextMidnight(after: midnight, calendar: calendar)
         }
+        if followsTheDay {
+            let between = moments.filter(\.state.isReady).flatMap { moment in
+                [DayPart.afternoon, .evening].compactMap { part -> Moment? in
+                    guard let start = part.start(on: moment.date, calendar: calendar), start > moment.date else { return nil }
+                    return Moment(date: start, state: moment.state)
+                }
+            }
+            moments = (moments + between).sorted { $0.date < $1.date }
+        }
         return GlanceTimeline(moments: moments, askAgain: askAgain)
     }
 
@@ -59,6 +70,21 @@ struct GlanceTimeline: Equatable, Sendable {
         let today = calendar.startOfDay(for: date)
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return date.addingTimeInterval(86_400) }
         return calendar.startOfDay(for: tomorrow)
+    }
+}
+
+/// The part of the day a widget speaks to.
+enum DayPart: Int, CaseIterable, Sendable {
+    case morning = 0, afternoon = 12, evening = 18
+
+    init(_ date: Date, calendar: Calendar) {
+        let hour = calendar.component(.hour, from: date)
+        self = hour >= Self.evening.rawValue ? .evening : (hour >= Self.afternoon.rawValue ? .afternoon : .morning)
+    }
+
+    /// nil on a day that has no such hour.
+    func start(on date: Date, calendar: Calendar) -> Date? {
+        calendar.date(bySettingHour: rawValue, minute: 0, second: 0, of: calendar.startOfDay(for: date))
     }
 }
 
@@ -75,8 +101,7 @@ enum GlanceMoney {
 enum GlanceMessage {
     static let allowanceUnavailable = "Can't be worked out now"
     static let openToTryAgain = "Open TallySeam to try again."
-    static let locked = "Locked"
-    static let openToSee = "Open TallySeam to see today."
+    static let staysInside = "What you record stays inside TallySeam."
     static let openToUpdate = "Open TallySeam to update"
     static let openToStart = "Open TallySeam to start"
     static let unavailable = "Not available in this version"
@@ -106,8 +131,17 @@ struct AllowanceFace: Equatable, Sendable {
     var daysLeft: Int?
     /// The part of today's allowance already spent, 0...1. nil unless amounts are shown.
     var spentShare: Double?
+    /// The same in whole tenths, when amounts aren't shown: a bar that doesn't give the amount away.
+    var spentTenths: Int?
+    /// This month's budget, for the sizes that have room for it.
+    var budget: BudgetFace?
     /// What VoiceOver reads. It has an amount only when `amount` has.
     var spoken: String
+
+    /// How much of a bar is filled.
+    var barShare: Double? { spentShare ?? spentTenths.map { Double($0) / 10 } }
+    /// What VoiceOver reads where the budget is drawn too.
+    var spokenWithBudget: String { [spoken, budget?.spoken].compactMap { $0 }.joined(separator: ". ") }
 
     /// `isCovered`: iOS is showing the widget to someone who hasn't unlocked the iPhone, and the person chose to hide
     /// what is sensitive then.
@@ -119,9 +153,12 @@ struct AllowanceFace: Equatable, Sendable {
         switch state {
         case .unavailable: self = message("exclamationmark.circle", GlanceMessage.unavailable)
         case .notReady: self = message("arrow.up.forward.app", GlanceMessage.openToStart)
-        case .locked: self = message("lock.fill", GlanceMessage.locked, "TallySeam is locked", GlanceMessage.openToSee)
+        case .actionsOnly: self = message(Self.symbol, "Open Daily Allowance", nil, GlanceMessage.staysInside)
         case .outOfDate: self = message("arrow.clockwise", GlanceMessage.openToUpdate)
         case .ready where isCovered: self = message("eye.slash", GlanceMessage.whileLocked)
+        case .ready(let glance) where !glance.showsStatus:
+            self = message(Self.symbol, "See today's allowance", "Open Daily Allowance", glance.daysLeftInMonth.map(Self.daysText))
+            daysLeft = glance.daysLeftInMonth
         case .ready(let glance) where glance.allowanceUnavailable == true:
             self = message("exclamationmark.arrow.triangle.2.circlepath", GlanceMessage.allowanceUnavailable, "Not available now",
                            GlanceMessage.openToTryAgain)
@@ -131,11 +168,13 @@ struct AllowanceFace: Equatable, Sendable {
                 return
             }
             self = Self.measured(allowance, amountsShown: glance.amountsShown)
+            budget = glance.budget.map { BudgetFace($0, amountsShown: glance.amountsShown) }
         }
     }
 
     private init(tone: Tone = .quiet, stateSymbol: String, amount: String? = nil, headline: String, short: String, detail: String? = nil,
-                 perDay: String? = nil, daysLeft: Int? = nil, spentShare: Double? = nil, spoken: String) {
+                 perDay: String? = nil, daysLeft: Int? = nil, spentShare: Double? = nil, spentTenths: Int? = nil, spoken: String) {
+        self.spentTenths = spentTenths
         self.daysLeft = daysLeft
         self.tone = tone
         self.stateSymbol = stateSymbol
@@ -148,8 +187,14 @@ struct AllowanceFace: Equatable, Sendable {
         self.spoken = spoken
     }
 
+    static func daysText(_ days: Int) -> String { days == 1 ? "Last day of the month" : "\(days) days left this month" }
+
+    /// Said once most of today's allowance is spent, and once all of it is. The rest of the day is still within it.
+    static let gettingClose = "Getting close to today's limit", reached = "Today's allowance has been reached"
+    static let closeTenths = 8
+
     private static func measured(_ a: TallyGlance.Allowance, amountsShown: Bool) -> AllowanceFace {
-        let days = a.daysLeft == 1 ? "Last day of the month" : "\(a.daysLeft) days left this month"
+        let days = daysText(a.daysLeft)
         let tone: Tone = switch a.status {
         case "overToday": .overToday
         case "budgetUsedUp": .budgetUsedUp
@@ -162,7 +207,12 @@ struct AllowanceFace: Equatable, Sendable {
         let words: (headline: String, short: String, symbol: String) = switch tone {
         case .overToday: ("Over today's allowance", amount.map { "\($0) over today" } ?? "Over today's allowance", "exclamationmark.circle.fill")
         case .budgetUsedUp: ("Budget used up", "Budget used up", "exclamationmark.triangle.fill")
-        default: (amount == nil ? "On track today" : "Left to spend today", amount.map { "\($0) left today" } ?? "On track today", "checkmark.circle.fill")
+        default: switch (amount, a.spentTenths ?? 0) {
+            case (let amount?, _): ("Left to spend today", "\(amount) left today", "checkmark.circle.fill")
+            case (nil, 10...): (reached, "Today's limit reached", "equal.circle.fill")
+            case (nil, closeTenths...): (gettingClose, "Close to today's limit", "exclamationmark.circle")
+            default: ("On track today", "On track today", "checkmark.circle.fill")
+            }
         }
         let perDay = tone == .budgetUsedUp ? nil : daily.map { "\(GlanceMoney.text($0.magnitude, a.currencyCode)) a day" }
         var share: Double?
@@ -172,6 +222,7 @@ struct AllowanceFace: Equatable, Sendable {
         let spokenAmount = tone == .budgetUsedUp ? nil : amount
         return AllowanceFace(tone: tone, stateSymbol: words.symbol, amount: amount, headline: words.headline, short: words.short, detail: days,
                              perDay: perDay, daysLeft: a.daysLeft, spentShare: share,
+                             spentTenths: amount == nil && tone != .budgetUsedUp ? a.spentTenths.map { min(10, max(0, $0)) } : nil,
                              spoken: [title, [spokenAmount, words.headline.lowercasedFirst(if: spokenAmount != nil)].compactMap { $0 }.joined(separator: " "),
                                       perDay, days].compactMap { $0 }.joined(separator: ". "))
     }
@@ -179,7 +230,36 @@ struct AllowanceFace: Equatable, Sendable {
     /// For the widget gallery before TallySeam has anything to show: no amount, as widgets are until the person turns
     /// amounts on.
     static let sampleAllowance = TallyGlance.Allowance(currencyCode: "USD", status: "onTrack", daysLeft: 12, leftTodayMinorUnits: nil,
-                                                       dailyAllowanceMinorUnits: nil)
+                                                       dailyAllowanceMinorUnits: nil, spentTenths: 4)
+}
+
+/// This month's overall budget in words, with its amount only when amounts are shown.
+struct BudgetFace: Equatable, Sendable {
+    static let title = "This month's budget"
+
+    var headline: String
+    /// Beside the words, so it never depends on a colour.
+    var symbol: String
+    /// nil unless amounts are shown.
+    var amount: String?
+    /// 0...10
+    var tenths: Int
+    var needsAttention: Bool
+    var spoken: String
+
+    init(_ budget: TallyGlance.BudgetState, amountsShown: Bool) {
+        tenths = min(10, max(0, budget.spentTenths))
+        needsAttention = budget.isOver
+        amount = amountsShown ? budget.leftMinorUnits.map { GlanceMoney.text($0.magnitude, budget.currencyCode) } : nil
+        if budget.isOver {
+            headline = amount == nil ? "Your budget needs attention" : "over this month's budget"
+            symbol = "exclamationmark.triangle.fill"
+        } else {
+            headline = amount == nil ? (tenths >= 9 ? "Most of this month's budget is used" : "Within this month's budget") : "left in this month's budget"
+            symbol = "calendar"
+        }
+        spoken = [amount, headline].compactMap { $0 }.joined(separator: " ")
+    }
 }
 
 private extension String {
@@ -210,7 +290,7 @@ struct RingsFace: Equatable, Sendable {
     var detail: String?
     var spoken: String
 
-    init(_ state: GlanceState) {
+    init(_ state: GlanceState, isCovered: Bool = false) {
         func message(_ symbol: String, _ headline: String, _ short: String? = nil, _ detail: String? = nil) -> RingsFace {
             RingsFace(stateSymbol: symbol, headline: headline, short: short ?? headline, detail: detail,
                       spoken: [Self.title, headline, detail].compactMap { $0 }.joined(separator: ". "))
@@ -218,8 +298,10 @@ struct RingsFace: Equatable, Sendable {
         switch state {
         case .unavailable: self = message("exclamationmark.circle", GlanceMessage.unavailable)
         case .notReady: self = message("circle.dashed", GlanceMessage.openToStart)
-        case .locked: self = message("lock.fill", GlanceMessage.locked, "TallySeam is locked", GlanceMessage.openToSee)
+        case .actionsOnly: self = message(Self.symbol, "Open Tally Rings", nil, GlanceMessage.staysInside)
         case .outOfDate: self = message("arrow.clockwise", GlanceMessage.openToUpdate)
+        case .ready where isCovered: self = message("eye.slash", GlanceMessage.whileLocked)
+        case .ready(let glance) where glance.hides(.progress): self = message(Self.symbol, "Open Tally Rings", nil, GlanceMessage.staysInside)
         case .ready(let glance):
             let rings = Array(glance.rings.prefix(3))
             guard rings.contains(where: { $0.total != nil }) else {
@@ -261,6 +343,8 @@ extension TallyGlance {
     /// An example for the widget gallery. Made up, without an amount.
     static func sample(now: Date, calendar: Calendar) -> TallyGlance {
         TallyGlance(generatedAt: now, day: dayString(for: now, calendar: calendar), appLockOn: false, amountsShown: false,
-                    allowance: AllowanceFace.sampleAllowance, rings: RingsFace.sampleRings, inboxCount: nil)
+                    allowance: AllowanceFace.sampleAllowance, rings: RingsFace.sampleRings, inboxCount: 3,
+                    review: Review(state: .open, streak: 4), outlook: Outlook(billsDue: 2, billsLate: 0, nextDueInDays: 3, renewals: 1, statementExpected: false),
+                    budget: BudgetState(spentTenths: 5, isOver: false, currencyCode: "USD"))
     }
 }

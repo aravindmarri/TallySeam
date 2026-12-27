@@ -63,8 +63,11 @@ final class WholeJourneyUITests: EntryUITestCase {
         }
         let reconciled = text("Reconciled: every line reviewed and the balance verified", in: app)
         guard reach(reconciled, in: app, down: true) else { capture("wj-statement-not-reconciled"); return }
-        XCTAssertTrue(text("4 of 4 lines reviewed", in: app).exists)
         capture("wj-statement-reconciled")
+        // The count stands above it, and leaves the list of elements while it is off the screen.
+        let count = text("4 of 4 lines reviewed", in: app)
+        for _ in 0..<4 where !count.exists { swipeDown(app) }
+        XCTAssertTrue(count.exists, "Every line is counted.")
     }
 
     // MARK: A backup
@@ -98,7 +101,13 @@ final class WholeJourneyUITests: EntryUITestCase {
         delete.tap()
         let field = app.textFields["DELETE"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        guard replaceText(in: field, with: "DELETE", app: app) else { return }
+        // The empty field shows the word to type, so its value says nothing. The button below is only enabled by the typed word.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard opens.")
+        // Return closes the keyboard, which covers the button.
+        field.typeText("DELETE\n")
+        XCTAssertTrue(gone(app.keyboards.firstMatch), "The keyboard closes.")
+        settle()
         let sure = app.buttons.matching(NSPredicate(format: "label == 'Delete All Data'")).allElementsBoundByIndex.last { $0.exists && $0.isEnabled && $0.isHittable }
         guard let sure else { capture("wj-backup-no-delete"); return XCTFail("Delete All Data can't be tapped.") }
         sure.tap()
@@ -115,6 +124,13 @@ final class WholeJourneyUITests: EntryUITestCase {
         if !app.buttons["Import Backup"].firstMatch.exists { guard openData(app) else { return } }
         app.buttons["Import Backup"].firstMatch.tap()
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'TallySeam' AND label CONTAINS[c] 'backup'")).firstMatch
+        if !file.waitForExistence(timeout: 10) {
+            // Files can open on its recent files, which don't list the new one yet.
+            let browse = app.buttons["Browse"].firstMatch
+            if browse.exists { browse.tap(); settle(2) }
+            let phone = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'On My iPhone'")).firstMatch
+            if !file.exists, phone.waitForExistence(timeout: 5), phone.isHittable { phone.tap() }
+        }
         guard file.waitForExistence(timeout: 20) else { capture("wj-backup-no-file"); return XCTFail("The file picker doesn't show the backup.") }
         file.tap()
         let open = app.navigationBars["Open Backup"]
@@ -146,6 +162,8 @@ final class WholeJourneyUITests: EntryUITestCase {
         tab.tap()
         settle()
         if app.buttons["Import Backup"].firstMatch.exists { return true }
+        // Still open from the step before, but scrolled to its end.
+        if app.navigationBars["Backup & Data"].exists { return reach(app.buttons["Import Backup"].firstMatch, in: app, down: true) }
         let row = app.buttons["Backup & Data"].firstMatch
         guard reach(row, in: app) else { return false }
         row.tap()

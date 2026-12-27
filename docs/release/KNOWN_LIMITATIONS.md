@@ -48,9 +48,9 @@ None loses data. Where the person could be surprised, the app says so.
 - **Nothing here has been tried on a physical iPhone or Apple Watch.** What only a device can show is in section 28 of
   [DEVICE_ACCEPTANCE_TESTS.md](../DEVICE_ACCEPTANCE_TESTS.md).
 - Widgets and the watch know what TallySeam last told them. They move on by themselves for two days after TallySeam was last
-  open, then ask to open it. iOS decides when a widget is drawn again.
-- Widgets and the watch hide amounts while Hide Income, Hide Net Worth or the background choice is on, even with their own
-  Show Amounts switch on. A watch that is out of reach learns of it when it is back.
+  open, then ask to open it. iOS decides when a widget is drawn again, so an old picture can stay for a moment after a stricter choice.
+- Widgets and the watch hide amounts while Hide Income, Hide Net Worth or the background choice is on, even with Show
+  Amounts chosen for them. With the app lock on they never show an amount. A watch that is out of reach learns of it when it is back.
 - Control Center buttons need iOS 18. On iOS 17 the shortcuts do the same.
 - A share extension can't open its app. After sharing, the person opens TallySeam.
 - Shared files are images, PDF, CSV and text. Excel, OFX and ZIP files aren't offered. A file that isn't reviewed is deleted after

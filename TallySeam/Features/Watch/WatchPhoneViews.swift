@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 // The iPhone side of TallySeam on Apple Watch. Captures from the watch become drafts only here, inside the app lock.
@@ -50,7 +51,8 @@ struct AppleWatchSettingsView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss
     @AppStorage(WatchPreferences.pausedKey) private var paused = false
-    @AppStorage(WatchPreferences.showAmountsKey) private var showAmounts = false
+    @Query private var settings: [AppSettings]
+    @State private var choices = 0
     @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
     @AppStorage(DisplayPrivacy.hideNetWorthKey) private var hidesNetWorth = false
     @AppStorage(DisplayPrivacy.hideInBackgroundKey) private var hidesInBackground = false
@@ -65,9 +67,15 @@ struct AppleWatchSettingsView: View {
         return WatchBridge.shared.status(isPaused: paused)
     }
 
+    private var privacy: GlancePrivacyState {
+        GlancePrivacyState(scope: .watch, settings: settings.first, app: app, hidesAmountsInApp: hidesIncome || hidesNetWorth || hidesInBackground,
+                           revision: choices)
+    }
+
     private var waiting: Int { WatchCaptureCenter.shared.waitingCount }
 
     var body: some View {
+        let privacy = privacy
         BrandForm {
             Section {
                 WatchStatusRow(status: status)
@@ -84,23 +92,30 @@ struct AppleWatchSettingsView: View {
             Section {
                 Toggle("Share with Apple Watch", isOn: Binding(get: { !paused }, set: { on in withMotion(.expand) { paused = !on } }))
                     .accessibilityIdentifier("watch.share")
-                if !paused {
-                    Toggle("Show Amounts on Apple Watch", isOn: $showAmounts).accessibilityIdentifier("watch.showAmounts")
-                }
-            } header: {
-                Text("What Your Watch Shows")
             } footer: {
-                Text(sharingText)
+                if paused { Text("Your watch forgets what TallySeam sent it. Payments you note on the watch still arrive in the Financial Inbox.") }
+            }
+            if !paused {
+                Section {
+                    PrivacyLevelRows(scope: .watch, state: privacy)
+                } header: {
+                    Text("Apple Watch Privacy")
+                } footer: {
+                    Text("For TallySeam on your watch and its complications. The widgets on your iPhone have a choice of their own. The small pictures are examples.")
+                }
+                if privacy.privacy.level > .maximum {
+                    Section("Show on Your Watch") { PrivacyDetailToggles(scope: .watch, state: privacy) }
+                }
             }
             Section("On Your Watch") {
-                step("circle.hexagongrid", "Today", "Your Daily Allowance status, Tally Rings and how many entries wait in the Financial Inbox.")
+                step("circle.hexagongrid", "Today", "As much as you chose above: today's review, Tally Rings, what waits in the Financial Inbox, and how your Daily Allowance is going.")
                 step("plus.circle", "Quick Capture", "Add an expense or income with the keypad, say what it was for, and send it. It waits in the Financial Inbox until you finish it. The watch never records a transaction.")
-                step("watchface.applewatch.case", "Complications", "Touch and hold your watch face, tap Edit, and choose Daily Allowance or Tally Rings from TallySeam.")
+                step("watchface.applewatch.case", "Complications", "Touch and hold your watch face, tap Edit, and choose one from TallySeam: Quick Expense, Quick Income, Today, Daily Allowance or Tally Rings.")
             }
             Section("Privacy") {
                 step("lock.shield", "Straight to your watch", "iPhone and Apple Watch exchange this directly through Apple's own connection. TallySeam has no server and no account.")
                 step("eye.slash", "Never on your watch", "Merchants, accounts, balances, transactions and your database stay on this iPhone.")
-                step("lock", "With app lock on", "Your watch learns only that TallySeam is locked, and which currency the keypad uses. You can still send a payment to the inbox.")
+                step("lock", "With app lock on", "Until you choose more above, your watch learns only that, and which currency the keypad uses. It never gets an amount then. You can still send a payment to the inbox.")
                 step("trash", "Delete All Data", "Also clears what this iPhone keeps from your watch. Your watch forgets its copy the next time it connects.")
             }
         }
@@ -111,19 +126,8 @@ struct AppleWatchSettingsView: View {
             if showsDoneButton { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .onChange(of: paused) { _, _ in TallyGlanceWriter.refresh(app: app) }
-        .onChange(of: showAmounts) { _, _ in TallyGlanceWriter.refresh(app: app) }
-    }
-
-    private var sharingText: String {
-        if paused { return "Your watch forgets what TallySeam sent it. Payments you note on the watch still arrive in the Financial Inbox." }
-        switch WidgetAmounts(showAmounts: showAmounts, hidesIncome: hidesIncome, hidesNetWorth: hidesNetWorth, hidesInBackground: hidesInBackground) {
-        case .shown:
-            return "Your watch shows today's allowance with amounts. Anyone who can see your watch can see them. Complications follow the same choice."
-        case .hiddenByPrivacyOptions:
-            return "Your watch shows no amounts while you hide amounts in Settings > Privacy Options."
-        case .off:
-            return "Your watch shows states and counts, without amounts."
-        }
+        // `GlanceRefresh` sends the watch its new copy.
+        .glancePrivacyChanges($choices)
     }
 
     private var setupSection: some View {

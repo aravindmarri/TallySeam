@@ -10,24 +10,26 @@ the simulator needs none of them. Nothing here has been tried on a physical Appl
 
 | Screen | Shows or does |
 |---|---|
-| Today | Daily Allowance status and days left, Tally Rings, how many entries wait in the Financial Inbox. The amount left today only with "Show Amounts on Apple Watch". When there is nothing it may show, it says why: nothing sent yet, app lock on, or figures from an earlier day |
+| Today | As much as the watch's own privacy level allows: today's review, Tally Rings, how many entries wait in the Financial Inbox, how the Daily Allowance is going, and the amount left today. With actions only, the two buttons to note a payment. It says so when nothing was sent yet or the figures are from an earlier day |
 | Expense, Income | A keypad with the currency's own decimals, then what it was for (dictation, Scribble or keyboard), then Send to iPhone |
 | After sending | What really became of it: waiting for the iPhone, sent, on the iPhone, in the Financial Inbox, or couldn't be sent. Try Again when it helps |
 | Sent | Every payment that isn't confirmed yet, and for a while the ones that are. Send Again, Remove |
-| Complications | Daily Allowance and Tally Rings on watch faces and in the Smart Stack (`SharedUI/`) |
+| Complications | Quick Expense and Quick Income (they open the keypad and show nothing about the person), Today, Daily Allowance and Tally Rings, on watch faces and in the Smart Stack (`SharedUI/`) |
 
 On the iPhone: **Settings > Apple Watch**, always there. It shows whether a watch is paired, whether TallySeam is
-installed on it and when it was last updated, how to install it, "Share with Apple Watch", "Show Amounts on Apple Watch"
-and what stays private. The Financial Inbox's Add menu leads to the same screen ("Add from Apple Watch").
+installed on it and when it was last updated, how to install it, "Share with Apple Watch", the
+privacy level for the watch and what stays private. The Financial Inbox's Add menu leads to the same screen ("Add from Apple Watch").
 
 ## Rules
 
 - **Nothing on the watch records a transaction.** A payment becomes one unfinished entry in the Financial Inbox, saved
   only while TallySeam is open and unlocked (the same gate as Tally Tap). The user finishes it on the iPhone.
 - The watch holds the latest privacy-filtered glance (the one widgets get): no merchant, title, note, account, category,
-  transaction or database. With TallySeam's app lock on it holds only that fact and the keypad's currency. Amounts are
-  off by default, privacy-sensitive, and gone from the screen when the wrist is down. While amounts are hidden in
-  Settings > Privacy Options, the watch and its complications get none either, whatever its switch says.
+  transaction or database. It has a privacy level of its own, with the same
+  four steps and rules as the widgets ([WIDGETS_SETUP.md](WIDGETS_SETUP.md)), and starts without anything about money. With TallySeam's
+  app lock on it holds only that fact and the keypad's currency until the person chooses more for that time, and never an amount.
+  The iPhone leaves out what isn't allowed before it sends. Amounts are privacy-sensitive, and gone from the screen when the wrist is down. While amounts are hidden in
+  Settings > Privacy Options, the watch and its complications get none either, whatever was chosen for it.
 - WatchConnectivity carries everything directly between the paired devices. No server.
 
 ## How a payment travels
@@ -54,7 +56,7 @@ and what stays private. The Financial Inbox's Add menu leads to the same screen 
 | The inbox is full | It waits on the iPhone, and Settings > Apple Watch says so |
 | An amount has more decimals than its currency | Never rounded: it goes into the draft's notes |
 
-**Delete All Data** removes the waiting files, the list and both choices, and tells the watch to forget everything it has
+**Delete All Data** removes the waiting files, the list and the choices for the watch, and tells the watch to forget everything it has
 from before that moment. The word (a date, nothing else) goes along with everything the watch is sent later, so a watch
 that was out of reach still learns of it, and anything noted before it is refused.
 
@@ -74,8 +76,8 @@ this:
 ## Pictures without a watch
 
 A Debug build opens in one state with made-up figures: `--tallyseam-watch-demo=home`, `home-dark-hidden`, `home-over`,
-`locked`, `empty`, `stale`, `keypad`, `capture-expense`, `capture-income`, `sent`, `waiting`, `failed`, `pending` or
-`complications` (`TallySeamWatch/WatchDemo.swift`; not in a Release build). `tools/ci_watch_screens.sh` takes a picture of
+`home-progress`, `locked` (actions only), `empty`, `stale`, `keypad`, `capture-expense`, `capture-income`, `sent`, `waiting`, `failed`, `pending`,
+`complications` or `complications-private` (`TallySeamWatch/WatchDemo.swift`; not in a Release build). `tools/ci_watch_screens.sh` takes a picture of
 each on a small and a large simulator. The complications' picture shows their views on one screen, not on a watch face.
 `TallySeamUITests/WatchSettingsUITests.swift` takes the pictures of the iPhone's screen.
 

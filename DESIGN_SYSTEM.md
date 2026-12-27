@@ -197,7 +197,21 @@ One stitched panel on a screen. Never on a card, a button, a field or a row. A w
 - Hiding one amount also hides what it could be worked out from.
 - The privacy cover goes up when TallySeam stops being active, before iOS takes its picture for the app switcher. It comes
   down only after the screen underneath has been drawn with its amounts hidden.
-- A setting that can't be read is not "off". The app stays closed, and widgets and the watch show no amounts.
+- A setting that can't be read is not "off". The app stays closed, and widgets and the watch offer actions only.
+
+## Widgets
+
+The views are in `SharedUI/`, the words in `Shared/GlanceFaces.swift` and `Shared/ActionFaces.swift`.
+
+- **A widget is never a closed door.** When it may show nothing it offers its action, with a drawn emblem. It doesn't say "Locked".
+- **One state, one action.** The headline says how things are, the button what to do. Medium and large widgets have buttons of at least
+  44 points; a small widget is one button as a whole.
+- **Never by colour alone.** Every state has words and its own symbol. On a tinted Home Screen and on the Lock Screen iOS chooses the
+  colours, so nothing may depend on ours.
+- **What isn't known isn't good news.** Without a budget or readable records, a widget says so. It never says "on track" then.
+- **The seam** is a straight line between today and the month on the large Daily Allowance, and a stitched edge on an emblem. No other
+  decoration, and no animation but the system's.
+- **Without amounts a bar moves in tenths**, so nobody can measure an amount from it.
 
 ## Accessibility
 

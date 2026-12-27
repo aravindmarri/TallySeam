@@ -1,107 +1,85 @@
 import SwiftUI
 import WidgetKit
 
-// Momentum Phases 12 and 16: TallySeam's widgets, shared by the iPhone widget extension (Home Screen and Lock Screen),
-// the Apple Watch widget extension (complications) and the previews in Settings > Widgets. SwiftUI and WidgetKit only.
+// Momentum Phases 12 and 16: what TallySeam's widgets are made of, shared by the iPhone widget extension (Home Screen and
+// Lock Screen), the Apple Watch widget extension (complications) and the previews in Settings. SwiftUI and WidgetKit only.
+// Which widgets there are is in TallySeamWidgets/ and TallySeamWatchWidgets/.
 //
 // They read only `TallyGlance` (Shared/TallyGlance.swift) from the App Group container of their own device, and apply
-// its privacy rules again on reading. They never open the database, never see a transaction, merchant or account, and
-// show "Locked" while TallySeam's app lock is on. Amounts appear only when the user has turned them on in TallySeam,
-// and are marked privacy-sensitive so the system can hide them on a locked device.
+// its privacy rules again on reading. They never open the database and never see a transaction, merchant or account. A
+// glance holds only what its privacy level allows, so a widget has nothing to hide: without permission it offers its action.
+// Amounts are also marked privacy-sensitive, so the system can cover them on a locked device.
 //
-// What they say is decided in Shared/GlanceFaces.swift. How it looks is in AllowanceGlanceView and RingsGlanceView, which
-// take everything as a value, so a preview draws exactly what the widget draws.
+// What they say is decided in Shared/GlanceFaces.swift and Shared/ActionFaces.swift. How it looks is in the views beside this
+// file, which take everything as a value, so a preview draws exactly what the widget draws.
 
-// MARK: Timeline
+// MARK: One moment of a widget
 
 struct GlanceEntry: TimelineEntry {
     let date: Date
     let state: GlanceState
-}
+    /// The same with what the Lock Screen may show, for StandBy: a Home Screen widget is seen there on a locked iPhone.
+    let lockedState: GlanceState
+    /// What a Quick Action widget does.
+    let action: WidgetAction
 
-struct GlanceProvider: TimelineProvider {
-    func placeholder(in context: Context) -> GlanceEntry { Self.sample }
-
-    /// The widget gallery shows an example until there is something of the person's own to show.
-    func getSnapshot(in context: Context, completion: @escaping (GlanceEntry) -> Void) {
-        let now = Date.now
-        let store = TallyGlanceStore()
-        let state = GlanceState.at(now, glance: store.read(), isAvailable: store.isAvailable, calendar: .current)
-        completion(context.isPreview && !state.isReady ? Self.sample : GlanceEntry(date: now, state: state))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<GlanceEntry>) -> Void) {
-        let store = TallyGlanceStore()
-        let plan = GlanceTimeline.plan(glance: store.read(), isAvailable: store.isAvailable, now: .now, calendar: .current)
-        completion(Timeline(entries: plan.moments.map { GlanceEntry(date: $0.date, state: $0.state) }, policy: .after(plan.askAgain)))
-    }
-
-    private static var sample: GlanceEntry { GlanceEntry(date: .now, state: .ready(.sample(now: .now, calendar: .current))) }
-}
-
-// MARK: Widgets
-
-struct DailyAllowanceWidget: Widget {
-    static let kind = "TallySeamDailyAllowance"
-
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: GlanceProvider()) { entry in
-            DailyAllowanceWidgetView(entry: entry)
-                .glanceBackground()
-                .opens(.allowance)
+    /// Every moment of a widget, with only what may be shown in its place.
+    static func timeline(_ glance: TallyGlance?, isAvailable: Bool, limitedTo cap: WidgetPrivacyLevel = .amounts, onLockScreen: Bool,
+                         action: WidgetAction? = nil, followsTheDay: Bool = false, now: Date = .now, calendar: Calendar = .current) -> Timeline<GlanceEntry> {
+        let shown = glance?.forWidget(limitedTo: cap, onLockScreen: onLockScreen), locked = glance?.forWidget(limitedTo: cap, onLockScreen: true)
+        let plan = GlanceTimeline.plan(glance: shown, isAvailable: isAvailable, now: now, calendar: calendar, followsTheDay: followsTheDay)
+        let entries = plan.moments.map { moment in
+            GlanceEntry(date: moment.date, state: moment.state, lockedState: .at(moment.date, glance: locked, isAvailable: isAvailable, calendar: calendar),
+                        action: action ?? .chosen(in: glance))
         }
-        .configurationDisplayName("Daily Allowance")
-        .description("What's left to spend today within your monthly budget.")
+        return Timeline(entries: entries, policy: .after(plan.askAgain))
+    }
+
+    /// For the widget gallery before there is something of the person's own to show, and while a widget loads.
+    static func sample(action: WidgetAction? = nil) -> GlanceEntry {
+        let state = GlanceState.ready(.sample(now: .now, calendar: .current))
+        return GlanceEntry(date: .now, state: state, lockedState: .actionsOnly, action: action ?? .standard)
+    }
+}
+
+/// Draws one entry: chooses the colours, the shape and, in StandBy, the state for a locked iPhone.
+struct GlanceWidgetView<Content: View>: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.redactionReasons) private var redaction
+    #if !os(watchOS)
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    @Environment(\.widgetRenderingMode) private var mode
+    #endif
+    let entry: GlanceEntry
+    @ViewBuilder let content: (GlanceSurface) -> Content
+
+    var body: some View {
+        SystemPalette { palette in
+            content(GlanceSurface(state: state, date: entry.date, action: entry.action, layout: GlanceLayout(family), palette: palette,
+                                  isCovered: redaction.contains(.privacy), isPlaceholder: redaction.contains(.placeholder)))
+        }
+        .glanceBackground()
+    }
+
+    private var state: GlanceState {
         #if os(watchOS)
-        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .accessoryCorner])
+        entry.state
         #else
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+        // Without its background a widget is in StandBy, or on a tinted or clear Home Screen, where it is accented.
+        !GlanceLayout(family).isAccessory && !showsBackground && mode != .accented ? entry.lockedState : entry.state
         #endif
     }
 }
 
-struct TallyRingsWidget: Widget {
-    static let kind = "TallySeamRings"
-
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: GlanceProvider()) { entry in
-            TallyRingsWidgetView(entry: entry)
-                .glanceBackground()
-                .opens(.rings)
-        }
-        .configurationDisplayName("Tally Rings")
-        .description("This week's reviewed days, statements and balance check-ins.")
-        #if os(watchOS)
-        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
-        #else
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
-        #endif
-    }
-}
-
-struct DailyAllowanceWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.redactionReasons) private var redaction
-    let entry: GlanceEntry
-
-    var body: some View {
-        SystemPalette { palette in
-            AllowanceGlanceView(face: AllowanceFace(entry.state, isCovered: redaction.contains(.privacy)), layout: GlanceLayout(family), palette: palette,
-                                isPlaceholder: redaction.contains(.placeholder))
-        }
-    }
-}
-
-struct TallyRingsWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.redactionReasons) private var redaction
-    let entry: GlanceEntry
-
-    var body: some View {
-        SystemPalette { palette in
-            RingsGlanceView(face: RingsFace(entry.state), layout: GlanceLayout(family), palette: palette, isPlaceholder: redaction.contains(.placeholder))
-        }
-    }
+/// Everything a widget's view is told.
+struct GlanceSurface {
+    var state: GlanceState
+    var date: Date
+    var action: WidgetAction
+    var layout: GlanceLayout
+    var palette: WidgetPalette
+    var isCovered = false
+    var isPlaceholder = false
 }
 
 /// The colours for where the widget is right now.
@@ -130,23 +108,21 @@ private struct GlanceBackground: ViewModifier {
 
 private extension View {
     func glanceBackground() -> some View { modifier(GlanceBackground()) }
-
-    /// On iPhone a tap opens the widget's own screen. A complication opens the watch app.
-    @ViewBuilder
-    func opens(_ link: WidgetLink) -> some View {
-        #if os(watchOS)
-        self
-        #else
-        widgetURL(link.url)
-        #endif
-    }
 }
 
 // MARK: Shared pieces
 
 /// The shapes a glance is drawn in.
 enum GlanceLayout: Sendable {
-    case small, medium, rectangular, circular, inline, corner
+    case small, medium, large, rectangular, circular, inline, corner
+
+    /// On the Lock Screen or a watch face.
+    var isAccessory: Bool {
+        switch self {
+        case .small, .medium, .large: false
+        case .rectangular, .circular, .inline, .corner: true
+        }
+    }
 
     init(_ family: WidgetFamily) {
         switch family {
@@ -157,6 +133,7 @@ enum GlanceLayout: Sendable {
         case .accessoryCorner: self = .corner
         #else
         case .systemMedium: self = .medium
+        case .systemLarge: self = .large
         #endif
         default: self = .small
         }
@@ -187,6 +164,9 @@ struct WidgetPalette: Equatable, Sendable {
     var text: Color { isFullColor ? pick((28, 51, 46), (246, 242, 232), (10, 26, 22), (255, 255, 255)) : .primary }
     var secondary: Color { isFullColor ? pick((80, 102, 95), (193, 206, 199), (52, 72, 66), (222, 232, 227)) : .secondary }
     var brand: Color { isFullColor ? pick((23, 78, 67), (135, 221, 194), (12, 58, 49), (166, 238, 214)) : .primary }
+    /// A filled button and what is written on it.
+    var brandFill: Color { isFullColor ? pick((23, 78, 67), (135, 221, 194), (12, 58, 49), (166, 238, 214)) : .primary.opacity(0.2) }
+    var onBrand: Color { isFullColor ? pick((255, 255, 255), (10, 34, 29)) : .primary }
     var income: Color { isFullColor ? pick((23, 107, 73), (105, 213, 162), (12, 80, 52), (140, 232, 186)) : .primary }
     var warning: Color { isFullColor ? pick((138, 84, 0), (240, 184, 96), (106, 62, 0), (255, 208, 134)) : .primary }
     var expense: Color { isFullColor ? pick((163, 60, 38), (255, 148, 125), (128, 40, 22), (255, 180, 162)) : .primary }
@@ -259,7 +239,27 @@ struct WidgetTitle: View {
     }
 }
 
-/// A state without figures: locked, out of date, nothing yet.
+/// A symbol on a small patch of cloth with a stitched edge, for what stands without figures.
+struct WidgetEmblem: View {
+    let symbol: String
+    let palette: WidgetPalette
+    var size: CGFloat = 38
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.45, weight: .semibold))
+            .foregroundStyle(palette.brand)
+            .widgetAccentable()
+            .frame(width: size, height: size)
+            .background(palette.panel, in: Circle())
+            .overlay {
+                Circle().inset(by: 3).stroke(palette.coral, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [3.5, 3.5]))
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A state without figures: an action, out of date, nothing yet.
 struct WidgetMessage: View {
     let symbol: String
     let headline: String
@@ -275,10 +275,28 @@ struct WidgetMessage: View {
     }
 
     private func words(_ detail: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(palette.brand).widgetAccentable()
+        VStack(alignment: .leading, spacing: 5) {
+            WidgetEmblem(symbol: symbol, palette: palette)
             Text(headline).font(.headline).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
             if let detail { Text(detail).font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true) }
         }
+    }
+}
+
+/// How far something has come. Always beside words that say the same.
+struct WidgetBar: View {
+    let share: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(color.opacity(0.2))
+                if share > 0 { Capsule().fill(color).frame(width: max(6, proxy.size.width * share)).widgetAccentable() }
+            }
+        }
+        .frame(height: 6)
+        .privacySensitive()
+        .accessibilityHidden(true)
     }
 }

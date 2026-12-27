@@ -32,19 +32,29 @@ final class WatchSettingsUITests: XCTestCase {
         XCTAssertTrue(status(in: app).label.contains("Connected"), status(in: app).label)
         XCTAssertFalse(text("Install TallySeam", in: app).exists, "Nothing to set up any more.")
         let share = app.switches["watch.share"].firstMatch
-        let amounts = app.switches["watch.showAmounts"].firstMatch
+        let amounts = app.descendants(matching: .any)["watch.level.amounts"].firstMatch
+        let progress = app.descendants(matching: .any)["watch.level.progress"].firstMatch
         XCTAssertEqual(share.value as? String, "1")
-        XCTAssertEqual(amounts.value as? String, "0", "Amounts are off until the person turns them on.")
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertTrue(progress.isSelected, "Nothing about money until the person chooses it.")
         capture("fc-19-watch-settings", app)
 
         flip(share)
-        XCTAssertFalse(amounts.exists, "Nothing is shared, so there is nothing to choose.")
+        XCTAssertFalse(progress.exists, "Nothing is shared, so there is nothing to choose.")
         flip(share)
-        XCTAssertTrue(amounts.waitForExistence(timeout: 5))
-        flip(amounts)
-        XCTAssertEqual(amounts.value as? String, "1")
-        flip(amounts)
-        XCTAssertEqual(amounts.value as? String, "0")
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !(amounts.exists && amounts.isHittable) { app.swipeUp(velocity: .slow); settle(0.6) }
+        amounts.tap()
+        app.alerts.buttons["Use Show Amounts"].firstMatch.tap()
+        settle()
+        XCTAssertTrue(amounts.isSelected)
+        capture("wpl-watch-levels", app)
+        for _ in 0..<4 where !(progress.exists && progress.isHittable) { app.swipeDown(velocity: .slow); settle(0.6) }
+        // Showing less needs no question.
+        progress.tap()
+        settle()
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertTrue(progress.isSelected)
 
         for _ in 0..<4 { app.swipeUp() }
         XCTAssertTrue(text("Straight to your watch", in: app).exists)

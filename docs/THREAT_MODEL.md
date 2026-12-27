@@ -18,7 +18,7 @@ main protection is that your data stays inside the app on your iPhone, and iOS p
 | Split people, shares and settle-up records | SwiftData store |
 | Encrypted backups | Files you export and keep where you choose |
 | Files shared from other apps, until you review or remove them (at most 7 days) | `SharedFiles/` in an App Group that only the app and its share extension have |
-| The glance: allowance status, ring counts, inbox count, and the allowance's amounts only if you turn them on | `TallyGlance.json` in the App Group of the widgets, and a copy on the paired watch |
+| The glance: only what your privacy level allows, from nothing but quick actions up to ring and review counts, the allowance's and the budget's state, and three amounts | `TallyGlance.json` in the App Group of the widgets, and a copy on the paired watch |
 | Payments noted on Apple Watch, until they are in the Financial Inbox | One file on the watch (at most 7 days); one file each in `Application Support/Watch/Captures` on the iPhone (at most 30 days) |
 | Diagnostics: logs, crash reports and performance times | `Application Support/Diagnostics/`, apart from financial data |
 
@@ -41,10 +41,10 @@ main protection is that your data stays inside the app on your iPhone, and iOS p
   action needs device authentication, reads no record and answers with fixed sentences.
 - **Family snapshot files.** Untrusted until decrypted and checked, like backups, under their own format tag.
 - **Widgets and complications.** They run outside the app and outside its lock, and what they draw can be seen without unlocking
-  TallySeam. They get one small file and have no code for the database. The privacy rules are applied when it is written and again
-  when it is read.
+  TallySeam. They get one small file and have no code for the database. One resolver decides which of four privacy levels
+  counts, the file holds only what that level allows, and the rules are applied again when it is read and for each widget's place.
 - **Requests to open a screen.** Widget taps, Control Center buttons, App Shortcuts and reminders name a screen and carry nothing
-  else, except a bill's id in a bill reminder. The widgets' two addresses aren't a registered URL scheme, so other apps and
+  else, except a bill's id in a bill reminder. The widgets' addresses aren't a registered URL scheme, so other apps and
   websites can't send them. Every request waits for the app lock.
 - **Siri.** Speech to Siri is handled by Apple before TallySeam gets the text, and may leave the device. TallySeam gives Siri fixed sentences and no
   figures.
@@ -87,8 +87,8 @@ CI rejects networking APIs and frameworks.
 | The app switcher snapshot shows amounts or receipts | MASVS-PLATFORM-3 | A cover window above alerts hides the whole app, including sheets, full-screen covers and alerts, whenever the app is not active. It comes down only after the screen below is drawn again, with the amounts hidden that should be. |
 | Bill reminders show private details on the Lock Screen | MASVS-PLATFORM-3, MASVS-PRIVACY-1 | Reminders are off by default. By default a reminder has no bill name or amount. Delivered reminders that no longer apply are removed. |
 | A check-in or a learned routine reveals habits or money | MASVS-PRIVACY-1, MASVS-PLATFORM-3 | Reminder texts are fixed sentences without amounts, counts or names. Check-ins are shown only after the app lock opens, and hide the number of records while amounts are hidden. Opening times are kept only with Learn My Routine on, as quarter hours, for 28 days, on the device, outside backups. Turning it off, Reset Personalization and Delete All Data remove them. |
-| A widget, a complication or the watch shows money to someone else | MASVS-PLATFORM-3, MASVS-PRIVACY-1 | Amounts are off by default, separately for widgets and for the watch. With the app lock on, or its setting unreadable, the glance holds only that fact (the watch also gets the currency for its keypad). Both also hide amounts while an amount is hidden in the app. Amounts are marked privacy-sensitive, and the watch covers them when the wrist is down. No merchant, name, note, account, category, balance or income is ever in the file. Delete All Data removes it and tells the watch to forget its copy. |
-| Another app or a website opens a screen or starts an entry | MASVS-PLATFORM-1 | No URL scheme is registered. Exactly two widget addresses are accepted. A request opens a screen behind the app lock, saves nothing and expires after five minutes. |
+| A widget, a complication or the watch shows money to someone else | MASVS-PLATFORM-3, MASVS-PRIVACY-1 | Four privacy levels, chosen separately for widgets and for the watch; both start without anything about money. With the app lock on, widgets and the watch offer actions only and the glance holds only that fact (the watch also gets the currency for its keypad) until you choose more for that time, and never an amount then. An unreadable setting means actions only. Amounts also stay out while an amount is hidden in the app. The Lock Screen and StandBy get actions only unless you allow progress there. Without amounts, bars are in whole tenths. Amounts are marked privacy-sensitive, and the watch covers them when the wrist is down. No merchant, name, note, account, category, balance or income is ever in the file. Delete All Data removes it and tells the watch to forget its copy. |
+| Another app or a website opens a screen or starts an entry | MASVS-PLATFORM-1 | No URL scheme is registered. Only the fixed widget addresses are accepted, letter for letter. A request opens a screen behind the app lock, saves nothing and expires after five minutes. |
 | A payment from the watch is lost, doubled, forged or read | MASVS-STORAGE-1, MASVS-CODE-4 | It is written to a protected file before it is confirmed. That file can be created while the iPhone is locked but not read until it is unlocked, and is excluded from device backups. Its id prevents a second entry. Version, currency, amount, note length and age are checked on arrival and again inside the app lock. It only ever becomes an unfinished draft. Payments noted before a Delete All Data are refused. |
 | A crafted import file crashes the app, exhausts memory or hangs it | MASVS-CODE-4 | Size, count, text, pixel and work limits on every reader. Amounts are capped, and totals stop at the largest value instead of crashing. |
 | A shared file is read by widgets, the watch or another app, or stays behind | MASVS-STORAGE-1, MASVS-PRIVACY-1 | A separate App Group that only the app and the share extension have. Complete Data Protection, random file names, excluded from device backups. Deleted when the import holds it, on Remove, after 7 days and by Delete All Data; copies of an interrupted or cancelled share are deleted too. |
@@ -238,8 +238,9 @@ These limits come from the design and are not expected to change:
 - A shared file waits as an ordinary protected file, not encrypted by TallySeam, for up to 7 days: unreadable while the
   iPhone is locked, readable to TallySeam's own processes after that. The app lock doesn't cover the share screen itself,
   so anyone holding the unlocked iPhone can add a file, but not see what is waiting.
-- The glance is readable to the widget extension after the first unlock since a restart. With amounts turned on, anyone who can
-  see the Home Screen, the Lock Screen or the watch can see today's allowance. The iPhone's own backup leaves the file out;
+- The glance is readable to the widget extension after the first unlock since a restart. Anyone who can see the Home Screen or the
+  watch can see what the chosen level shows, also with the app lock on if you chose to show progress or status then. iOS keeps pictures of widgets
+  it has drawn; after a stricter choice TallySeam asks for new ones at once, but can't remove the old ones itself. The iPhone's own backup leaves the file out;
   TallySeam makes it again when it is opened.
 - Hiding amounts in the app also hides them in widgets and on the watch. A watch that is out of reach shows its last copy until
   it is back.

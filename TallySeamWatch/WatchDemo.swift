@@ -9,6 +9,9 @@ enum WatchDemo: String, CaseIterable {
     /// Amounts hidden, as the watch starts out.
     case homeHidden = "home-dark-hidden"
     case overToday = "home-over"
+    /// Private Progress: nothing about money.
+    case homeProgress = "home-progress"
+    /// Actions only, as with the app lock on.
     case locked, empty
     case outOfDate = "stale"
     case captureExpense = "capture-expense"
@@ -21,6 +24,8 @@ enum WatchDemo: String, CaseIterable {
     case failed
     case pending
     case complications
+    /// The same with actions only.
+    case complicationsPrivate = "complications-private"
 
     static let argument = "--tallyseam-watch-demo="
 
@@ -31,13 +36,13 @@ enum WatchDemo: String, CaseIterable {
 
     var path: [WatchRoute] {
         switch self {
-        case .home, .homeHidden, .overToday, .locked, .empty, .outOfDate: []
+        case .home, .homeHidden, .homeProgress, .overToday, .locked, .empty, .outOfDate: []
         case .keypad: [.amount(isIncome: false)]
         case .captureExpense: [.amount(isIncome: false), .details(isIncome: false, amountText: "12.50")]
         case .captureIncome: [.amount(isIncome: true), .details(isIncome: true, amountText: "240")]
         case .sent, .waiting, .failed: [.delivery(Self.paymentId)]
         case .pending: [.outbox]
-        case .complications: [.complications]
+        case .complications, .complicationsPrivate: [.complications]
         }
     }
 
@@ -94,7 +99,8 @@ enum WatchDemo: String, CaseIterable {
         if self == .empty { return nil }
         var g = Self.sample
         switch self {
-        case .homeHidden: g.amountsShown = false
+        case .homeHidden: g.privacy = .status
+        case .homeProgress: g.privacy = .progress
         case .overToday:
             g.allowance?.status = "overToday"
             g.allowance?.leftTodayMinorUnits = -860
@@ -110,6 +116,7 @@ enum WatchDemo: String, CaseIterable {
         var g = TallyGlance.placeholder(now: .now)
         g.day = TallyGlance.dayString(for: .now, calendar: .current)
         g.amountsShown = true
+        g.privacy = .amounts
         g.allowance = TallyGlance.Allowance(currencyCode: "USD", status: "onTrack", daysLeft: 12, leftTodayMinorUnits: 3_140, dailyAllowanceMinorUnits: 4_200)
         g.rings = [
             TallyGlance.Ring(id: "dailyReview", title: "Daily Review", symbol: "sun.horizon.fill", completed: 4, total: 5, isComplete: false),
@@ -117,6 +124,7 @@ enum WatchDemo: String, CaseIterable {
             TallyGlance.Ring(id: "balanceReview", title: "Balance Check-In", symbol: "scalemass.fill", completed: 1, total: 1, isComplete: true),
         ]
         g.inboxCount = 3
+        g.review = TallyGlance.Review(state: .open, streak: 4)
         return g
     }
 }

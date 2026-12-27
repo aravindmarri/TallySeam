@@ -8,20 +8,54 @@ struct RingsGlanceView: View {
     let palette: WidgetPalette
     var isPlaceholder = false
 
+    private var spoken: String { isPlaceholder ? RingsFace.title : face.spoken }
+
     var body: some View {
-        shape
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isPlaceholder ? RingsFace.title : face.spoken)
+        switch layout {
+        case .small: small.modifier(OneElement(spoken: spoken))
+        case .medium, .large: medium
+        case .rectangular: rectangular.modifier(OneElement(spoken: spoken))
+        case .circular: circular.modifier(OneElement(spoken: spoken))
+        case .inline: Label(face.short, systemImage: face.stateSymbol).accessibilityLabel(spoken)
+        case .corner: corner.modifier(OneElement(spoken: spoken))
+        }
     }
 
-    @ViewBuilder
-    private var shape: some View {
-        switch layout {
-        case .small, .medium: small
-        case .rectangular: rectangular
-        case .circular: circular
-        case .inline: Label(face.short, systemImage: face.stateSymbol)
-        case .corner: corner
+    private struct OneElement: ViewModifier {
+        let spoken: String
+        func body(content: Content) -> some View { content.accessibilityElement(children: .ignore).accessibilityLabel(spoken) }
+    }
+
+    /// The rings with their names and counts. Without them, a picture of three empty rings and the way to the real ones.
+    private var medium: some View {
+        HStack(spacing: 16) {
+            Group {
+                if face.rings.isEmpty { StitchedRings(palette: palette) } else { NestedRings(rings: face.rings, lineWidth: 11, palette: palette) }
+            }
+            .frame(maxWidth: 118, maxHeight: 118)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
+                    WidgetTitle(title: RingsFace.title, symbol: RingsFace.symbol, palette: palette)
+                    Text(face.headline).font(.headline).foregroundStyle(palette.text).lineLimit(2).minimumScaleFactor(0.8)
+                    if face.rows.isEmpty, let detail = face.detail {
+                        Text(detail).font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(face.rows) { row in
+                        HStack(spacing: 5) {
+                            Image(systemName: row.symbol).foregroundStyle(palette.ring(row.id)).frame(width: 18)
+                            Text(row.title).foregroundStyle(palette.text)
+                            Spacer(minLength: 4)
+                            if row.isComplete { Image(systemName: "checkmark").foregroundStyle(palette.income) }
+                            Text(row.count).foregroundStyle(palette.secondary)
+                        }
+                        .font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+                .modifier(OneElement(spoken: spoken))
+                if face.rows.isEmpty { WidgetActionButton(.reviewToday, palette: palette, isPrimary: true) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
 
@@ -99,6 +133,22 @@ struct RingsGlanceView: View {
         #if os(watchOS)
         .widgetLabel { Text(face.short) }
         #endif
+    }
+}
+
+/// Three stitched circles, the same for everyone: a picture, not a measurement.
+struct StitchedRings: View {
+    let palette: WidgetPalette
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<3, id: \.self) { index in
+                let ids = ["dailyReview", "statementReconciliation", "balanceReview"]
+                Circle().stroke(palette.ring(ids[index]), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [6, 7]))
+                    .padding(CGFloat(index) * 15 + 4)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

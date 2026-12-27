@@ -75,5 +75,20 @@ struct WatchRootView: View {
                 }
         }
         .tint(WatchTheme.brand)
+        .onOpenURL(perform: open)
+    }
+
+    /// A tap on the Quick Expense or Quick Income complication. What is being typed already is never thrown away for it.
+    private func open(_ url: URL) {
+        let isIncome: Bool
+        switch WidgetLink(url) {
+        case .addExpense: isIncome = false
+        case .addIncome: isIncome = true
+        default: return
+        }
+        switch path.first {
+        case .amount, .details: return
+        default: path = [.amount(isIncome: isIncome)]
+        }
     }
 }

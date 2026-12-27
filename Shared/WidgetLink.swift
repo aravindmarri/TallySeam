@@ -7,6 +7,11 @@ import Foundation
 /// open TallySeam with it, and TallySeam accepts exactly the addresses listed here.
 enum WidgetLink: String, CaseIterable, Sendable {
     case allowance, rings
+    case addExpense = "add-expense", addIncome = "add-income", scanReceipt = "scan-receipt", reviewToday = "review-today"
+    case inbox = "financial-inbox", bills, importStatement = "import-statement"
+    case monthlyReview = "monthly-review", weeklyReview = "weekly-review"
+    /// Only brings TallySeam to the front.
+    case app
 
     static let scheme = "tallyseam-widget"
 

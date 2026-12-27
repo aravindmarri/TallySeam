@@ -6,23 +6,24 @@ import Foundation
 enum WatchHome: Equatable, Sendable {
     /// Nothing came from the iPhone yet, sharing is off, or everything was deleted.
     case empty
-    /// TallySeam's app lock is on. The watch knows nothing else.
-    case locked
+    /// Actions only: TallySeam's app lock is on, or the person wants it so. The watch knows nothing else.
+    case actionsOnly
     /// What the watch has doesn't cover today, so its figures aren't shown.
     case outOfDate
     case today(TallyGlance)
 
     static func current(_ glance: TallyGlance?, today: String) -> WatchHome {
         guard let glance = glance?.applyingPrivacyRules() else { return .empty }
-        if glance.appLockOn { return .locked }
+        if glance.appLockOn { return .actionsOnly }
         guard !glance.day.isEmpty else { return .empty }
+        if glance.level == .maximum { return .actionsOnly }
         // What the iPhone sent also holds the next two days, so the watch can show them before the iPhone is opened again.
         guard let shown = glance.on(today) else { return .outOfDate }
         return .today(shown)
     }
 }
 
-/// Today's allowance in words. An amount only when the iPhone sent one, which it does only with "Show Amounts on Apple Watch".
+/// Today's allowance in words. An amount only when the iPhone sent one, which it does only with Show Amounts chosen for the watch.
 struct WatchAllowanceWords: Equatable, Sendable {
     enum Tone: Sendable { case onTrack, overToday, budgetUsedUp }
 
@@ -49,7 +50,13 @@ struct WatchAllowanceWords: Equatable, Sendable {
         default:
             tone = .onTrack
             amount = a.leftTodayMinorUnits.map { Self.money($0.magnitude, a.currencyCode) }
-            headline = amount == nil ? "On track today" : "left to spend today"
+            headline = if amount != nil { "left to spend today" } else {
+                switch a.spentTenths ?? 0 {
+                case 10...: AllowanceFace.reached
+                case AllowanceFace.closeTenths...: AllowanceFace.gettingClose
+                default: "On track today"
+                }
+            }
         }
         self.amount = amount
         self.headline = headline
@@ -60,7 +67,11 @@ struct WatchAllowanceWords: Equatable, Sendable {
     /// The symbol beside the headline, so the state never depends on its colour.
     var symbol: String {
         switch tone {
-        case .onTrack: "checkmark.circle.fill"
+        case .onTrack: switch headline {
+            case AllowanceFace.reached: "equal.circle.fill"
+            case AllowanceFace.gettingClose: "exclamationmark.circle"
+            default: "checkmark.circle.fill"
+            }
         case .overToday: "exclamationmark.circle.fill"
         case .budgetUsedUp: "exclamationmark.triangle.fill"
         }
@@ -137,11 +148,11 @@ struct WatchDeliveryWords: Equatable, Sendable {
         }
     }
 
-    /// The line above it: "Expense: Lunch". With TallySeam's app lock on only the kind; the amount only when amounts are
-    /// shown on the watch.
+    /// The line above it: "Expense: Lunch". With TallySeam's app lock on, or with actions only, just the kind; the amount
+    /// only when amounts are shown on the watch.
     static func name(of capture: WatchCapture, glance: TallyGlance?) -> String {
         let kind = capture.isIncome ? "Income" : "Expense"
-        if glance?.appLockOn == true { return kind }
+        if let glance, glance.level == .maximum || glance.lockIsOn == true { return kind }
         let amount = glance?.amountsShown == true && !capture.amountText.isEmpty ? "\(capture.amountText) \(capture.currencyCode)" : ""
         let wording = [amount, capture.note].filter { !$0.isEmpty }.joined(separator: ", ")
         return wording.isEmpty ? kind : "\(kind): \(wording)"

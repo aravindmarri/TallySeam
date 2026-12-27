@@ -4,7 +4,8 @@
 - Home puts first what you want help with.
 - A calmer look, and Home by month or year.
 - Hide income or net worth on screen.
-- Home Screen and Lock Screen widgets, and Control Center buttons on iOS 18 or later.
+- Home Screen and Lock Screen widgets with four privacy levels, and Control Center buttons on iOS 18 or later.
+- A screenshot of a list of transactions: check every row on one screen and record the ones you choose together.
 - An Apple Watch app: today's status at a glance, and a keypad to note an expense or income.
 - Share receipts, screenshots and statements to TallySeam from other apps.
 - Add an entry with Siri or the Shortcuts app, and check it before it is recorded.

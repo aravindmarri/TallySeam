@@ -9,13 +9,14 @@ import SwiftData
 /// What happened to the screenshot just reviewed.
 enum ScreenshotReviewOutcome: Equatable {
     case recorded(String)
+    case recordedRows(Int)
     case savedToInbox
     case alreadyRecorded
     case removed
 
     var title: String {
         switch self {
-        case .recorded: "Recorded"
+        case .recorded, .recordedRows: "Recorded"
         case .savedToInbox: "Saved to Inbox"
         case .alreadyRecorded: "Already Recorded"
         case .removed: "Removed"
@@ -25,6 +26,7 @@ enum ScreenshotReviewOutcome: Equatable {
     var message: String {
         switch self {
         case .recorded(let name): "\(name) was saved as a transaction."
+        case .recordedRows(let count): count == 1 ? "1 transaction was saved." : "\(count) transactions were saved."
         case .savedToInbox: "Saved as an unfinished entry in the Financial Inbox. It isn't counted until you finish it."
         case .alreadyRecorded: "Nothing was saved again."
         case .removed: "The screenshot was removed from this session. Nothing was saved."
@@ -33,7 +35,7 @@ enum ScreenshotReviewOutcome: Equatable {
 
     var systemImage: String {
         switch self {
-        case .recorded: "checkmark.circle.fill"
+        case .recorded, .recordedRows: "checkmark.circle.fill"
         case .savedToInbox: "tray.and.arrow.down.fill"
         case .alreadyRecorded: "checkmark.circle"
         case .removed: "trash"
@@ -47,6 +49,9 @@ struct ScreenshotReviewView: View {
     let currency: String
     @State private var currentId: UUID
     @State private var outcome: ScreenshotReviewOutcome?
+    /// The rows of a list screenshot are reviewed together unless the user prefers one at a time.
+    @State private var singly = false
+    @State private var rows: ScreenshotRowBatch?
 
     init(itemId: UUID, currency: String) {
         _currentId = State(initialValue: itemId)
@@ -58,8 +63,17 @@ struct ScreenshotReviewView: View {
             if let outcome {
                 outcomeView(outcome)
             } else if let item = app.screenshots.item(currentId), item.phase == .ready, let review = item.review {
-                ScreenshotReviewForm(item: item, initial: review) { outcome = $0 }
-                    .id(currentId)
+                if review.extraction.isMultiTransaction && !singly {
+                    if let rows {
+                        ScreenshotRowsForm(item: item, initial: rows, onFinish: { outcome = $0 }, onReviewSingly: { singly = true })
+                            .id(currentId)
+                    } else {
+                        ProgressView().task { rows = app.screenshots.rowBatch(for: currentId) }
+                    }
+                } else {
+                    ScreenshotReviewForm(item: item, initial: review) { outcome = $0 }
+                        .id(currentId)
+                }
             } else {
                 ContentUnavailableView("Nothing to Review", systemImage: "checkmark.circle",
                                        description: Text("This screenshot was already handled or removed."))
@@ -85,6 +99,8 @@ struct ScreenshotReviewView: View {
             if let next {
                 Button {
                     currentId = next
+                    rows = nil
+                    singly = false
                     self.outcome = nil
                 } label: {
                     Label(left == 1 ? "Review Next (1 left)" : "Review Next (\(left) left)", systemImage: "arrow.forward.circle.fill")
@@ -444,7 +460,7 @@ struct ScreenshotReviewForm: View {
     }
 
     private func finishScreenshot() {
-        if let lastRecordedId {
+        if let lastRecordedId = lastRecordedId ?? item.lastRowTransactionId {
             center.markRecorded(item.id, transactionId: lastRecordedId)
             onFinish(.recorded("The rows you picked"))
         } else {

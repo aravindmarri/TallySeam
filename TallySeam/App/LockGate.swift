@@ -36,8 +36,8 @@ struct LockGate<Content: View>: View {
                 Task { await app.unlock() }
             }
         }
-        // Nothing behind this gate runs while it is closed, so the widgets and the watch are told from here. They then say
-        // "Locked" instead of keeping figures that may have been meant to stay hidden.
+        // Nothing behind this gate runs while it is closed, so the widgets and the watch are told from here. They then
+        // offer actions only, instead of keeping figures that may have been meant to stay hidden.
         .onChange(of: WatchState(isUnreadable: app.lock.isPreferenceUnreadable, canSend: WatchBridge.shared.canSend), initial: true) { _, now in
             if now.isUnreadable { TallyGlanceWriter.refresh(app: app) }
         }

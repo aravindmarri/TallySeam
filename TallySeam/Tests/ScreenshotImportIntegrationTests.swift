@@ -237,6 +237,31 @@ final class ScreenshotImportIntegrationTests: XCTestCase {
         XCTAssertNil(c.items.first?.previewJPEG, "the image is let go")
     }
 
+    func testTheRowsOfAListAreRecordedTogetherAndTheScreenshotIsDoneWithItsLastRow() async throws {
+        let s = try makeStore()
+        let existing = TransactionRecord(transactionDate: at(12, 9), amountMinorUnits: 1_200, currencyCode: "USD", merchant: "City Parking",
+                                         title: "City Parking", transactionType: .expense)
+        s.context.insert(MoneyTransaction(record: existing))
+        try s.context.save()
+        let list = ["Dec 9, 2026", "Blue Kettle  $4.50", "City Parking  $12.00", "Grocer  $30.00"]
+        let c = center(ScreenshotFakeRecognizer(fragments: fragments(list, hero: nil)))
+        c.add([InMemoryScreenshotSource(data: png(11))], settings: settings,
+              lookup: StoreCaptureLookup(context: s.context, suggester: HeuristicCategorySuggestionService()))
+        try await waitUntilRead(c)
+        let id = try XCTUnwrap(c.items.first?.id)
+        var b = try XCTUnwrap(c.rowBatch(for: id))
+        XCTAssertEqual(b.entries.map(\.willBeRecorded), [true, false, true], "the one already recorded stays off")
+        XCTAssertEqual(try count(s, MoneyTransaction.self), 1, "opening the list saves nothing")
+        let result = CaptureActions.record(b, transactions: s.transactions, receipts: s.receipts, categoryKinds: [:], now: now)
+        c.markRowsRecorded(id, rows: result.recorded)
+        XCTAssertEqual(try count(s, MoneyTransaction.self), 3)
+        XCTAssertEqual(c.item(id)?.phase, .ready, "one row is still open")
+        b = try XCTUnwrap(c.rowBatch(for: id))
+        XCTAssertEqual(b.entries.map(\.row.name), ["City Parking"])
+        c.markRowsFinished(id)
+        guard case .recorded = c.item(id)?.phase else { return XCTFail("the screenshot is done") }
+    }
+
     func testTheSessionListIsForgottenOnDeleteAll() async throws {
         let c = center(ScreenshotFakeRecognizer(fragments: fragments(zelleText)))
         c.add([InMemoryScreenshotSource(data: png(1))], settings: settings, lookup: nil)

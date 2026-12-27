@@ -17,12 +17,23 @@ struct ScreenshotTextLine: Equatable, Sendable {
     /// Height of the tallest text on the line, as a fraction of the image height. Payment apps show the
     /// amount much larger than everything else around it.
     var height: Double
+    /// The separate pieces of text on the line, left to right, where they are known. In a list, the amount can sit
+    /// between the two lines of a long merchant name.
+    var pieces: [Piece] = []
 
-    init(text: String, midY: Double, minX: Double = 0.05, height: Double = 0.02) {
+    struct Piece: Equatable, Sendable {
+        var text: String
+        var midY: Double
+        var minX: Double
+        var height: Double
+    }
+
+    init(text: String, midY: Double, minX: Double = 0.05, height: Double = 0.02, pieces: [Piece] = []) {
         self.text = text
         self.midY = midY
         self.minX = minX
         self.height = height
+        self.pieces = pieces
     }
 }
 
@@ -80,7 +91,11 @@ enum ScreenshotLineAssembler {
             let text = ordered.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "  ")
             let mid = group.map(\.midY).reduce(0, +) / Double(group.count)
             return ScreenshotTextLine(text: String(text.prefix(maximumLineLength)), midY: clamp(1 - mid),
-                                      minX: clamp(ordered.first?.minX ?? 0), height: clamp(group.map(\.height).max() ?? 0))
+                                      minX: clamp(ordered.first?.minX ?? 0), height: clamp(group.map(\.height).max() ?? 0),
+                                      pieces: ordered.map { f in
+                                          ScreenshotTextLine.Piece(text: String(f.text.prefix(maximumLineLength)), midY: clamp(1 - f.midY),
+                                                                   minX: clamp(f.minX), height: clamp(f.height))
+                                      })
         }
     }
 

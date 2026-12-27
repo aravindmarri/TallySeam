@@ -11,21 +11,25 @@ struct AllowanceGlanceView: View {
     var isPlaceholder = false
 
     var body: some View {
-        shape
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isPlaceholder ? AllowanceFace.title : face.spoken)
+        switch layout {
+        case .small: small.modifier(OneElement(spoken: spoken))
+        case .medium: medium
+        case .large: large
+        case .rectangular: rectangular.modifier(OneElement(spoken: spoken))
+        case .circular: circular.modifier(OneElement(spoken: spoken))
+        case .inline:
+            Label(face.short, systemImage: face.tone == .quiet ? face.stateSymbol : AllowanceFace.symbol).privacySensitive(face.amount != nil)
+                .accessibilityLabel(spoken)
+        case .corner: corner.modifier(OneElement(spoken: spoken))
+        }
     }
 
-    @ViewBuilder
-    private var shape: some View {
-        switch layout {
-        case .small: small
-        case .medium: medium
-        case .rectangular: rectangular
-        case .circular: circular
-        case .inline: Label(face.short, systemImage: face.tone == .quiet ? face.stateSymbol : AllowanceFace.symbol).privacySensitive(face.amount != nil)
-        case .corner: corner
-        }
+    private var spoken: String { isPlaceholder ? AllowanceFace.title : face.spoken }
+
+    /// The figures are read as one sentence. The buttons beside them stay buttons.
+    private struct OneElement: ViewModifier {
+        let spoken: String
+        func body(content: Content) -> some View { content.accessibilityElement(children: .ignore).accessibilityLabel(spoken) }
     }
 
     // MARK: Home Screen
@@ -66,7 +70,7 @@ struct AllowanceGlanceView: View {
                 Image(systemName: face.stateSymbol).font(.title2).foregroundStyle(palette.color(face.tone)).widgetAccentable()
                 Text(face.headline).font(.headline).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
             }
-            if showsBar, let share = face.spentShare { bar(share).padding(.vertical, 2) }
+            if showsBar, let share = face.barShare { WidgetBar(share: share, color: palette.color(face.tone)).padding(.vertical, 2) }
             if showsDetail, let detail = face.detail {
                 Text(detail).font(.caption2).foregroundStyle(palette.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
@@ -83,35 +87,55 @@ struct AllowanceGlanceView: View {
         .font(font)
     }
 
-    private func bar(_ share: Double) -> some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(palette.color(face.tone).opacity(0.2))
-                Capsule().fill(palette.color(face.tone)).frame(width: max(5, proxy.size.width * share)).widgetAccentable()
-            }
-        }
-        .frame(height: 6)
-        .privacySensitive()
-    }
-
+    /// Today on the left, the two things to do about it on the right.
     private var medium: some View {
         HStack(spacing: 14) {
-            small
-            if let days = face.daysLeft {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(days)").font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(palette.text)
-                    Text(days == 1 ? "day left this month" : "days left this month").font(.caption).foregroundStyle(palette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let perDay = face.perDay {
-                        WidgetSeam(color: palette.coral).padding(.vertical, 3)
-                        Text(perDay).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(palette.text)
-                            .lineLimit(1).minimumScaleFactor(0.6).privacySensitive()
+            small.modifier(OneElement(spoken: spoken))
+            VStack(spacing: 8) {
+                if let perDay = face.perDay {
+                    Text(perDay).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(palette.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.6).privacySensitive().accessibilityHidden(true)
+                }
+                WidgetActionButton(.addExpense, palette: palette, isPrimary: true)
+                WidgetActionButton(.reviewToday, palette: palette)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Today, the month's budget where that may be shown, and the four actions.
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                small
+                if let budget = face.budget {
+                    WidgetSeam(color: palette.coral)
+                    month(budget)
+                }
+            }
+            .modifier(OneElement(spoken: isPlaceholder ? AllowanceFace.title : face.spokenWithBudget))
+            let columns = [[WidgetAction.addExpense, .addIncome], [.scanReceipt, .reviewToday]]
+            VStack(spacing: 8) {
+                ForEach(columns, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.self) { WidgetActionButton($0, palette: palette, isPrimary: $0 == .addExpense) }
                     }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(palette.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func month(_ budget: BudgetFace) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(BudgetFace.title).font(.caption.weight(.semibold)).foregroundStyle(palette.brand)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: budget.symbol).foregroundStyle(budget.needsAttention ? palette.warning : palette.brand)
+                if let amount = budget.amount { Text(amount).fontWeight(.semibold).monospacedDigit().privacySensitive() }
+                Text(budget.headline)
+            }
+            .font(.footnote).foregroundStyle(palette.text).lineLimit(2).minimumScaleFactor(0.7)
+            WidgetBar(share: Double(budget.tenths) / 10, color: budget.needsAttention ? palette.warning : palette.brand)
         }
     }
 
@@ -136,11 +160,11 @@ struct AllowanceGlanceView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The state as a symbol. With amounts shown, the ring around it is what is left of today's allowance.
+    /// The state as a symbol. The ring around it is what is left of today's allowance.
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
-            if let share = face.spentShare {
+            if let share = face.barShare {
                 Circle().stroke(palette.color(face.tone).opacity(0.25), lineWidth: 5).padding(3)
                 Circle().trim(from: 0, to: 1 - share)
                     .stroke(palette.color(face.tone), style: StrokeStyle(lineWidth: 5, lineCap: .round))

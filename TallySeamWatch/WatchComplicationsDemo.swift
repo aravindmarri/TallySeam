@@ -8,15 +8,24 @@ import WidgetKit
 struct WatchComplicationsDemo: View {
     init() {}
 
-    private var state: GlanceState { .ready(WatchDemo.sample) }
+    private var state: GlanceState { WatchDemo.requested == .complicationsPrivate ? .actionsOnly : .ready(WatchDemo.sample) }
 
     var body: some View {
         let allowance = AllowanceFace(state)
         let rings = RingsFace(state)
+        let today = ActionFace.today(state, at: .now, calendar: .current)
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 AllowanceGlanceView(face: allowance, layout: .rectangular, palette: .watch).shape(height: 64)
                 RingsGlanceView(face: rings, layout: .rectangular, palette: .watch).shape(height: 64)
+                ActionGlanceView(face: today, layout: .rectangular, palette: .watch).shape(height: 64)
+                LockScreenActionView(action: .addExpense, layout: .rectangular, palette: .watch).shape(height: 64)
+                HStack {
+                    LockScreenActionView(action: .addExpense, layout: .circular, palette: .watch).frame(width: 46, height: 46).clipShape(Circle())
+                    LockScreenActionView(action: .addIncome, layout: .circular, palette: .watch).frame(width: 46, height: 46).clipShape(Circle())
+                    ActionGlanceView(face: today, layout: .circular, palette: .watch).frame(width: 46, height: 46).clipShape(Circle())
+                }
+                .frame(maxWidth: .infinity)
                 HStack {
                     AllowanceGlanceView(face: allowance, layout: .circular, palette: .watch).frame(width: 46, height: 46).clipShape(Circle())
                     RingsGlanceView(face: rings, layout: .circular, palette: .watch).frame(width: 46, height: 46).clipShape(Circle())

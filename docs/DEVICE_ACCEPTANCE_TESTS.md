@@ -460,20 +460,20 @@ overall monthly budget, so that there is a daily allowance. Speaking an entry to
 | DEV-WID-01 | On a new install, add Daily Allowance (small, medium) and Tally Rings (small) before opening TallySeam. Then open it, record an expense and go back to the Home Screen. | First "Open TallySeam to start". Then today's state and the rings, without an amount. | | |
 | DEV-WID-02 | Add both widgets to the Lock Screen: rectangular, circular and inline (above the time). | Each can be read, on a light and on a dark wallpaper. | | |
 | DEV-WID-03 | Tap each widget with TallySeam closed. Then with the app lock on. Then with a form open in TallySeam. | Daily Allowance or Tally Rings opens: at once; after Face ID; only after the form is closed. Nothing typed is lost. | | |
-| DEV-WID-04 | Settings > Widgets > Show Amounts in Widgets on. Then turn on Settings > Privacy Options > Hide Net Worth, then off again. | The amount appears, goes and comes back, each time within a moment of leaving TallySeam. | | |
-| DEV-WID-05 | With amounts on, turn on the app lock. Turn it off again. | Every widget says "Locked" and shows no figure, then today's state again. | | |
-| DEV-WID-06 | Amounts on. iPhone Settings > Face ID & Passcode > Allow Access When Locked: turn off Lock Screen Widgets. Lock the iPhone. Then turn it on again. | Off: "Hidden while locked", no amount. On: the amount can be read on the Lock Screen, as the switch in TallySeam says. | | |
+| DEV-WID-04 | Settings > Widgets > Show Amounts. Then turn on Settings > Privacy Options > Hide Net Worth, then off again. | The amount appears, goes and comes back, each time within a moment of leaving TallySeam. | | |
+| DEV-WID-05 | With amounts on, turn on the app lock. Turn it off again. | Every widget offers its action and shows no figure, then the amounts again. | | |
+| DEV-WID-06 | Amounts on. iPhone Settings > Face ID & Passcode > Allow Access When Locked: turn off Lock Screen Widgets. Lock the iPhone. Then turn it on again. | Off: "Hidden while locked", no amount. On: the amount can be read on the Lock Screen, only if progress or more is allowed there; the Lock Screen itself never shows an amount. | | |
 | DEV-WID-07 | Open TallySeam in the evening, close it, and leave it closed. Look at the widgets after midnight, on the two days after, and on the third. Do it once over the end of a month. | The days left go down each day, and a new month starts with its full number of days. On the third day: "Open TallySeam to update", without figures. | | |
 | DEV-WID-08 | iPhone Settings > General > Date & Time: choose a city where it is already tomorrow, then your own again. | The widgets show the day it is in that city, then today. | | |
-| DEV-WID-09 | Settings > Backup & Data > Delete All Data. Look at the widgets and at Settings > Widgets. | No old figure stays. "Set an overall budget". Show Amounts in Widgets is off. | | |
+| DEV-WID-09 | Settings > Backup & Data > Delete All Data. Look at the widgets and at Settings > Widgets. | No old figure stays. "Set an overall budget". Private Progress is chosen. | | |
 | DEV-WID-10 | Look at the widgets on a dark, a tinted and a clear Home Screen, with the largest text size, and with VoiceOver. | Nothing is cut off. VoiceOver says one sentence for each and never an amount that isn't shown. | | |
 | DEV-CC-01 | Control Center > + > Add a Control > TallySeam. Add all six and tap each, with TallySeam closed and with it open. | Add Expense, Add Income, Scan Receipt (the camera), Review Today, Financial Inbox and Daily Allowance open. No button shows an amount or a count. | | |
 | DEV-CC-02 | App lock on, iPhone locked: open Control Center and tap Daily Allowance. Do it again and wait more than five minutes before unlocking TallySeam. | iOS asks to unlock, then TallySeam, then the allowance opens. After five minutes TallySeam just opens. | | |
 | DEV-CC-03 | Put Add Expense in a corner of the Lock Screen and Scan Receipt on the Action button. | Each opens its screen after unlocking. | | |
 | DEV-CC-04 | On iOS 17, look for TallySeam in Control Center's settings. Run Scan Receipt from the Shortcuts app. | There are no TallySeam buttons, and the app works. The shortcut opens the camera. | | |
 | DEV-WCH-01 | Install from TestFlight, with the watch paired. Open Settings > Apple Watch, then TallySeam on the watch. | The Watch app offers TallySeam, with the stitched T. The iPhone says that the watch is connected. The watch shows the state, the rings and the inbox count, without an amount. | | |
-| DEV-WCH-02 | Turn on Show Amounts on Apple Watch. Lower your wrist with the always-on display on. Turn on Hide Net Worth on the iPhone, then off again. Turn the switch off. | The amount appears in the app and its complication. With the wrist down it says "Raise to see". While net worth is hidden, and at the end, the amount is gone. | | |
-| DEV-WCH-03 | Turn on the app lock on the iPhone. Send an expense from the watch. | The watch says "TallySeam is locked" and no figure. The expense can still be sent. | | |
+| DEV-WCH-02 | Settings > Apple Watch > Show Amounts. Lower your wrist with the always-on display on. Turn on Hide Net Worth on the iPhone, then off again. Choose Private Progress. | The amount appears in the app and its complication. With the wrist down it says "Raise to see". While net worth is hidden, and at the end, the amount is gone. | | |
+| DEV-WCH-03 | Turn on the app lock on the iPhone. Send an expense from the watch. | The watch offers "Note a payment" and shows no figure. The expense can still be sent. | | |
 | DEV-WCH-04 | On the smallest watch you have: an expense with the keypad, then an income with dictation, Scribble and the keyboard. Repeat with the yen as currency in TallySeam. | Every key can be hit. The words arrive as said or written. For the yen there is no decimal point. | | |
 | DEV-WCH-05 | Turn on Airplane Mode on the watch and send an expense. Close the watch app, restart the watch, then turn Airplane Mode off. | "Waiting for your iPhone" or "Not sent yet" until then. It arrives once. | | |
 | DEV-WCH-06 | Lock the iPhone with TallySeam closed. Send an expense. Restart the iPhone, unlock it, open and unlock TallySeam. | The watch says "On your iPhone", then "In your Financial Inbox". There is one entry, and nothing is recorded. | | |
@@ -567,6 +567,39 @@ Use made-up names and records. Statement rows need a test statement whose date i
 | DEV-REL-21 | Arabic keyboard: type ١٢٫٥٠ in Quick Add. | The entry is 12.50. | | |
 | DEV-REL-22 | The smallest watch you have: note an expense and open the waiting list. | Every word can be scrolled into view, and Send and Done can be tapped. | | |
 
+## 32. Widget privacy levels
+
+With made-up records: an overall budget, some spending today, a bill due this week and two entries in the inbox. Start without the app lock.
+
+| ID | Steps | Expected | Result | Notes |
+|---|---|---|---|---|
+| DEV-WPL-01 | Update from 2.4.1 with a Daily Allowance and a Tally Rings widget on the Home Screen and the Lock Screen. | They stay in place and work. Without the app lock they show progress, or amounts if those were on. With it they offer actions. | | |
+| DEV-WPL-02 | Add every widget in every size. Go through the four levels in Settings > Widgets and look at the Home Screen after each. | Each widget shows only what the level says, within a moment. Showing more asks first, showing less doesn't. | | |
+| DEV-WPL-03 | Choose Show Amounts, then turn on the app lock. Then choose Spending Status. Turn the lock off. | Actions only at once; then words and bars without an amount. Show Amounts can't be chosen and says why. Afterwards the status stays. | | |
+| DEV-WPL-04 | Tap every button of the medium and large widgets, with TallySeam closed and with the app lock on. | The right screen opens, after Face ID. Nothing is saved. | | |
+| DEV-WPL-05 | Hold a widget > Edit Widget > Privacy > Actions only. Do the same with a Quick Action. | Only that widget changes. No choice shows more than Settings allow. | | |
+| DEV-WPL-06 | Put the Lock Screen widgets on a Lock Screen. Turn Show Progress on the Lock Screen on and off. | Actions only, then rings and days left, never an amount or how the budget is going. | | |
+| DEV-WPL-07 | Show Amounts, then StandBy with Daily Allowance: iPhone locked and charging on its side. | No amount and no status can be read. | | |
+| DEV-WPL-08 | Home Screen in light, dark, tinted and clear, with Increase Contrast, Reduce Motion and the largest text. | Every state can be told without its colour. Nothing is cut off. | | |
+| DEV-WPL-09 | VoiceOver on every widget at every level. | It never says more than can be seen. Each button of a larger widget can be reached. | | |
+| DEV-WPL-10 | Look at Today in the morning, after noon, after six, at the weekend, and on the last day of the month. | The words follow without opening TallySeam. | | |
+| DEV-WPL-11 | Give the watch another level than the widgets. Turn the app lock on, then choose Private Progress for the watch. | The two don't change each other. With the lock the watch offers only its buttons, then its progress, never an amount. | | |
+| DEV-WPL-12 | Choose a stricter level for the watch while it is out of reach. Bring it back. Restart the watch. | The new level is on the watch and its complications once it is connected, and stays. | | |
+| DEV-WPL-13 | Add Quick Expense and Quick Income to a watch face. Tap them, also while an amount is being typed. | The keypad opens. What was being typed is not lost. | | |
+| DEV-WPL-14 | Delete All Data. Look at the widgets, the watch and both settings screens. | Nothing old is left, and the choices are those of a new iPhone. | | |
+
+## 33. Lists in screenshots
+
+Use a made-up list, for example a picture drawn on a computer, with two rows above the first date, a name on two lines and a row that is cut off.
+
+| ID | Steps | Expected | Result | Notes |
+|---|---|---|---|---|
+| DEV-LST-01 | Import the screenshot and open it. | Every full row is there with its own name, amount and date. Rows without a date say so and have no checkmark. | | |
+| DEV-LST-02 | Set the date for the rows without one. Open a row, add a description, category and notes. Tap Record, then Record again in the question. | Only rows with a checkmark are saved, each with its own date and details. | | |
+| DEV-LST-03 | Import the same screenshot again. | The saved rows say they may already be recorded and have no checkmark. | | |
+| DEV-LST-04 | Import a list with a refund, a card payment and a pending row. | None of the three has a checkmark until it is settled. | | |
+| DEV-LST-05 | Open the list with the largest text and with VoiceOver. | Nothing is cut off. The checkmark and the row are read apart, with their state. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its
@@ -579,10 +612,10 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 
 | Device | iOS or iPadOS | Sections run | Tester | Passed | Failed | Not run |
 |---|---|---|---|---|---|---|
-| <main iPhone> | | 1-16, 18, 19, 21-30 | | | | |
+| <main iPhone> | | 1-16, 18, 19, 21-32 | | | | |
 | <iOS 17 iPhone> | | 17, DEV-CC-04 | | | | |
 | <iPad> | | 20 | | | | |
-| <Apple Watch> | | 28 | | | | |
+| <Apple Watch> | | 28, 32 | | | | |
 
 | Section | Result | Notes |
 |---|---|---|
@@ -617,6 +650,8 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | 29. Version 2.4: reliability and design system | | |
 | 30. Version 2.4: Getting Started, profile, statements and named sharing | | |
 | 31. Version 2.4.1: corrections of the release audit | | |
+| 32. Widget privacy levels | | |
+| 33. Lists in screenshots | | |
 
 DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue

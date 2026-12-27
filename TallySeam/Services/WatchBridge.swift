@@ -7,8 +7,9 @@ import WatchConnectivity
 // The iPhone side of TallySeam on Apple Watch (docs/WATCH_SETUP.md).
 //
 // - The watch gets the same privacy-filtered glance as the widgets (`TallyGlance`), sent when TallySeam goes to the
-//   background or comes back. Amounts only after the user turns on "Show Amounts on Apple Watch" (off by default);
-//   with TallySeam's app lock on, the watch gets only that fact, and the currency for its keypad.
+//   background or comes back, with a privacy level of its own (Services/GlancePrivacy.swift). Amounts only after the user
+//   chooses them for the watch; with TallySeam's app lock on, the watch gets only that fact and the currency for its
+//   keypad until the user chooses otherwise, and never an amount.
 // - A payment noted on the watch arrives as a `WatchCapture`. It's checked, kept in a protected file
 //   (`WatchCaptureStaging`), and saved as an unfinished Financial Inbox draft only while TallySeam is open and unlocked
 //   (the same gate as Tally Tap). It's never recorded as a transaction until the user finishes it on the iPhone.
@@ -18,7 +19,6 @@ import WatchConnectivity
 
 /// The Apple Watch choices, kept with the other device preferences (UserDefaults, not backed up, reset by Delete All).
 struct WatchPreferences: @unchecked Sendable {
-    static let showAmountsKey = "watch.showAmounts"
     static let pausedKey = "watch.paused"
     static let lastSentKey = "watch.lastSent"
     static let eraseBeforeKey = "watch.eraseBefore"
@@ -27,8 +27,10 @@ struct WatchPreferences: @unchecked Sendable {
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    /// Off by default: the watch shows states and counts, not money.
-    var showAmounts: Bool { defaults.bool(forKey: Self.showAmountsKey) }
+    /// What the watch may show. Its own choice, apart from the widgets' on the iPhone.
+    var privacy: GlancePrivacyChoice { GlancePrivacyChoice(scope: .watch, defaults: defaults) }
+    /// Off by default: the watch shows no money.
+    var showAmounts: Bool { privacy.showsAmounts }
     /// On when the user turned "Share with Apple Watch" off. Off by default once the watch app is installed.
     var isPaused: Bool { defaults.bool(forKey: Self.pausedKey) }
     /// When the watch was last given something to show, for the Apple Watch screen.
@@ -37,13 +39,14 @@ struct WatchPreferences: @unchecked Sendable {
     /// learns of it later. A date, nothing else.
     var eraseBefore: Date? { defaults.object(forKey: Self.eraseBeforeKey) as? Date }
 
-    func setShowAmounts(_ on: Bool) { defaults.set(on, forKey: Self.showAmountsKey) }
+    func setShowAmounts(_ on: Bool) { privacy.setShowsAmounts(on) }
     func setPaused(_ on: Bool) { defaults.set(on, forKey: Self.pausedKey) }
     func setLastSent(_ date: Date?) { defaults.set(date, forKey: Self.lastSentKey) }
 
     /// Back to how a new iPhone starts.
     func reset() {
-        for key in [Self.showAmountsKey, Self.pausedKey, Self.lastSentKey] { defaults.removeObject(forKey: key) }
+        privacy.reset()
+        for key in [Self.pausedKey, Self.lastSentKey] { defaults.removeObject(forKey: key) }
     }
 
     /// Delete All Data: the choices go, and what was noted on a watch until now is not taken any more.

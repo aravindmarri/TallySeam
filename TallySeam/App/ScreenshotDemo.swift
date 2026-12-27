@@ -33,7 +33,7 @@ enum ScreenshotDemo {
         let settings = try persistence.settings()
         settings.preferredCurrencyCode = "USD"
         let calendar = Calendar.current
-        settings.requireBiometricUnlock = engagement == .locked || widgets == .locked || entry?.isLocked == true
+        settings.requireBiometricUnlock = engagement == .locked || widgets?.isLocked == true || entry?.isLocked == true
         if let day = engagement?.firstDayOfWeek(now, calendar: calendar) { settings.firstDayOfWeek = day }
         settings.preferredAppearance = ProcessInfo.processInfo.arguments.contains(darkArgument) ? .dark : .light
         try persistence.context.save()

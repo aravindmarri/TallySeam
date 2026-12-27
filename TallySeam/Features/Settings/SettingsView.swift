@@ -40,7 +40,7 @@ struct SettingsView: View {
                     NavigationLink { WidgetSettingsView() } label: { Label("Widgets", systemImage: "square.grid.2x2.fill") }
                         .accessibilityIdentifier("settings.widgets")
                 } footer: {
-                    Text("Today on your Home Screen and Lock Screen, and buttons for Control Center.")
+                    Text("What your Home Screen and Lock Screen may show, and quick actions that show nothing about you.")
                 }
                 BillRemindersSection()
                 Section {
@@ -106,7 +106,7 @@ private struct DisplayPrivacySection: View {
         } header: {
             Text("Privacy Options")
         } footer: {
-            Text("Covers amounts on Home and in Net Worth, for when someone can see your screen. Hiding income also hides net cash flow and the share of income you spent. The monthly review and Money Wrapped follow these choices too. Nothing you saved changes, and reports, exports and backups still have every amount. This isn't a lock: anyone using your unlocked iPhone can show them again, so use the app lock for that. The app switcher never shows the app. While any of these is on, TallySeam's widgets and your Apple Watch show no amounts either.")
+            Text("Covers amounts on Home and in Net Worth, for when someone can see your screen. Hiding income also hides net cash flow and the share of income you spent. The monthly review and Money Wrapped follow these choices too. Nothing you saved changes, and reports, exports and backups still have every amount. This isn't a lock: anyone using your unlocked iPhone can show them again, so use the app lock for that. The app switcher never shows the app. While any of these is on, TallySeam's widgets and your Apple Watch show no amounts either. What else they may show is in Settings > Widgets and Settings > Apple Watch.")
         }
     }
 }
@@ -293,7 +293,7 @@ struct PrivacyInfoView: View {
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section("Apple Watch") {
-                Text("With TallySeam on your Apple Watch, your iPhone sends it today's allowance status, your rings and how many entries wait in the inbox, directly and without a server. Amounts are off unless you turn them on, and with app lock on it sends none of this. Payments you note on the watch wait in the Financial Inbox until you finish them.")
+                Text("With TallySeam on your Apple Watch, your iPhone sends it as much as you chose in Settings > Apple Watch, directly and without a server: nothing about you, your progress, how today is going, or a few amounts. With app lock on it sends nothing about you until you choose more, and never an amount. Payments you note on the watch wait in the Financial Inbox until you finish them.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Section("Sharing to TallySeam") {

@@ -15,10 +15,21 @@ struct TallyRingsRoute: Identifiable, Equatable {
 }
 
 extension AppShortcutDestination {
-    init(_ link: WidgetLink) {
-        self = switch link {
-        case .allowance: .allowance
-        case .rings: .rings
+    /// nil for a widget that only brings TallySeam to the front.
+    init?(_ link: WidgetLink) {
+        switch link {
+        case .allowance: self = .allowance
+        case .rings: self = .rings
+        case .addExpense: self = .addExpense
+        case .addIncome: self = .addIncome
+        case .scanReceipt: self = .scanReceipt
+        case .reviewToday: self = .dailyTally
+        case .inbox: self = .inbox
+        case .bills: self = .bills(nil)
+        case .importStatement: self = .importStatement
+        case .monthlyReview: self = .monthlyReview
+        case .weeklyReview: self = .weeklyReview
+        case .app: return nil
         }
     }
 
@@ -46,7 +57,7 @@ enum ScreenEntryPoints {
     @discardableResult
     static func open(_ url: URL, router: AppShortcutRouter = .shared, now: Date = .now) -> Bool {
         guard let link = WidgetLink(url) else { return false }
-        router.request(AppShortcutDestination(link), now: now)
+        if let destination = AppShortcutDestination(link) { router.request(destination, now: now) }
         return true
     }
 }
