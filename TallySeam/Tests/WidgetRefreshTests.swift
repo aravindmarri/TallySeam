@@ -378,8 +378,8 @@ final class WidgetDemoTests: XCTestCase {
             let app = try ScreenshotDemo.makeContainer(engagement: nil, widgets: state)
             let amounts = WidgetAmounts(preferences: WidgetPreferences(), privacy: DisplayPrivacy())
             let glance = TallyGlanceWriter.current(app: app, amountsShown: amounts == .shown)
-            XCTAssertEqual(glance.appLockOn, state == .locked, state.rawValue)
-            XCTAssertEqual(glance.allowance == nil, state == .locked || state == .noBudget, state.rawValue)
+            XCTAssertEqual(glance.appLockOn, state.isLocked, state.rawValue)
+            XCTAssertEqual(glance.allowance == nil, state.isLocked || state == .noBudget, state.rawValue)
             XCTAssertEqual(glance.allowance?.leftTodayMinorUnits != nil, state == .amounts, state.rawValue)
             XCTAssertEqual(amounts == .hiddenByPrivacyOptions, state == .hidden, state.rawValue)
         }

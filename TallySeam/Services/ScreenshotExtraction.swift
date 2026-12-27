@@ -147,14 +147,29 @@ struct ScreenshotTime: Equatable, Hashable, Sendable {
     var display: String { String(format: "%02d:%02d", hour, minute) }
 }
 
+/// The day a row of a list belongs to, from the date printed on it, just under it, or above its group.
+struct ScreenshotRowDay: Equatable, Hashable, Sendable {
+    /// One day, or two when the printed date can be read both ways (03/04/2026).
+    var options: [Date]
+    var printed: String
+    /// A year is printed and it isn't "Today" or "Yesterday".
+    var isExact: Bool
+}
+
 /// One transaction in a screenshot that lists several (an activity feed or statement view). Rows are
-/// never added together and never saved automatically: the user picks one to review.
+/// never added together and never saved automatically: the user reviews them, then records the ones they chose.
 struct ScreenshotRowCandidate: Equatable, Hashable, Sendable, Identifiable {
     var id: Int { lineIndex }
     var lineIndex: Int
     var name: String
     var amount: ScreenshotAmountCandidate
     var direction: CaptureDirection
+    /// nil when no date can be tied to this row. It is never filled in from another row or from today.
+    var day: ScreenshotRowDay? = nil
+    /// Pending, declined and the like, when the list says so for this row. nil when it says nothing.
+    var status: CapturePaymentStatus? = nil
+    /// At the bottom edge of the image, where a tab bar often covers part of the row.
+    var isNearEdge = false
 }
 
 /// Everything read from one capture, with evidence for each field: a screenshot (Phase 8) or one payment

@@ -1,35 +1,34 @@
 import SwiftData
 import SwiftUI
 
-/// Settings > Widgets: whether widgets may show amounts, what they look like today, how to add them and the Control Center
-/// buttons, and what they can and can't see.
+/// Settings > Widgets: how much widgets may show, what they look like today, what a quick action does, how to add them and the
+/// Control Center buttons, and what they can and can't see.
 struct WidgetSettingsView: View {
     @Environment(AppContainer.self) private var app
     @Query private var settings: [AppSettings]
-    @AppStorage(WidgetPreferences.showAmountsKey) private var showAmounts = false
     @AppStorage(DisplayPrivacy.hideIncomeKey) private var hidesIncome = false
     @AppStorage(DisplayPrivacy.hideNetWorthKey) private var hidesNetWorth = false
     @AppStorage(DisplayPrivacy.hideInBackgroundKey) private var hidesInBackground = false
     @State private var glance: TallyGlance?
     @State private var saves = 0
+    @State private var choices = 0
 
-    private var amounts: WidgetAmounts {
-        WidgetAmounts(showAmounts: showAmounts, hidesIncome: hidesIncome, hidesNetWorth: hidesNetWorth, hidesInBackground: hidesInBackground)
-    }
+    private var preferences: WidgetPreferences { WidgetPreferences() }
 
-    private var lockIsOn: Bool { settings.first?.requireBiometricUnlock ?? false }
-
-    /// What the widgets are being given right now.
-    private var state: GlanceState {
-        .at(.now, glance: glance, isAvailable: true, calendar: .current)
+    private var state: GlancePrivacyState {
+        GlancePrivacyState(scope: .widgets, settings: settings.first, app: app,
+                           hidesAmountsInApp: hidesIncome || hidesNetWorth || hidesInBackground, revision: choices)
     }
 
     var body: some View {
+        let state = state
         BrandList {
             if !TallyGlanceStore().isAvailable { unavailable }
-            amountsSection
+            privacyLevel(state)
+            if state.privacy.level > .maximum { details(state) }
             homeScreenPreview
-            lockScreenPreview
+            lockScreen(state)
+            quickAction
             Section("Add to the Home Screen") {
                 NumberedSteps(steps: WidgetGuide.homeScreen)
             }
@@ -37,26 +36,31 @@ struct WidgetSettingsView: View {
                 NumberedSteps(steps: WidgetGuide.lockScreen)
             }
             controlCenter
+            watch
             privacy
         }
         .brandScreen()
         .navigationTitle("Widgets")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: previewToken) {
-            glance = TallyGlanceWriter.current(app: app, amountsShown: amounts == .shown)
+        .task(id: PreviewToken(privacy: state.privacy, saves: saves, choices: choices)) {
+            var next = TallyGlanceWriter.current(app: app, privacy: state.privacy)
+            next.quickAction = preferences.quickAction.rawValue
+            glance = next
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in saves &+= 1 }
+        .glancePrivacyChanges($choices)
     }
 
-    private var previewToken: Int {
-        var h = Hasher()
-        h.combine(amounts)
-        h.combine(lockIsOn)
-        h.combine(saves)
-        return h.finalize()
+    private struct PreviewToken: Equatable {
+        var privacy: GlancePrivacy
+        var saves: Int
+        var choices: Int
     }
 
-    // MARK: Amounts
+    /// What a widget is being given right now, in the place it is in.
+    private func shown(onLockScreen: Bool) -> GlanceState {
+        .at(.now, glance: glance?.forWidget(onLockScreen: onLockScreen), isAvailable: true, calendar: .current)
+    }
 
     /// Said plainly instead of leaving the widgets empty.
     private var unavailable: some View {
@@ -64,7 +68,7 @@ struct WidgetSettingsView: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Widgets can't read TallySeam in this version").font(.subheadline.weight(.semibold))
-                    Text("This copy was built without the shared storage its widgets need, so they show no figures. Everything else in TallySeam works.")
+                    Text("This copy was built without the shared storage its widgets need, so they only open TallySeam. Everything else in TallySeam works.")
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             } icon: {
@@ -75,31 +79,29 @@ struct WidgetSettingsView: View {
         }
     }
 
-    private var amountsSection: some View {
+    // MARK: Privacy level
+
+    private func privacyLevel(_ state: GlancePrivacyState) -> some View {
         Section {
-            Toggle(isOn: $showAmounts) { Label("Show Amounts in Widgets", systemImage: "dollarsign.circle") }
-                .accessibilityIdentifier("widgets.showAmounts")
-            if lockIsOn {
-                note("App lock is on, so widgets say only “Locked” and never show an amount.", systemImage: "lock.fill")
-                    .accessibilityIdentifier("widgets.note.lock")
-            } else if amounts == .hiddenByPrivacyOptions {
-                note("Widgets hide amounts too while you hide amounts in Settings > Privacy Options.", systemImage: "eye.slash")
-                    .accessibilityIdentifier("widgets.note.hidden")
-            }
+            Text("Your widgets can help you track progress without displaying financial amounts. Choose what you're comfortable showing.")
+                .font(Typography.secondary).foregroundStyle(Theme.textSecondary)
+            PrivacyLevelRows(scope: .widgets, state: state)
+        } header: {
+            Text("Widget Privacy")
         } footer: {
-            Text("Off: widgets say whether today is on track and how many days are left, without an amount. On: anyone who can see your screen also sees what's left today and your daily allowance.")
+            Text("The small pictures are examples. This is for your Home Screen. The Lock Screen and Apple Watch have settings of their own. To make a single widget more private, touch and hold it and choose Edit Widget.")
         }
     }
 
-    private func note(_ text: String, systemImage: String) -> some View {
-        Label { Text(text).font(.footnote).foregroundStyle(Theme.textSecondary) } icon: { Image(systemName: systemImage).foregroundStyle(Theme.brand) }
+    private func details(_ state: GlancePrivacyState) -> some View {
+        Section("Show in Widgets") { PrivacyDetailToggles(scope: .widgets, state: state) }
     }
 
     // MARK: Previews
 
     private var homeScreenPreview: some View {
         Section {
-            HomeScreenWidgetPreviews(state: state)
+            HomeScreenWidgetPreviews(state: shown(onLockScreen: false), action: preferences.quickAction)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
         } header: {
@@ -109,15 +111,35 @@ struct WidgetSettingsView: View {
         }
     }
 
-    private var lockScreenPreview: some View {
+    private func lockScreen(_ state: GlancePrivacyState) -> some View {
         Section {
-            LockScreenWidgetPreviews(state: state)
+            LockScreenWidgetPreviews(state: shown(onLockScreen: true), action: preferences.quickAction)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            Toggle(isOn: Binding(get: { state.privacy.level > .maximum && preferences.lockScreenShowsProgress }, set: preferences.setLockScreenShowsProgress)) {
+                Label("Show Progress on the Lock Screen", systemImage: "lock.iphone")
+            }
+            .disabled(state.privacy.level == .maximum)
+            .accessibilityIdentifier("widgets.lockScreenProgress")
         } header: {
             Text("Preview: Lock Screen")
         } footer: {
-            Text("Each widget opens its own screen: Daily Allowance or Tally Rings. After midnight they move on to the new day by themselves for two days, then ask you to open TallySeam.")
+            Text("Lock Screen widgets only open TallySeam where you want it, unless you turn this on. Then they may show your rings and how many days are left in the month. They never show an amount or how your budget is going.")
+        }
+    }
+
+    // MARK: Quick action
+
+    private var quickAction: some View {
+        Section {
+            Picker(selection: Binding(get: { preferences.quickAction }, set: preferences.setQuickAction)) {
+                ForEach(WidgetAction.choices, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Label("Quick Action", systemImage: "bolt.fill")
+            }
+            .accessibilityIdentifier("widgets.quickAction")
+        } footer: {
+            Text("For the small Quick Actions widget and the Lock Screen's Quick Action. With Edit Widget, each one can have its own. An action opens TallySeam, after your app lock, and nothing is saved until you save it.")
         }
     }
 
@@ -136,6 +158,15 @@ struct WidgetSettingsView: View {
         }
     }
 
+    private var watch: some View {
+        Section {
+            NavigationLink { AppleWatchSettingsView() } label: { Label("Apple Watch Privacy", systemImage: "applewatch") }
+                .accessibilityIdentifier("widgets.watch")
+        } footer: {
+            Text("What your watch shows is a separate choice.")
+        }
+    }
+
     // MARK: Privacy
 
     private var privacy: some View {
@@ -146,7 +177,7 @@ struct WidgetSettingsView: View {
         } header: {
             Text("What Widgets Can See")
         } footer: {
-            Text("To hide amounts on a locked iPhone only, turn off Lock Screen Widgets under Allow Access When Locked in the iPhone's Face ID & Passcode settings.")
+            Text("iOS draws widgets ahead of time. After a stricter choice TallySeam rewrites its file at once and asks iOS for new pictures, which can take a moment to appear.")
         }
     }
 }
@@ -178,10 +209,10 @@ enum WidgetGuide {
         }
     }
     static let privacy: [(symbol: String, text: String)] = [
-        ("doc", "One small file on this iPhone: today's allowance, your ring counts and how many entries wait in the inbox. The next two days are in it too, worked out from what is recorded now."),
+        ("doc", "One small file on this iPhone with only what your choice allows, for today and the next two days. What you don't show isn't in it."),
         ("eye.slash", "Never a merchant, note, account, category, transaction, balance or income. Widgets can't open your records."),
-        ("lock", "With app lock on, the file says only that TallySeam is locked."),
-        ("trash", "Delete All Data removes the file and turns amounts off."),
+        ("lock", "With app lock on, widgets offer quick actions and the file holds nothing about you until you choose more for that time. It never holds an amount then."),
+        ("trash", "Delete All Data removes the file and starts these choices over."),
     ]
 }
 

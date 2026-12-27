@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The first screen: today's allowance, the two ways to note a payment, Tally Rings and what waits in the inbox. When
-/// there's nothing it may show, it says why, and noting a payment still works.
+/// The first screen: today's allowance or today's review, the two ways to note a payment, Tally Rings and what waits in the
+/// inbox, each only as far as the watch's own privacy level allows. With actions only, noting a payment is what is left, and
+/// it always works.
 struct WatchHomeView: View {
     @Environment(WatchSessionModel.self) private var model
 
@@ -17,7 +18,7 @@ struct WatchHomeView: View {
                         WatchMessageCard(symbol: "iphone", title: "Install TallySeam on your iPhone",
                                          text: "Your watch shows what your iPhone sends it. Payments you note here wait until then.")
                     } else {
-                        top(home)
+                        top(home, at: moment.date)
                     }
                     WatchCaptureButtons()
                     if let summary = WatchDeliveryWords.summary(model.outbox) {
@@ -26,6 +27,8 @@ struct WatchHomeView: View {
                             .accessibilityIdentifier("home.outbox")
                     }
                     if case .today(let glance) = home, model.isPhoneAppInstalled {
+                        // Above it already when there is no allowance to show.
+                        if glance.review != nil, glance.showsStatus { WatchTodayCard(glance: glance, date: moment.date, isHero: false) }
                         WatchRingsCard(rings: glance.rings)
                         if let count = glance.inboxCount { WatchInboxCard(count: count) }
                     }
@@ -42,19 +45,45 @@ struct WatchHomeView: View {
     }
 
     @ViewBuilder
-    private func top(_ home: WatchHome) -> some View {
+    private func top(_ home: WatchHome, at date: Date) -> some View {
         switch home {
         case .empty:
             WatchMessageCard(symbol: "iphone.gen3", title: "Nothing here yet",
                              text: "Open TallySeam on your iPhone to see today's allowance, rings and inbox. Sharing is in Settings, under Apple Watch.")
-        case .locked:
-            WatchMessageCard(symbol: "lock.fill", title: "TallySeam is locked",
-                             text: "App lock is on, so your watch shows nothing about your money.")
+        case .actionsOnly:
+            WatchMessageCard(symbol: "square.and.pencil", title: "Note a payment",
+                             text: "It waits in your iPhone's Financial Inbox until you finish it there.")
         case .outOfDate:
             WatchMessageCard(symbol: "arrow.clockwise", title: "From an earlier day", text: "Open TallySeam on your iPhone to update.")
         case .today(let glance):
-            WatchAllowanceCard(glance: glance)
+            if glance.showsStatus { WatchAllowanceCard(glance: glance) } else { WatchTodayCard(glance: glance, date: date, isHero: true) }
         }
+    }
+}
+
+/// Today's review, a review that is ready, or how the day stands. Counts and states only.
+struct WatchTodayCard: View {
+    let glance: TallyGlance
+    let date: Date
+    let isHero: Bool
+
+    var body: some View {
+        let face = ActionFace.today(.ready(glance), at: date, calendar: .current)
+        // What the cards around it say already.
+        let lines = face.lines.filter { $0.symbol == "flame.fill" }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(face.title).font(.caption2.weight(.semibold)).foregroundStyle(WatchTheme.brand)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: face.stateSymbol).foregroundStyle(face.tone == .good ? WatchTheme.income : (face.tone == .attention ? WatchTheme.warning : WatchTheme.brand))
+                Text(face.headline).foregroundStyle(WatchTheme.text).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(isHero ? .headline : .footnote.weight(.semibold))
+            ForEach(lines) { Text($0.text).font(.caption2).foregroundStyle(WatchTheme.secondary).fixedSize(horizontal: false, vertical: true) }
+            Text("Review it on your iPhone.").font(.caption2).foregroundStyle(WatchTheme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .watchCard(isHero: isHero)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("home.today")
     }
 }
 
@@ -166,7 +195,7 @@ struct WatchInboxCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Label {
-                Text(count == 0 ? "Inbox clear" : (count == 1 ? "1 entry to finish" : "\(count) entries to finish"))
+                Text(count == 0 ? "All caught up" : (count == 1 ? "1 entry to finish" : "\(count) entries to finish"))
                     .foregroundStyle(WatchTheme.text)
             } icon: {
                 Image(systemName: count == 0 ? "tray" : "tray.full").foregroundStyle(WatchTheme.brand)

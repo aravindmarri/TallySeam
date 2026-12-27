@@ -27,11 +27,11 @@ enum ScreenshotExtractor {
         let direction = readDirection(norm, candidates: candidates)
         let looksLikeReceipt = candidates.contains { $0.role == .total } && candidates.contains { $0.role.isComponent }
         let event = classify(norm, direction: direction, status: status.value, formats: formats, looksLikeReceipt: looksLikeReceipt)
-        let rows = readRows(lines, candidates)
+        let dateReadings = readDates(lines, norm, now: now, calendar: calendar)
+        let rows = readRows(lines, candidates, norm: norm, dates: dateReadings)
         let currency = readCurrency(candidates, lines: lines, norm: norm, formats: formats, defaultCurrency: defaultCurrency, event: event.value)
         let code = currency.value ?? currency.options.first ?? defaultCurrency
         let selection = selectAmount(candidates, currency: code, event: event.value, rows: rows)
-        let dateReadings = readDates(lines, norm, now: now, calendar: calendar)
         let date = chooseDate(dateReadings, status: status.value, now: now, calendar: calendar)
         let time = readTime(lines, preferredLine: dateReadings.first(where: \.labelled)?.lineIndex ?? dateReadings.first?.lineIndex)
         let names = readCounterparty(lines, norm, instructionLines: cleaned.instructionLineIndexes, formats: formats,
@@ -48,7 +48,7 @@ enum ScreenshotExtractor {
             notices.append("The layout looks like \(f.displayName). TallySeam only reads the text in the image; it doesn't connect to \(f.displayName).")
         }
         if rows.count >= minimumRowsForList {
-            notices.append("This screenshot lists \(rows.count) transactions. Pick one to review, or enter it yourself.")
+            notices.append("This screenshot lists \(rows.count) transactions. Check them against the image before you record them.")
         }
 
         return CaptureExtraction(
@@ -114,7 +114,8 @@ enum ScreenshotExtractor {
                 continue
             }
             var lineRole = ownRole ?? .unlabeled
-            if ownRole == nil, let label = labelAbove, label.index == i - 1 { lineRole = label.role }
+            // A line with a name of its own is a row of a list: the "Payment due" above it isn't about that row.
+            if ownRole == nil, let label = labelAbove, label.index == i - 1, rowName(line.text).isEmpty { lineRole = label.role }
             labelAbove = nil
             let letters = line.text.filter(\.isLetter).count
             let isTall = median > 0 && line.height >= median * 1.6 && line.height >= 0.025
@@ -161,12 +162,13 @@ enum ScreenshotExtractor {
         for c in candidates where c.role.isComponent {
             if let v = c.number.minorUnits(currencyCode: currency).values.first { components.append(ScreenshotComponent(role: c.role, minorUnits: v)) }
         }
+        if rows.count == 1, let row = rows.first { return (rowAmount(row, currency: currency), components) }
         if rows.count >= minimumRowsForList {
             let options = rows.compactMap { r -> CaptureAmountChoice? in
                 guard let v = r.amount.number.minorUnits(currencyCode: currency).values.first else { return nil }
                 return CaptureAmountChoice(minorUnits: v, label: r.name, printed: r.amount.printed)
             }
-            return (.multiple(options, reasons: ["This screenshot lists \(rows.count) transactions. They are never added together: pick the one to review."]),
+            return (.multiple(options, reasons: ["This screenshot lists \(rows.count) transactions. They are never added together: each one is its own amount."]),
                     components)
         }
 
@@ -255,25 +257,31 @@ enum ScreenshotExtractor {
 
     // MARK: Rows (several transactions in one screenshot)
 
-    static func readRows(_ lines: [ScreenshotTextLine], _ candidates: [ScreenshotAmountCandidate]) -> [ScreenshotRowCandidate] {
+    static func readRows(_ lines: [ScreenshotTextLine], _ candidates: [ScreenshotAmountCandidate], norm: [String],
+                         dates: [DateReading]) -> [ScreenshotRowCandidate] {
         // A receipt or order (items, then a total) and a single payment screen aren't lists.
         guard !candidates.contains(where: { $0.role == .total || $0.role == .subtotal || $0.isHero }) else { return [] }
         let byLine = Dictionary(grouping: candidates, by: \.lineIndex)
+        let plain = plainLines(lines, norm, amountLines: Set(byLine.keys), dates: dates)
         var rows: [ScreenshotRowCandidate] = []
         for index in byLine.keys.sorted() {
             guard let cands = byLine[index], cands.count == 1, let c = cands.first, c.marker != nil || c.sign != .none,
                   c.role == .unlabeled || c.role == .transaction else { continue }
-            var name = rowName(lines[index].text)
-            if name.isEmpty, index > 0, byLine[index - 1] == nil { name = rowName(lines[index - 1].text) }
+            let name = listedName(at: index, lines: lines, plain: plain)
             guard !name.isEmpty else { continue }
             let direction: CaptureDirection = c.sign == .negative ? .moneyOut : (c.sign == .positive ? .moneyIn : .unknown)
             rows.append(ScreenshotRowCandidate(lineIndex: index, name: name, amount: c, direction: direction))
         }
-        return rows.count >= minimumRowsForList ? Array(rows.prefix(maximumRows)) : []
+        guard rows.count >= minimumRowsForList else { return [] }
+        return withDaysAndStatus(Array(rows.prefix(maximumRows)), lines: lines, norm: norm, amountLines: Set(byLine.keys), dates: dates)
     }
 
-    private static func rowName(_ text: String) -> String {
-        let masked = ScreenshotMoneyScanner.masked(ScreenshotMoneyScanner.prepared(text))
+    static func rowName(_ text: String) -> String {
+        var undated = text
+        for pattern in [isoDate, numericDate, monthFirstDate] {
+            undated = pattern.stringByReplacingMatches(in: undated, range: NSRange(undated.startIndex..., in: undated), withTemplate: " ")
+        }
+        let masked = ScreenshotMoneyScanner.masked(ScreenshotMoneyScanner.prepared(undated))
         let stripped = masked.replacingOccurrences(of: #"[-−+]?\s?(?:US\$|CA\$|AU\$|C\$|A\$|Rs|[$€£₹¥])?\s?\d[\d.,]*\s?(?:[A-Z]{3}\b)?"#, with: " ",
                                                    options: .regularExpression)
         return cleanName(stripped) ?? ""
@@ -827,7 +835,8 @@ enum ScreenshotExtractor {
     // MARK: Accounts, payment method, reference
 
     private static let lastFourPatterns: [NSRegularExpression] = [
-        try! NSRegularExpression(pattern: #"(?:[•*·●]{2,}|[xX]{2,}|\.{3,}|…)\s?(\d{4})\b(?![.,]\d)"#),
+        // Some cards show five digits after the mask ("••••01234"): the last four of them are the card's last four.
+        try! NSRegularExpression(pattern: #"(?:[•*·●]{2,}|[xX]{2,}|\.{3,}|…)\s?\d?(\d{4})\b(?![.,]\d)"#),
         try! NSRegularExpression(pattern: #"\b(?:ending(?:\s+in)?|ends\s+in|last\s+(?:4|four)(?:\s+digits)?)\s*[:#]?\s*(\d{4})\b(?![.,]\d)"#,
                                  options: [.caseInsensitive]),
         try! NSRegularExpression(pattern: #"\b(?:visa|mastercard|amex|discover|rupay|debit|credit|checking|savings|card|acct|account|a/c)\s*(?:card\s*)?[:#]?\s*(\d{4})\b(?![.,]\d)"#,

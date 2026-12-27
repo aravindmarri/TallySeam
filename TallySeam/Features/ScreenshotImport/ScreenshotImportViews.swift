@@ -74,7 +74,7 @@ struct ScreenshotReviewRoute: Identifiable, Hashable {
 }
 
 /// Progress for the batch, each screenshot's own result, and the way into each review. There is no
-/// "record all": every screenshot is reviewed and saved on its own.
+/// "record all" across screenshots: each one is reviewed and saved on its own.
 struct ScreenshotBatchView: View {
     @Environment(AppContainer.self) private var app
     @Environment(\.dismiss) private var dismiss

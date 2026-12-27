@@ -224,9 +224,9 @@ never publish a picture with real data. The full list, with what should happen, 
 - [ ] Lock Screen: touch and hold > **Customize** > **Lock Screen** > add the TallySeam widgets.
 - [ ] Add an expense. The widgets follow when you leave the app.
 - [ ] Amounts are hidden until you turn them on in **Settings** > **Widgets** in TallySeam. With the app lock on, the widgets
-  say only that TallySeam is locked.
+  offer quick actions and show no figure.
 - [ ] Turn off **Lock Screen Widgets** under **Allow Access When Locked** in the iPhone's Face ID & Passcode settings and lock the
-  iPhone: no amount is readable on the Lock Screen. With it on, amounts you turned on in TallySeam can be read there.
+  iPhone: nothing but "Hidden while locked" can be read there. No amount is on the Lock Screen either way.
 - [ ] **Delete All Data** empties the widgets too.
 
 **Control Center (iOS 18 and later), Siri and the Action button**

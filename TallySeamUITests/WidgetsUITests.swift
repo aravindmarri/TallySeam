@@ -42,11 +42,25 @@ final class WidgetsUITests: XCTestCase {
         expect("no amount", on: board) { $0.contains("Daily Allowance") && !$0.contains("$") }
         capture("fc-10-widgets-hidden-amounts")
 
+        for (state, picture) in [("progress", "wpl-widgets-progress"), ("maximum", "wpl-widgets-maximum")] {
+            app = launch(state)
+            try waitForHome(app)
+            _ = goHome()
+            expect("nothing about money", on: board) { !$0.contains("$") && !$0.contains("track") && !$0.contains("limit") && !$0.contains("Over") }
+            capture(picture)
+        }
+
         app = launch("locked")
         try waitForHome(app)
         _ = goHome()
-        expect("only that TallySeam is locked", on: board) { $0.contains("Locked") && !$0.contains("$") }
+        expect("only what it opens", on: board) { $0.contains("Open Daily Allowance") && $0.rangeOfCharacter(from: .decimalDigits) == nil }
         capture("fc-11-widgets-app-lock")
+
+        app = launch("locked-status")
+        try waitForHome(app)
+        _ = goHome()
+        expect("the status without an amount, as chosen with the lock on", on: board) { $0.contains("today") && !$0.contains("$") }
+        capture("wpl-widgets-app-lock-status")
 
         app = launch("noBudget")
         try waitForHome(app)
@@ -111,16 +125,21 @@ final class WidgetsUITests: XCTestCase {
         guard openWidgets(app) else { return }
         capture("fc-12-widget-settings")
         XCTAssertFalse(element("widgets.unavailable", in: app).exists, "Built with the App Group, so widgets can read TallySeam.")
-        let toggle = app.switches["widgets.showAmounts"].firstMatch
-        XCTAssertTrue(toggle.exists)
-        XCTAssertEqual(toggle.value as? String, "0", "Off until the person turns it on.")
-        XCTAssertGreaterThanOrEqual(toggle.frame.height.rounded(), 28)
+        for level in ["maximum", "progress", "status", "amounts"] {
+            let row = element("widgets.level.\(level)", in: app)
+            guard reach(row, in: app) else { continue }
+            XCTAssertEqual(row.isSelected, level == "status", "\(level): only the level that counts is marked.")
+            XCTAssertGreaterThanOrEqual(row.frame.height.rounded(), 44)
+            capture("wpl-level-\(level)")
+        }
 
         let small = element("widgets.preview.allowance.small", in: app)
         XCTAssertTrue(reach(small, in: app))
         XCTAssertFalse(small.label.contains("$"), small.label)
         capture("fc-10-widgets-hidden-amounts-preview")
         if reach(element("widgets.preview.allowance.rectangular", in: app), in: app) { capture("fc-09-lock-screen-widgets-hidden-amounts-preview") }
+        if reach(element("widgets.preview.allowance.large", in: app), in: app) { capture("wpl-allowance-large-preview") }
+        if reach(element("widgets.preview.actions.medium", in: app), in: app) { capture("wpl-quick-actions-medium-preview") }
         let controls = element("widgets.preview.controls", in: app)
         if reach(controls, in: app) {
             XCTAssertFalse(controls.label.contains("$"))
@@ -129,14 +148,23 @@ final class WidgetsUITests: XCTestCase {
         for page in 0..<4 { swipeUp(app); capture("fc-12-widget-settings-end-\(page)") }
     }
 
-    /// Turning amounts on changes the previews at once, in every shape.
+    /// Choosing amounts says first who can see them, then changes the Home Screen's previews at once. The Lock Screen's stay.
     @MainActor func test5_PreviewsFollowTheChoice() throws {
         let app = launch("states")
         guard openWidgets(app) else { return }
-        let toggle = app.switches["widgets.showAmounts"].firstMatch
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let amounts = element("widgets.level.amounts", in: app)
+        guard reach(amounts, in: app) else { return }
+        amounts.tap()
+        let ask = app.alerts.firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "Showing more is confirmed.")
+        capture("wpl-confirm-amounts")
+        ask.buttons["Cancel"].tap()
+        settle()
+        XCTAssertFalse(amounts.isSelected, "Cancel changes nothing.")
+        amounts.tap()
+        app.alerts.buttons["Use Show Amounts"].firstMatch.tap()
         settle(2)
-        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(amounts.isSelected)
         let small = element("widgets.preview.allowance.small", in: app)
         guard reach(small, in: app) else { return }
         XCTAssertTrue(small.label.contains("$"), small.label)
@@ -144,13 +172,22 @@ final class WidgetsUITests: XCTestCase {
         capture("fc-06-08-home-screen-widgets-preview")
         guard reach(element("widgets.preview.allowance.rectangular", in: app), in: app) else { return }
         capture("fc-09-lock-screen-widgets-preview")
+        XCTAssertFalse(element("widgets.preview.allowance.rectangular", in: app).label.contains("$"), "Never an amount on the Lock Screen.")
+        let progress = app.switches["widgets.lockScreenProgress"].firstMatch
+        guard reach(progress, in: app) else { return }
+        XCTAssertEqual(progress.value as? String, "0", "Actions only until the person turns it on.")
+        progress.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        settle(2)
+        XCTAssertFalse(element("widgets.preview.allowance.rectangular", in: app).label.contains("$"))
+        capture("wpl-lock-screen-progress-preview")
     }
 
-    /// Hidden in the app means hidden in the widgets, and the app lock leaves one word.
+    /// Hidden in the app means hidden in the widgets, and the app lock leaves actions until more is chosen.
     @MainActor func test6_HiddenAndLockedStates() throws {
         var app = launch("hidden")
         guard openWidgets(app) else { return }
-        XCTAssertTrue(element("widgets.note.hidden", in: app).exists, "It says why no amount is shown although the switch is on.")
+        XCTAssertTrue(element("widgets.note.hidden", in: app).exists, "It says why no amount is shown although it was chosen.")
+        XCTAssertTrue(element("widgets.level.amounts", in: app).label.contains("Not available"))
         let small = element("widgets.preview.allowance.small", in: app)
         if reach(small, in: app) { XCTAssertFalse(small.label.contains("$"), small.label) }
         capture("fc-10-widgets-hidden-in-the-app-preview")
@@ -158,13 +195,24 @@ final class WidgetsUITests: XCTestCase {
         app = launch("locked")
         guard openWidgets(app) else { return }
         XCTAssertTrue(element("widgets.note.lock", in: app).exists)
+        XCTAssertTrue(element("widgets.level.maximum", in: app).isSelected)
+        XCTAssertTrue(element("widgets.level.amounts", in: app).label.contains("Not available"), "Never with the app lock on.")
         for id in ["widgets.preview.allowance.small", "widgets.preview.rings.small", "widgets.preview.allowance.medium"] {
             let preview = element(id, in: app)
             guard reach(preview, in: app) else { continue }
-            XCTAssertTrue(preview.label.contains("Locked"), preview.label)
+            XCTAssertTrue(preview.label.contains("Open "), "It says what it opens: \(preview.label)")
             XCTAssertNil(preview.label.rangeOfCharacter(from: .decimalDigits), preview.label)
         }
         capture("fc-11-widgets-app-lock-preview")
+
+        for (state, level) in [("locked-progress", "progress"), ("locked-status", "status")] {
+            app = launch(state)
+            guard openWidgets(app) else { return }
+            XCTAssertTrue(element("widgets.level.\(level)", in: app).isSelected)
+            let preview = element("widgets.preview.allowance.small", in: app)
+            if reach(preview, in: app) { XCTAssertFalse(preview.label.contains("$"), preview.label) }
+            capture("wpl-\(state)-preview")
+        }
 
         app = launch("noBudget")
         guard openWidgets(app) else { return }

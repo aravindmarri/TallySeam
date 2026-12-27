@@ -87,7 +87,7 @@ final class WidgetGlanceTests: XCTestCase {
 
     func testNothingToFollowMeansOneMoment() {
         let now = date(3, 30, 15)
-        for (glance, isAvailable, expected) in [(nil, true, GlanceState.notReady), (glance(), false, .unavailable), (self.glance(lock: true), true, .locked)] {
+        for (glance, isAvailable, expected) in [(nil, true, GlanceState.notReady), (glance(), false, .unavailable), (self.glance(lock: true), true, .actionsOnly)] {
             let plan = GlanceTimeline.plan(glance: glance, isAvailable: isAvailable, now: now, calendar: calendar())
             XCTAssertEqual(plan.moments.map(\.state), [expected])
         }
@@ -98,13 +98,13 @@ final class WidgetGlanceTests: XCTestCase {
 
     func testTheAppLockHoldsOnAnyDayAndHidesEverything() {
         let locked = state(glance(lock: true), at: date(6, 1))
-        XCTAssertEqual(locked, .locked)
+        XCTAssertEqual(locked, .actionsOnly)
         let allowance = AllowanceFace(locked), rings = RingsFace(locked)
-        XCTAssertEqual(allowance.spoken, "Daily Allowance. Locked. Open TallySeam to see today.")
+        XCTAssertEqual(allowance.spoken, "Daily Allowance. Open Daily Allowance. What you record stays inside TallySeam.")
         XCTAssertNil(allowance.amount)
         XCTAssertNil(allowance.daysLeft)
         XCTAssertTrue(rings.rings.isEmpty)
-        XCTAssertEqual(rings.spoken, "Tally Rings. Locked. Open TallySeam to see today.")
+        XCTAssertEqual(rings.spoken, "Tally Rings. Open Tally Rings. What you record stays inside TallySeam.")
     }
 
     func testAHiddenAmountIsNowhereInTheWidget() {

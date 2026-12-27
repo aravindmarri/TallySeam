@@ -1,7 +1,7 @@
 import Foundation
 
-// Momentum Phase 8 (shared with Phase 9 voice entry): the only ways a reviewed capture changes stored data. Each one is a single
-// user action on a single item (there is no "approve all"), goes through the existing repository and
+// Momentum Phase 8 (shared with Phase 9 voice entry): the only ways a reviewed capture changes stored data. Each one is one user
+// decision on a single item, or on the rows of one list screenshot the user reviewed and chose. It goes through the existing repository and
 // its validation, and reports success only after the saved record is read back.
 
 enum CaptureActionError: Error, Equatable, LocalizedError {
@@ -38,6 +38,33 @@ enum CaptureActions {
             throw CaptureActionError.notSaved
         }
         return saved
+    }
+
+    struct RowsResult: Equatable, Sendable {
+        /// The transaction saved for each row, by the row's id.
+        var recorded: [Int: UUID] = [:]
+        /// Why a row wasn't saved. It stays open.
+        var failed: [Int: String] = [:]
+    }
+
+    /// Records the chosen rows of a list screenshot, each as its own transaction with every check of `record`. A row that
+    /// can't be saved doesn't stop the others, and is reported.
+    static func record(_ batch: ScreenshotRowBatch, transactions: TransactionRepository, receipts: ReceiptRepository,
+                       categoryKinds: [UUID: CategoryKind], now: Date = .now) -> RowsResult {
+        var result = RowsResult()
+        for entry in batch.chosen {
+            do {
+                if let existing = try transactions.fetch(id: entry.transactionId) {
+                    result.recorded[entry.id] = existing.id
+                    continue
+                }
+                result.recorded[entry.id] = try record(entry.confirmed, image: nil, fingerprint: nil, transactions: transactions,
+                                                       receipts: receipts, categoryKinds: categoryKinds, now: now).id
+            } catch {
+                result.failed[entry.id] = error.localizedDescription
+            }
+        }
+        return result
     }
 
     /// Saves an expense, refund or income as an unfinished inbox entry (schema 9 `InboxDraft`, source

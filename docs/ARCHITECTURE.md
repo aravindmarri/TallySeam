@@ -214,8 +214,8 @@ the app has any code for the database. The two groups keep a shared receipt or s
 What Apple needs for signing is in [APPLE_SETUP_REQUIRED.md](APPLE_SETUP_REQUIRED.md).
 
 - **Widgets.** `TallyGlanceBuilder` works out a small `TallyGlance` (today and the next two days), `TallyGlanceWriter` writes it
-  to one file, and `GlanceRefresh` decides when. App lock and amount choices are applied while writing and once more while
-  reading. See [WIDGETS_SETUP.md](WIDGETS_SETUP.md).
+  to one file, and `GlanceRefresh` decides when. `GlancePrivacy.resolve` alone decides which of the four privacy levels
+  counts, for the widgets and for the watch, and what isn't allowed is never read or written. The rules are applied once more while reading. See [WIDGETS_SETUP.md](WIDGETS_SETUP.md).
 - **Controls and shortcuts.** `OpenScreenIntent` only names a screen. Controls, App Shortcuts, widget taps and reminders all put
   their request into `AppShortcutRouter`. `RootTabView` takes it once TallySeam is unlocked, active and nothing else is open; a
   request older than five minutes is dropped.

@@ -425,8 +425,8 @@ final class WatchDeliveryTests: XCTestCase {
         XCTAssertEqual(next.inboxCount, 2)
         XCTAssertEqual(WatchHome.current(g, today: "2027-01-17"), .outOfDate)
         g.appLockOn = true
-        XCTAssertEqual(WatchHome.current(g, today: "2027-01-15"), .locked)
-        XCTAssertEqual(WatchHome.current(g, today: "2027-01-16"), .locked)
+        XCTAssertEqual(WatchHome.current(g, today: "2027-01-15"), .actionsOnly)
+        XCTAssertEqual(WatchHome.current(g, today: "2027-01-16"), .actionsOnly)
     }
 
     func testTheAllowanceIsSpokenWithoutAHiddenAmount() {

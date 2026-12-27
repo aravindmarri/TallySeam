@@ -59,6 +59,8 @@ final class EngagementCoordinator {
     private var store: EngagementStore { EngagementStore(defaults: defaults) }
     var settings: EngagementSettings { EngagementSettings.load(defaults) }
     var routine: LearnedRoutine { store.routine }
+    /// What was asked about and what became of it, for the widgets: they don't offer a review that was opened or put away.
+    var history: EngagementHistory { store.history }
     private func today(_ now: Date) -> DayKey { DayKey(now, calendar: calendar()) }
 
     private func remember(_ change: (inout EngagementHistory) -> Void) {

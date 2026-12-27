@@ -85,7 +85,7 @@ final class TallyGlanceTests: XCTestCase {
         XCTAssertFalse(json.contains("Synthetic Merchant"))
         XCTAssertFalse(json.contains("Synthetic\""))
         let keys = Set((try JSONSerialization.jsonObject(with: try JSONEncoder().encode(g)) as? [String: Any])?.keys.map { $0 } ?? [])
-        XCTAssertEqual(keys, ["version", "generatedAt", "day", "appLockOn", "amountsShown", "allowance", "rings", "inboxCount"])
+        XCTAssertEqual(keys, ["version", "generatedAt", "day", "appLockOn", "amountsShown", "allowance", "rings", "inboxCount", "privacy", "budget"])
     }
 
     func testTheWidgetReappliesTheRulesToWhatItReads() {

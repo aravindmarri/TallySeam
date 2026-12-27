@@ -4,12 +4,14 @@ import Foundation
 // widget extension, so it depends on Foundation only.
 //
 // Privacy rules (applied by the app when it builds a glance, and again by the widget when it reads one):
-// - While TallySeam's app lock is on, a glance holds nothing but that fact, and widgets say "Locked".
-// - Amounts appear only after the user turns on "Show amounts in widgets" (off by default). Otherwise widgets show
-//   states and counts.
+// - Every glance has a level (`WidgetPrivacyLevel`), and holds only what that level allows. What may not be shown isn't
+//   marked as hidden: it is never written.
+// - While TallySeam's app lock is on, a glance holds nothing but that fact until the user chooses otherwise for the time
+//   the lock is on, and it never holds an amount then. Widgets offer actions.
+// - Amounts appear only after the user chooses "Show Amounts", which needs the app lock to be off.
 // - When TallySeam can't read whether its app lock is on, a glance says the same as with the lock on.
-// - Never a merchant, title, note, account, category or transaction. Ring counts, an inbox count and at most two
-//   allowance figures for today.
+// - Never a merchant, title, note, account, category or transaction, nor an income, a balance or the net worth. Counts,
+//   states, and at most three figures: today's allowance, what is left of it, and what is left of the month's budget.
 // - The file is kept in the App Group container. An app signed without the App Group has no such container: nothing is
 //   written anywhere then, and both Settings > Widgets and the widgets say so.
 //
@@ -29,6 +31,41 @@ struct TallyGlance: Codable, Equatable, Sendable {
         var leftTodayMinorUnits: Int64?
         /// nil unless amounts are shown.
         var dailyAllowanceMinorUnits: Int64?
+        /// How many tenths of today's allowance are spent, rounded down, so it can't be turned back into an amount. 10 once
+        /// nothing is left. nil in earlier versions.
+        var spentTenths: Int?
+    }
+
+    /// Where today's Daily Tally stands, how many days in a row are reviewed, and a review of the last month or week that is
+    /// ready to be read.
+    struct Review: Codable, Equatable, Sendable {
+        enum State: String, Codable, Sendable { case open, reviewed, changed }
+        enum Ready: String, Codable, Sendable { case month, week }
+        var state: State
+        var streak: Int
+        var ready: Ready?
+    }
+
+    /// What is coming up in the next seven days. How many, never which or how much.
+    struct Outlook: Codable, Equatable, Sendable {
+        var billsDue: Int
+        var billsLate: Int
+        /// Days until the first of them is due, late ones left out. nil when none is.
+        var nextDueInDays: Int?
+        var renewals: Int
+        /// TallySeam expects that a statement can be imported. It knows nothing about the bank.
+        var statementExpected: Bool
+    }
+
+    /// This month's overall budget.
+    struct BudgetState: Codable, Equatable, Sendable {
+        /// How many tenths are spent, rounded down, at most 10.
+        var spentTenths: Int
+        /// More was spent than the budget.
+        var isOver: Bool
+        /// nil unless amounts are shown. Negative when over.
+        var leftMinorUnits: Int64?
+        var currencyCode: String
     }
 
     struct Ring: Codable, Equatable, Sendable, Identifiable {
@@ -54,6 +91,36 @@ struct TallyGlance: Codable, Equatable, Sendable {
         var rings: [Ring]
         /// As in the glance itself.
         var allowanceUnavailable: Bool?
+        var review: Review?
+        var outlook: Outlook?
+        var budget: BudgetState?
+
+        /// Only what `level` allows, without what was switched off.
+        func limited(to level: WidgetPrivacyLevel, without hidden: Set<GlanceDetail>) -> Day {
+            var d = self
+            if level < .progress || hidden.contains(.progress) {
+                d.rings = []
+                d.review = nil
+            }
+            d.rings = Array(d.rings.prefix(4))
+            if let streak = d.review?.streak { d.review?.streak = max(0, min(streak, 9_999)) }
+            if level < .status || hidden.contains(.status) {
+                d.allowance = nil
+                d.allowanceUnavailable = nil
+                d.outlook = nil
+                d.budget = nil
+            }
+            if d.allowanceUnavailable == true {
+                d.allowance = nil
+                d.budget = nil
+            }
+            if level < .amounts {
+                d.allowance?.leftTodayMinorUnits = nil
+                d.allowance?.dailyAllowanceMinorUnits = nil
+                d.budget?.leftMinorUnits = nil
+            }
+            return d
+        }
     }
 
     /// How many coming days a glance holds.
@@ -63,6 +130,7 @@ struct TallyGlance: Codable, Equatable, Sendable {
     var generatedAt: Date
     /// The day it describes, yyyy-MM-dd in the user's time zone.
     var day: String
+    /// The app lock is on, or can't be read, and nothing was chosen for that time. Then this fact is all there is.
     var appLockOn: Bool
     var amountsShown: Bool
     var allowance: Allowance?
@@ -73,6 +141,31 @@ struct TallyGlance: Codable, Equatable, Sendable {
     /// True when TallySeam couldn't read everything the allowance is worked out from. No allowance is given then: one worked
     /// out from a part of the records would promise money that is already spent. nil otherwise, and in earlier versions.
     var allowanceUnavailable: Bool?
+    /// The level everything here keeps to. nil in earlier versions, whose glances were made for the status level or for amounts.
+    var privacy: WidgetPrivacyLevel?
+    /// What the Lock Screen may show: never more than progress. nil is actions only.
+    var lockScreen: WidgetPrivacyLevel?
+    /// The app lock is on and the person chose to show something all the same. Never with an amount.
+    var lockIsOn: Bool?
+    /// What was switched off within the level. nil when nothing was.
+    var hidden: [GlanceDetail]?
+    /// The action of a Quick Action widget that follows Settings. nil is Add Expense. It says nothing about the person.
+    var quickAction: String?
+    var review: Review?
+    var outlook: Outlook?
+    var budget: BudgetState?
+
+    /// The level that counts, whatever was put in: the strictest of everything that has a say.
+    var level: WidgetPrivacyLevel {
+        guard !appLockOn else { return .maximum }
+        let chosen = privacy ?? (amountsShown ? .amounts : .status)
+        return amountsShown && lockIsOn != true ? chosen : min(chosen, .status)
+    }
+
+    func hides(_ detail: GlanceDetail) -> Bool { hidden?.contains(detail) ?? false }
+
+    /// How the allowance and the budget are going may be said.
+    var showsStatus: Bool { level >= .status && !hides(.status) }
 
     /// What a widget shows before TallySeam has written anything.
     static func placeholder(now: Date) -> TallyGlance {
@@ -81,47 +174,74 @@ struct TallyGlance: Codable, Equatable, Sendable {
 
     /// The same glance with every rule applied, whatever was put in. The widget calls this on what it reads, so a
     /// file changed outside the app can't show more than the rules allow.
-    func applyingPrivacyRules() -> TallyGlance {
+    func applyingPrivacyRules() -> TallyGlance { limited(to: .amounts) }
+
+    /// The same glance for a place that may show no more than `cap`: a widget set to be stricter than Settings, or the Lock
+    /// Screen. Never less strict than the glance itself.
+    func limited(to cap: WidgetPrivacyLevel) -> TallyGlance {
         var g = self
-        if g.appLockOn {
-            g.allowance = nil
-            g.rings = []
+        let allowed = min(level, cap)
+        if privacy != nil || allowed < level { g.privacy = allowed }
+        g.amountsShown = allowed == .amounts
+        g.lockScreen = lockScreen.map { min($0, allowed, .progress) }
+        if allowed == .maximum {
+            g.lockScreen = nil
+            g.lockIsOn = appLockOn ? nil : lockIsOn
+            g.hidden = nil
             g.inboxCount = nil
-            g.amountsShown = false
             g.upcoming = nil
-            g.allowanceUnavailable = nil
-            return g
         }
-        if g.allowanceUnavailable == true { g.allowance = nil }
-        func allowed(_ allowance: Allowance?) -> Allowance? {
-            guard !g.amountsShown, var a = allowance else { return allowance }
-            a.leftTodayMinorUnits = nil
-            a.dailyAllowanceMinorUnits = nil
-            return a
-        }
-        g.allowance = allowed(g.allowance)
-        g.rings = Array(g.rings.prefix(4))
-        g.upcoming = g.upcoming.map { days in
-            days.prefix(Self.upcomingDays).map {
-                Day(day: $0.day, allowance: $0.allowanceUnavailable == true ? nil : allowed($0.allowance), rings: Array($0.rings.prefix(4)),
-                    allowanceUnavailable: $0.allowanceUnavailable)
-            }
-        }
+        let off = Set(g.hidden ?? [])
+        g.hidden = off.isEmpty ? nil : GlanceDetail.allCases.filter(off.contains)
+        if off.contains(.counts) { g.inboxCount = nil }
         if let count = g.inboxCount { g.inboxCount = max(0, min(count, 999)) }
+        g.take(today.limited(to: allowed, without: off))
+        g.upcoming = g.upcoming.map { $0.prefix(Self.upcomingDays).map { $0.limited(to: allowed, without: off) } }
         return g
     }
 
+    /// The glance for one widget. `cap` is what the person set for that widget alone. On the Lock Screen it shows no more than
+    /// was allowed for the Lock Screen, which is nothing until they turn it on.
+    func forWidget(limitedTo cap: WidgetPrivacyLevel = .amounts, onLockScreen: Bool) -> TallyGlance {
+        limited(to: onLockScreen ? min(cap, lockScreen ?? .maximum) : cap)
+    }
+
+    /// The part that belongs to `day`.
+    private var today: Day {
+        Day(day: day, allowance: allowance, rings: rings, allowanceUnavailable: allowanceUnavailable, review: review, outlook: outlook, budget: budget)
+    }
+
+    private mutating func take(_ d: Day) {
+        day = d.day
+        allowance = d.allowance
+        rings = d.rings
+        allowanceUnavailable = d.allowanceUnavailable
+        review = d.review
+        outlook = d.outlook
+        budget = d.budget
+    }
+
     /// The glance for `today` (yyyy-MM-dd): this one, or the same with that day's figures when it is one of the coming
-    /// days. nil when it says nothing about that day, so its figures must not be shown. The app lock holds on any day.
+    /// days. nil when it says nothing about that day, so its figures must not be shown. A glance with nothing but actions
+    /// holds on any day.
     func on(_ today: String) -> TallyGlance? {
-        if day == today || appLockOn { return self }
+        if day == today || level == .maximum { return self }
         guard let next = upcoming?.first(where: { $0.day == today }) else { return nil }
         var g = self
-        g.day = next.day
-        g.allowance = next.allowance
-        g.rings = next.rings
-        g.allowanceUnavailable = next.allowanceUnavailable
+        g.take(next)
         return g
+    }
+
+    /// Days left in the month of `day`, that day included. From the calendar alone.
+    var daysLeftInMonth: Int? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
+        guard parts.count == 3, (1...12).contains(parts[1]), let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+              // A day that doesn't exist would become one of the next month.
+              calendar.component(.month, from: date) == parts[1],
+              let days = calendar.range(of: .day, in: .month, for: date)?.count, (1...days).contains(parts[2]) else { return nil }
+        return days - parts[2] + 1
     }
 
     /// True when both say the same, whenever they were made.

@@ -19,10 +19,20 @@ subscriptions in one place (version 2.2), the corrections from the 2.2 release a
 a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home by month or year, widgets and
 Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts, and version 2.4: a personal
 Getting Started, reminders for the next statement, your name on what you share, and one design for every screen. Version 2.4.1 has the corrections
-from the 2.4 release audit.
+from the 2.4 release audit. Version 2.5 has the new widgets with privacy levels, and records every row of a list screenshot together.
 
 ### Added
 
+- Version 2.5, widgets: four privacy levels in Settings > Widgets, each with an example. Maximum Privacy only offers quick actions, Private
+  Progress shows rings and reviews, Spending Status says how you're doing without an amount, and Show Amounts shows what is left. With the app
+  lock on, widgets no longer say "Locked": they offer quick actions, and you can choose progress or status for that time. Amounts are never
+  shown with the lock on.
+- Version 2.5: new widgets: Quick Actions, Today, Upcoming and Financial Inbox, a large Daily Allowance with your budget, a medium Tally Rings, and a
+  Quick Action for the Lock Screen. A single widget can be made more private with Edit Widget.
+- Version 2.5: Apple Watch has its own privacy level, and new complications: Quick Expense, Quick Income and Today.
+- Version 2.5: a screenshot of a list of transactions, as card and bank apps show it: check all rows on one screen, add descriptions and
+  categories, and record the ones you choose together. Each row gets its own date, names on two lines are read in full, and
+  rows that may already be recorded stay off.
 - Version 2.4: Getting Started sets up only what you choose, from a one-minute setup to everything: your name, goals, cards and
   cash, a monthly budget with its daily allowance, Apple Intelligence, reminders, privacy and appearance. Every question can
   be skipped, nothing is saved before the last page, and it can be opened again in Settings.
@@ -167,6 +177,9 @@ from the 2.4 release audit.
 
 ### Changed
 
+- Version 2.5: without the app lock, widgets and the watch now start with Private Progress, so they no longer say "On track today" until
+  you choose Spending Status. If you had turned amounts on, that stays as it is.
+- Version 2.5: Lock Screen widgets only offer actions until you turn on Show Progress on the Lock Screen.
 - Version 2.4: buttons have one shape and height, and buttons in a group are equally wide. The stitch runs parallel to its
   panel's edge around the corners, and every corner has the same stitches. The welcome in Getting Started has a new layout.
 - Version 2.4: below Today, Home shows the daily allowance, budgets and net worth before bills and recent transactions. Your

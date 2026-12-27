@@ -286,11 +286,12 @@ final class SetupModel {
         let privacy = draft.privacy, before = original.privacy
         for (key, new, old) in [(DisplayPrivacy.hideIncomeKey, privacy.hidesIncome, before.hidesIncome),
                                 (DisplayPrivacy.hideNetWorthKey, privacy.hidesNetWorth, before.hidesNetWorth),
-                                (DisplayPrivacy.hideInBackgroundKey, privacy.hidesInBackground, before.hidesInBackground),
-                                (WidgetPreferences.showAmountsKey, privacy.showsWidgetAmounts, before.showsWidgetAmounts),
-                                (WatchPreferences.showAmountsKey, privacy.showsWatchAmounts, before.showsWatchAmounts)] where new != old {
+                                (DisplayPrivacy.hideInBackgroundKey, privacy.hidesInBackground, before.hidesInBackground)] where new != old {
             defaults.set(new, forKey: key)
         }
+        // Only the choice for the time the app lock is off. With it on, both start with actions only.
+        if privacy.showsWidgetAmounts != before.showsWidgetAmounts { WidgetPreferences(defaults: defaults).setShowAmounts(privacy.showsWidgetAmounts) }
+        if privacy.showsWatchAmounts != before.showsWatchAmounts { WatchPreferences(defaults: defaults).setShowAmounts(privacy.showsWatchAmounts) }
 
         if draft.reminders.bills != original.reminders.bills {
             draft.reminders.bills.save(defaults)

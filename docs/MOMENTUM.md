@@ -1700,7 +1700,11 @@ lines that read like instructions ("ignore previous", "mark this as paid") are b
 - Two labelled amounts that don't add up: Multiple possible values, the user chooses. The largest unlabelled amount
   differing from a labelled one: Conflicting. A number readable two ways in the currency (for example "1.234" in EUR
   or KWD): both offered, never guessed.
-- List screenshots (statements, activity): up to 20 rows; the user records one row at a time; rows are never summed.
+- List screenshots (statements, activity): up to 20 rows; rows are never summed. After 2.4.1 all rows are reviewed on one
+  screen (`ScreenshotRowsForm`, `ScreenshotRowBatch`) and the chosen ones are recorded after one confirmation, each as
+  its own transaction. Every row has its own date: printed on it, under it, or above its group. A row without a date, with
+  an unclear type, that is pending, or that may already be recorded can't be recorded until the user settles it. Money in
+  and rows at the bottom edge start off. One row at a time is still possible.
 
 ### Currency and dates
 
@@ -1758,7 +1762,7 @@ less well. Format names are used only as hints (for example, a P2P layout means 
 
 Up to 20 per pick, 60 items in the session at most (oldest finished ones go first). Two images are decoded and read at
 a time. Stop Reading keeps finished results; unfinished and unloadable ones can be read again. A bad, oversized or
-unreadable image fails on its own. There is no approve-all: each screenshot is reviewed and saved separately. Review
+unreadable image fails on its own. There is no approve-all across screenshots: each one is reviewed and saved separately. Review
 Next moves through the rest; Leave the Rest in the Inbox keeps them listed there for the session.
 
 ### Integration

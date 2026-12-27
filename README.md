@@ -26,8 +26,8 @@ It is built with SwiftUI, SwiftData, Swift Charts and Apple Vision, targets iOS 
 - Smart Check-Ins: at most one short question a day, and a daily reminder at a time that suits you. See
   [docs/CHECK_INS.md](docs/CHECK_INS.md).
 - Home Screen and Lock Screen [widgets](docs/WIDGETS_SETUP.md), Control Center buttons on iOS 18 and later, and an
-  [Apple Watch app](docs/WATCH_SETUP.md) with complications. They get a small summary, never your records, and amounts only
-  if you turn them on.
+  [Apple Watch app](docs/WATCH_SETUP.md) with complications. You choose how much they show, from quick
+  actions only to a few amounts. They get a small summary, never your records.
 
 Widgets, sharing and the watch app are separate signed parts of the app. A signed release needs the App IDs, App Groups and
 profiles in [docs/APPLE_SETUP_REQUIRED.md](docs/APPLE_SETUP_REQUIRED.md). None of them has been tried on a physical device yet.
@@ -186,8 +186,8 @@ After the first Mac build, record the results in `docs/BUILD_STATUS.md`.
   locked waits in a protected file that is read only after you unlock. Family Sharing makes an encrypted file that
   you share yourself, with a passphrase you pass on separately; it never includes transactions, merchants or notes.
   The plain-language summary in Insights is off by default, uses Apple's on-device model and never states an amount.
-- Widgets and the Apple Watch app get one small summary: allowance status, ring counts and how many entries wait. Amounts are
-  off by default, and with the app lock on they get only that fact. The iPhone sends it to the watch directly, without a server.
+- Widgets and the Apple Watch app get one small summary with only what your privacy level allows. Amounts are
+  off by default. With the app lock on they get nothing about you until you choose more, and never an amount. The iPhone sends it to the watch directly, without a server.
 - A file shared to TallySeam waits in a protected folder on the iPhone until you review or remove it, for at most 7 days.
 - Siri never gets a balance, a total or a past entry. What you say to Siri is turned into text by Apple before TallySeam gets
   it; TallySeam only prepares an entry for you to check. Tally Voice recognizes speech on the iPhone only.

@@ -69,6 +69,7 @@ for sizes in "40 41 42" "49 46 45"; do
   shoot fc-13-watch-home home
   shoot fc-13b-watch-home-amounts-hidden home-dark-hidden
   shoot fc-13c-watch-home-locked locked
+  shoot fc-13g-watch-home-progress home-progress
   shoot fc-13d-watch-home-empty empty
   shoot fc-13e-watch-home-earlier-day stale
   shoot fc-13f-watch-home-over-today home-over
@@ -80,6 +81,7 @@ for sizes in "40 41 42" "49 46 45"; do
   shoot fc-17c-watch-not-sent failed
   shoot fc-17d-watch-pending pending
   shoot fc-18-watch-complications complications
+  shoot fc-18b-watch-complications-private complications-private
 
   # The App Store set, from the large watch only: opaque copies of pictures taken above.
   if [ "$SIZE" = 49mm ]; then

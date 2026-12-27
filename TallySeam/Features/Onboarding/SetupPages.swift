@@ -174,7 +174,7 @@ struct SetupPrivacyPage: View {
                     isOn: $model.draft.privacy.hidesInBackground, id: "background")
             }
             Section {
-                row("Hide Amounts in Widgets", "Widgets show states and counts, not money.", isOn: inverted(\.showsWidgetAmounts), id: "widgets")
+                row("Hide Amounts in Widgets", "Widgets show your progress, not money. Settings > Widgets has more choices.", isOn: inverted(\.showsWidgetAmounts), id: "widgets")
                 row("Hide Amounts on Apple Watch", "The same for your watch.", isOn: inverted(\.showsWatchAmounts), id: "watch")
                 row("Keep Notifications Private", "Reminders never name a bill or an amount.",
                     isOn: Binding(get: { !model.draft.reminders.bills.showDetails }, set: { model.draft.reminders.bills.showDetails = !$0 }), id: "notifications")

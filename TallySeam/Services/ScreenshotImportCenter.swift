@@ -168,6 +168,9 @@ struct ScreenshotImportItem: Identifiable, Equatable, Sendable {
     var position: Int
     var phase: Phase
     var review: CaptureReview?
+    /// Every row of a list screenshot, once its review was opened. Keeps the user's corrections.
+    var rowBatch: ScreenshotRowBatch?
+    var lastRowTransactionId: UUID?
     /// Normalized JPEG (no metadata), memory only, for the preview; saved only if the user keeps it.
     var previewJPEG: Data?
     var fingerprint: String?
@@ -309,6 +312,56 @@ final class ScreenshotImportCenter {
     }
 
     func finishedEditing() { changed() }
+
+    /// All the open rows of a list screenshot, with possible matches as the store is now and a category suggested for each.
+    /// Corrections made earlier are kept.
+    func rowBatch(for id: UUID) -> ScreenshotRowBatch? {
+        guard let i = items.firstIndex(where: { $0.id == id }), items[i].phase == .ready, let review = items[i].review,
+              review.extraction.isMultiTransaction else { return nil }
+        let isNew = items[i].rowBatch == nil
+        var batch = items[i].rowBatch ?? ScreenshotRowBatch(review: review)
+        // Rows recorded one at a time in the meantime.
+        batch.remove(review.finishedRows)
+        for e in batch.entries {
+            if isNew, let kind = e.review.recordingDraft.type.categoryKind, e.review.event != nil {
+                batch.setSuggestion(e.id, lookup?.categorySuggestion(merchant: e.review.draft.merchant, kind: kind))
+            }
+            batch.setDuplicates(e.id, rowDuplicates(e.review))
+        }
+        items[i].rowBatch = batch
+        return batch
+    }
+
+    func update(_ id: UUID, rowBatch: ScreenshotRowBatch) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].rowBatch = rowBatch
+    }
+
+    /// Rows that were recorded: they are closed in both ways of reviewing. The screenshot is done with its last row.
+    func markRowsRecorded(_ id: UUID, rows: [Int: UUID]) {
+        guard let i = items.firstIndex(where: { $0.id == id }), let last = rows.max(by: { $0.key < $1.key })?.value else { return }
+        items[i].review?.finishedRows.formUnion(rows.keys)
+        items[i].rowBatch?.remove(Set(rows.keys))
+        items[i].lastRowTransactionId = last
+        if items[i].review?.openRows.isEmpty ?? true { markRecorded(id, transactionId: last) } else { changed() }
+    }
+
+    /// The user is done with a list screenshot after recording some of its rows.
+    func markRowsFinished(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }), let last = items[i].lastRowTransactionId else { return }
+        markRecorded(id, transactionId: last)
+    }
+
+    /// Transactions and unfinished entries that may be this row. Other rows of the same list are never its duplicates.
+    func rowDuplicates(_ review: CaptureReview) -> CaptureDuplicateReport {
+        guard let settings else { return CaptureDuplicateReport() }
+        let date = review.isSettled(.date) ? review.draft.date : review.extraction.date.value
+        let near = date.flatMap { d in
+            try? lookup?.transactions(around: d, radiusDays: CaptureDuplicateFinder.searchRadiusDays(), calendar: settings.calendar)
+        } ?? []
+        return CaptureDuplicateFinder.report(for: review, itemId: UUID(), fileHash: nil, fingerprint: nil, seenFiles: [:], session: [],
+                                             receipts: [], transactions: near, drafts: (try? lookup?.drafts()) ?? [], calendar: settings.calendar)
+    }
 
     /// Called only after the repository saved (or attached) and the transaction was read back.
     func markRecorded(_ id: UUID, transactionId: UUID) {

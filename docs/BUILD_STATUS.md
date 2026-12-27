@@ -1,12 +1,22 @@
 # Build Status
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-27_
 
 Development happens on Windows. iOS builds and tests run on GitHub Actions (`.github/workflows/ios-build.yml`, `macos-26` runner with Xcode 26.6 pinned, XcodeGen).
 
+## Version 2.5
+
+New widgets with privacy levels, and every row of a list screenshot recorded together. No database change.
+
+| Check | Result |
+|---|---|
+| Tests on Linux with stand-ins | 2,017 of 2,024 passed. The 7 others also fail there for 2.4.1. The passphrase tests of Family Sharing do not run there |
+| Simulator compile and tests, archive, CodeQL | See the checks of the pull request for 2.5 |
+| Real iPhone and Apple Watch | **Nothing reported.** Sections 32 and 33 of [DEVICE_ACCEPTANCE_TESTS.md](DEVICE_ACCEPTANCE_TESTS.md) |
+
 ## Version 2.4 and 2.4.1
 
-**2.4.1 is the release candidate. 2.4 (10008.3) must not be released:** it reads a card return as a purchase (RA-05).
+**2.4.1 was uploaded as 10009.3 on 26 December. 2.4 (10008.3) must not be released:** it reads a card return as a purchase (RA-05).
 
 | Check | Result |
 |---|---|
