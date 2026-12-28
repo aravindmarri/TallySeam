@@ -86,7 +86,7 @@ jobs:
           want = os.environ["DEVICE"]
           family = re.compile(r"^iPhone (\d+) " + re.escape(os.environ["FAMILY"]) + r"$")
           def version(key):
-              return [int(p) for p in key.rsplit("iOS-", 1)[-1].split("-")]
+              return [int(p) for p in key.rsplit("iOS-", 1)[-1].split("-")[:2]]
           runtimes = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
           chosen = None
           for runtime in runtimes:

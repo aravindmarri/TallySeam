@@ -73,7 +73,7 @@ jobs:
           import json, os, sys
           data = json.load(sys.stdin)["devices"]
           sdk = [int(p) for p in os.environ["SDK"].split(".")]
-          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")]
+          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")[:2]]
           ios = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
           for runtime in ios:
               for d in data[runtime]:
