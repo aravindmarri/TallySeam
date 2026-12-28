@@ -34,7 +34,7 @@ env:
   # (tools/ci_products.py).
   EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
   # The Xcode every job builds with (tools/ci_select_xcode.sh); the same as ios-build.yml.
-  XCODE_VERSION: "26.6"
+  XCODE_VERSION: "27.2"
   # Release build numbers are 10000 + this workflow's run number, so they always increase and
   # never collide with the build numbers of iOS Build runs.
   BUILD_NUMBER_OFFSET: "10000"
@@ -88,7 +88,7 @@ jobs:
     name: Run every test (no secrets)
     needs: verify
     if: github.ref != 'refs/tags/v2.3'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: read
@@ -109,7 +109,8 @@ jobs:
       - name: Pick an iPhone simulator
         id: sim
         run: |
-          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones).
+          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones), on an ordinary iPhone.
+          # iPhone Duo has its own tests (ui-audit.yml, suite duo).
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
           UDID=$(xcrun simctl list devices available --json | SDK="$SDK" python3 -c '
           import json, os, sys
@@ -119,7 +120,7 @@ jobs:
           ios = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
           for runtime in ios:
               for d in data[runtime]:
-                  if d["name"].startswith("iPhone"):
+                  if d["name"].startswith("iPhone") and "Duo" not in d["name"]:
                       print(d["udid"]); sys.exit(0)
           sys.exit("no iPhone simulator found")')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -161,7 +162,7 @@ jobs:
     if: >-
       !cancelled() && needs.verify.result == 'success' &&
       (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && github.ref == 'refs/tags/v2.3'))
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     # Waits for the maintainer's approval. The environment allows only v* tags.
     environment: app-store

@@ -79,6 +79,7 @@ struct TallyStreakOverviewView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Streaks")
         .achievementShare($sharing)
@@ -210,6 +211,7 @@ struct TallyLongTermProgressView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .screenTitle("Long-Term Progress")
         .achievementShare($sharing)

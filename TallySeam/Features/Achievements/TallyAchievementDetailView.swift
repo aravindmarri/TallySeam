@@ -43,6 +43,7 @@ struct TallyAchievementDetailView: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
             }
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle(TallyAchievementService.definition(id).name)
         .navigationBarTitleDisplayMode(.inline)

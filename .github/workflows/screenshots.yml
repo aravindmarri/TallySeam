@@ -26,12 +26,12 @@ env:
   PROJECT: TallySeam.xcodeproj
   SCHEME: TallySeamScreenshots
   # Same pinned Xcode as ios-build.yml (tools/ci_select_xcode.sh).
-  XCODE_VERSION: "26.6"
+  XCODE_VERSION: "27.2"
 
 jobs:
   screenshots:
     name: Screenshots (${{ matrix.folder }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: read

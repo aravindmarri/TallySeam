@@ -26,7 +26,7 @@ struct TallyConfidenceDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showInfo = true } label: { Image(systemName: "info.circle") }
+                Button { showInfo = true } label: { Label("How Tally Confidence Works", systemImage: "info.circle") }
                     .accessibilityLabel("How Tally Confidence works")
             }
         }
@@ -222,6 +222,7 @@ struct TallyConfidenceInfoSheet: View {
                 }
                 .padding()
             }
+            .readableWidth()
             .brandScreen()
             .navigationTitle("About Tally Confidence")
             .navigationBarTitleDisplayMode(.inline)

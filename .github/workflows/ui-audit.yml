@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "audit: every screen. visual: the visual review on three iPhone sizes, with a recording. features: the tests and pictures of every feature on iPhone and Apple Watch, and the gallery."
+        description: "audit: every screen. visual: the visual review on three iPhone sizes, with a recording. features: the tests and pictures of every feature on iPhone and Apple Watch, and the gallery. duo: iPhone Duo closed, open and half open."
         type: choice
-        options: [audit, visual, features]
+        options: [audit, visual, features, duo]
         default: audit
       device:
         description: "visual and features: which iPhone size."
@@ -41,13 +41,13 @@ env:
   PROJECT: TallySeam.xcodeproj
   SCHEME: TallySeamScreenshots
   BUNDLE_ID: io.github.aravindmarri.tallyseam
-  XCODE_VERSION: "26.6"
+  XCODE_VERSION: "27.2"
 
 jobs:
   audit:
     name: UI audit (${{ matrix.label }})
     if: inputs.suite == 'audit'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -184,7 +184,7 @@ jobs:
   visual:
     name: Visual review (${{ matrix.label }})
     if: inputs.suite == 'visual'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -216,7 +216,8 @@ jobs:
           RUNTIME=$(xcrun simctl list runtimes --json | SDK="$SDK" python3 -c '
           import json, os, sys
           sdk = [int(p) for p in os.environ["SDK"].split(".")]
-          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")]
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")
+                 and any(os.environ["DEVICE"] in (d["name"], d["identifier"]) for d in r["supportedDeviceTypes"])]
           fit = [r for r in ios if [int(p) for p in r["version"].split(".")][:len(sdk)] <= sdk]
           print(max(fit, key=lambda r: [int(p) for p in r["version"].split(".")])["identifier"])')
           UDID=$(xcrun simctl create "Visual $LABEL" "$DEVICE" "$RUNTIME")
@@ -313,7 +314,7 @@ jobs:
   features:
     name: Features (${{ matrix.label }}, ${{ matrix.part }})
     if: inputs.suite == 'features' && inputs.group != 'watch' && inputs.group != 'oldest-ios'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -354,7 +355,8 @@ jobs:
           RUNTIME=$(xcrun simctl list runtimes --json | SDK="$SDK" python3 -c '
           import json, os, sys
           sdk = [int(p) for p in os.environ["SDK"].split(".")]
-          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")]
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].rsplit(".", 1)[-1].startswith("iOS")
+                 and any(os.environ["DEVICE"] in (d["name"], d["identifier"]) for d in r["supportedDeviceTypes"])]
           number = lambda r: [int(p) for p in r["version"].split(".")]
           fit = sorted((r for r in ios if number(r)[:len(sdk)] <= sdk), key=number)
           print("Installed iOS runtimes:", ", ".join(r["version"] for r in fit), file=sys.stderr)
@@ -439,12 +441,115 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # iPhone Duo: closed (the outer display), open and held like a book (the inner display). Synthetic data only.
+  duo:
+    name: iPhone Duo (${{ matrix.pose }})
+    if: inputs.suite == 'duo'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pose: [closed, open, book]
+    env:
+      POSE: ${{ matrix.pose }}
+      DEVICE: iPhone Duo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        run: sh tools/ci_select_xcode.sh
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: sh tools/ci_install_xcodegen.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Create and boot the simulator
+        id: sim
+        run: |
+          mkdir -p build/logs build/out
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          RUNTIME=$(xcrun simctl list runtimes --json | SDK="$SDK" python3 -c '
+          import json, os, sys
+          sdk = [int(p) for p in os.environ["SDK"].split(".")]
+          number = lambda r: [int(p) for p in r["version"].split(".")]
+          fit = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and number(r)[:len(sdk)] <= sdk
+                 and any(d["name"] == os.environ["DEVICE"] for d in r["supportedDeviceTypes"])]
+          if not fit: sys.exit("no iOS runtime for " + os.environ["DEVICE"])
+          print(max(fit, key=number)["identifier"])')
+          UDID=$(xcrun simctl create "$DEVICE" "$DEVICE" "$RUNTIME")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "$DEVICE, $POSE, on $RUNTIME" | tee build/out/device.txt
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            2>&1 | tee build/logs/build.log | grep -E "error:|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build/logs/build.log || { python3 tools/ci_annotate.py build/logs/build.log; exit 1; }
+
+      # xcodebuild and simctl have no command for the hinge. The simulator starts closed.
+      - name: Fold or open the simulator
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          case "$POSE" in closed) ANGLE=0 ;; open) ANGLE=180 ;; book) ANGLE=110 ;; esac
+          clang -fobjc-arc -framework Foundation -o build/duo-hinge tools/ci_duo_hinge.m
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          # From flat first: a phone that is opened from closed stays on the outer display for the first part of the way.
+          [ "$POSE" = closed ] || build/duo-hinge -d "$UDID" 180
+          build/duo-hinge -d "$UDID" "$ANGLE"
+          sleep 10
+
+      - name: Run the tests
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          # xcodebuild hands variables with this prefix to the tests, without it.
+          TEST_RUNNER_TALLYSEAM_DUO_POSE: ${{ matrix.pose }}
+        run: |
+          xcodebuild test-without-building \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/DerivedData \
+            -resultBundlePath build/Duo.xcresult \
+            -parallel-testing-enabled NO \
+            -only-testing:TallySeamUITests/DuoUITests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            > build/logs/duo.log 2>&1 && rc=0 || rc=$?
+          grep -E "AUDIT\||error:|Test Case .*(passed|failed|skipped)" build/logs/duo.log | head -200 || true
+          exit "$rc"
+
+      - name: Export pictures and logs
+        if: always()
+        run: |
+          [ ! -d build/Duo.xcresult ] || xcrun xcresulttool export attachments --path build/Duo.xcresult --output-path build/out/pictures || true
+          cp build/logs/*.log build/out/ 2>/dev/null || true
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duo-${{ matrix.pose }}
+          path: build/out
+          if-no-files-found: warn
+          retention-days: 14
+
   # TallySeam on a small and a large Apple Watch: tools/ci_watch_screens.sh opens each screen of the watch app with
   # sample data and takes the pictures.
   watch-screens:
     name: Features (Apple Watch)
     if: inputs.suite == 'features' && (inputs.group == 'all' || inputs.group == 'watch')
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -496,8 +601,11 @@ jobs:
   oldest-ios:
     name: Unit tests on the oldest iOS available
     if: inputs.suite == 'features' && (inputs.group == 'all' || inputs.group == 'oldest-ios')
+    # The macOS 26 image has older versions of iOS. This also shows that the app still builds without the iOS 27 SDK.
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      XCODE_VERSION: "26.6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

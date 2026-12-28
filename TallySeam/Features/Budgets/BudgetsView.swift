@@ -42,7 +42,7 @@ struct BudgetsView: View {
         .unavailable(when: cannotRead)
         .navigationTitle("Budgets")
         .toolbar {
-            Button { editing = .new(currencyCode: currency) } label: { Image(systemName: "plus") }
+            Button { editing = .new(currencyCode: currency) } label: { Label("Add Budget", systemImage: "plus") }
                 .accessibilityLabel("Add budget")
         }
         .sheet(item: $editing) { BudgetEditorView(route: $0) }

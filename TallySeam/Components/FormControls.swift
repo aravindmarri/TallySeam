@@ -114,6 +114,24 @@ struct BrandList<Content: View>: View {
     var body: some View {
         List { Group { content }.listRowBackground(Theme.surface) }
             .brandScreen()
+            .readableWidth()
+    }
+}
+
+/// The same for a list whose chosen row opens beside it where there is room.
+struct BrandSelectionList<Value: Hashable, Content: View>: View {
+    @Binding private var selection: Value?
+    private let content: Content
+
+    init(selection: Binding<Value?>, @ViewBuilder content: () -> Content) {
+        _selection = selection
+        self.content = content()
+    }
+
+    var body: some View {
+        List(selection: $selection) { Group { content }.listRowBackground(Theme.surface) }
+            .brandScreen()
+            .readableWidth()
     }
 }
 
@@ -126,6 +144,7 @@ struct BrandForm<Content: View>: View {
     var body: some View {
         Form { Group { content }.listRowBackground(Theme.surface) }
             .brandScreen()
+            .readableWidth()
     }
 }
 

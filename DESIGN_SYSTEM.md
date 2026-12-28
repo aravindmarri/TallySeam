@@ -171,6 +171,23 @@ picture
 One stitched panel on a screen. Never on a card, a button, a field or a row. A widget and the watch have a straight seam
 (`WidgetSeam`, `WatchSeam`) between two parts, because their corners belong to the system.
 
+## Wide windows
+
+iPhone Duo opens to a display twice as wide as a phone. `WideLayout` has the limits. They follow the width there is, never the
+device or how it is held, and no ordinary iPhone reaches them.
+
+| Component | Use |
+|---|---|
+| `CardStack` | The cards of a scrolling screen: one column, or two where each gets 330 points. `.spansColumns()` puts a card across both |
+| `BrandList`, `BrandForm` | Stay at most 680 points wide, in the middle |
+| `.readableWidth()` | The same for any other screen that scrolls. A row that scrolls sideways in it needs `.ownScrollMargins()` |
+| `BrandSelectionList` | A list whose chosen row opens beside it |
+
+- The two columns leave out the fold while the phone is held like a book.
+- Every button in a bar has a name and a symbol (`Label`), because Duo puts the bars at the side, where only symbols fit, and
+  the rest into a menu, where the names are shown. Cancel, Save and Done stay words.
+- Opening or closing the phone never changes which views there are, only where they go. Otherwise typed text would be lost.
+
 ## Movement
 
 `Motion` in `TallySeam/Utilities/Motion.swift` names each movement by what it is for.

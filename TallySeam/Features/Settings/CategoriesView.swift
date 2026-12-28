@@ -35,7 +35,7 @@ struct CategoriesView: View {
             Menu {
                 Button("Expense Category") { editing = .new(.expense) }
                 Button("Income Category") { editing = .new(.income) }
-            } label: { Image(systemName: "plus") }
+            } label: { Label("Add Category", systemImage: "plus") }
             .accessibilityLabel("Add category")
         }
         .sheet(item: $editing) { CategoryEditorView(route: $0) }

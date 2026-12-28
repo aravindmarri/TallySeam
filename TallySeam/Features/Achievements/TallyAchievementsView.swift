@@ -78,6 +78,7 @@ struct TallyAchievementsView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .screenTitle("Achievements")
         .achievementShare($sharing)
@@ -178,6 +179,7 @@ struct TallyCategoryFilter: View {
                 ForEach(TallyAchievementCategory.allCases) { chip(title: $0.title, systemImage: $0.systemImage, value: $0) }
             }
         }
+        .ownScrollMargins()
     }
 
     private func chip(title: String, systemImage: String, value: TallyAchievementCategory?) -> some View {

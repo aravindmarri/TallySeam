@@ -198,6 +198,7 @@ struct AchievementShareView: View {
                 }
                 .padding()
             }
+            .readableWidth()
             .brandScreen()
             .navigationTitle("Share Achievement")
             .navigationBarTitleDisplayMode(.inline)

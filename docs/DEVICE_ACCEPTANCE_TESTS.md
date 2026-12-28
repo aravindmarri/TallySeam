@@ -600,6 +600,26 @@ Use a made-up list, for example a picture drawn on a computer, with two rows abo
 | DEV-LST-04 | Import a list with a refund, a card payment and a pending row. | None of the three has a checkmark until it is settled. | | |
 | DEV-LST-05 | Open the list with the largest text and with VoiceOver. | Nothing is cut off. The checkmark and the row are read apart, with their state. | | |
 
+## 34. iPhone Duo
+
+Needs an iPhone Duo. Use invented entries. First back up, then update without deleting the app.
+
+| ID | Steps | Expected | Result | Notes |
+|---|---|---|---|---|
+| DEV-DUO-01 | Open TallySeam with the phone closed, then open it, and close it again, on each tab. | It fills both displays each time. The tab and the place in it stay the same. | | |
+| DEV-DUO-02 | Start an entry in Quick Add on the outer display, type an amount and a merchant, then open the phone. Close it again. | What you typed is still there both times. | | |
+| DEV-DUO-03 | Do the same while editing a transaction, a bill and a budget. | Nothing typed is lost, and nothing is saved by itself. | | |
+| DEV-DUO-04 | Turn on the app lock. Open and close the phone while TallySeam is locked, while it is unlocked, and in the app switcher. | No amount is seen while it is locked, not even for a moment. Opening the phone doesn't unlock TallySeam. | | |
+| DEV-DUO-05 | With the phone open on its side: look at Home and Reports. | Cards are in two columns, and no amount is cut off. | | |
+| DEV-DUO-06 | Transactions, phone open: choose one, choose another, delete one, search. | The transaction opens beside the list. A deleted one closes. | | |
+| DEV-DUO-07 | Choose a transaction, then close the phone and open it. | The same transaction stays open. Back returns to the list. | | |
+| DEV-DUO-08 | Hold the phone half open like a book, on every tab. | No amount and no button of a card lies in the fold on Home and Reports. | | |
+| DEV-DUO-09 | Turn the open phone upright, and put it half open on a table. | Everything can be read and reached. | | |
+| DEV-DUO-10 | Open TallySeam beside another app. | It fits its half, and buttons aren't covered. | | |
+| DEV-DUO-11 | Scan a receipt with the phone closed and with it open. | The camera shows the receipt the right way up, and the photo can be read. | | |
+| DEV-DUO-12 | Largest text size, and VoiceOver, on both displays. | One column. Nothing is cut off, and cards are read in their order. | | |
+| DEV-DUO-13 | On an ordinary iPhone: Transactions, open one, go back, search, swipe a row, delete one. | As before version 2.6. | | |
+
 ## Recording results
 
 Add a section to [BUILD_STATUS.md](BUILD_STATUS.md) for each test run, using this template. List every failed test with its
@@ -615,6 +635,7 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | <main iPhone> | | 1-16, 18, 19, 21-32 | | | | |
 | <iOS 17 iPhone> | | 17, DEV-CC-04 | | | | |
 | <iPad> | | 20 | | | | |
+| <iPhone Duo> | | 34 | | | | |
 | <Apple Watch> | | 28, 32 | | | | |
 
 | Section | Result | Notes |
@@ -652,6 +673,7 @@ Previous build for the update test: <version> (<build number>), commit <sha>, in
 | 31. Version 2.4.1: corrections of the release audit | | |
 | 32. Widget privacy levels | | |
 | 33. Lists in screenshots | | |
+| 34. iPhone Duo | | |
 
 DEV-UPD-10 (TestFlight over a sideloaded build): data kept / not kept
 Failed tests: DEV-…: #issue

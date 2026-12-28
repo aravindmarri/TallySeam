@@ -29,6 +29,7 @@ struct ComponentGallery: View {
             }
             .padding(Space.m)
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Components")
         .safeAreaInset(edge: .bottom) {

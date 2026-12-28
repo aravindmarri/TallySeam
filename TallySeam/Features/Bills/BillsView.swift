@@ -26,7 +26,7 @@ struct BillsView: View {
         .unavailable(when: RecordsRead.failed(_bills.fetchError))
         .screenTitle("Recurring Bills")
         .toolbar {
-            Button { editing = .new(currencyCode: currency) } label: { Image(systemName: "plus") }
+            Button { editing = .new(currencyCode: currency) } label: { Label("Add Bill", systemImage: "plus") }
                 .accessibilityLabel("Add bill")
         }
         .sheet(item: $editing) { BillEditorView(route: $0) }

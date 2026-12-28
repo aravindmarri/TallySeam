@@ -142,8 +142,12 @@ DCO check.
 
 These are pinned by hand, not by Dependabot:
 
-- **Xcode:** `XCODE_VERSION` in `ios-build.yml` and `codeql.yml`. Use an Xcode that the `macos-26` runner image has
-  installed, that meets Apple's App Store upload requirement and that CodeQL supports for Swift.
+- **Xcode:** `XCODE_VERSION` in `ios-build.yml`, `testflight.yml`, `screenshots.yml` and `ui-audit.yml`, all the same. Use an
+  Xcode that the `xcode-27` runner image has installed and that meets Apple's App Store upload requirement. It must be 27.1 or
+  later, or the app no longer fills iPhone Duo. `codeql.yml` has its own, on `macos-26`: CodeQL supports Swift only up to
+  Xcode 26. Code that needs the iOS 27 SDK goes inside `#if compiler(>=6.4)`, so that both can build it.
+- **iPhone Duo's hinge:** `tools/ci_duo_hinge.m` folds the simulator for `ui-audit.yml`, suite `duo`. It uses private parts of
+  Xcode, so check that suite after each Xcode update.
 - **XcodeGen:** `VERSION` and `SHA256` in [`tools/ci_install_xcodegen.sh`](../tools/ci_install_xcodegen.sh). Take the
   digest GitHub shows for `xcodegen.zip` on the XcodeGen releases page.
 

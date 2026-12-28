@@ -30,6 +30,7 @@ struct CatchUpCalendarView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Catch-Up Calendar")
         .navigationBarTitleDisplayMode(.inline)

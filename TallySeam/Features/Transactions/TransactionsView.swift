@@ -9,6 +9,11 @@ struct TransactionsView: View {
     @Query private var settings: [AppSettings]
     @Query private var classifications: [TransactionClassification]
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The transaction that is open: beside the list where there is room, otherwise over it.
+    @State private var selected: UUID?
+    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var topColumn = NavigationSplitViewColumn.sidebar
     @State private var filter = TransactionFilter()
     @State private var showFilters = false
     @State private var editorRoute: TransactionEditorRoute?
@@ -34,88 +39,111 @@ struct TransactionsView: View {
     }
 
     var body: some View {
+        // One list and one open transaction, also while iPhone Duo opens or closes: what is typed in a sheet of either stays.
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $topColumn) {
+            list
+                .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
+        } detail: {
+            NavigationStack {
+                if let selected {
+                    TransactionDetailView(transactionID: selected)
+                } else if transactions.isEmpty {
+                    // The list says it already.
+                    Theme.background.ignoresSafeArea()
+                } else {
+                    ContentUnavailableView("No Transaction Selected", systemImage: "list.bullet.rectangle",
+                                           description: Text("Choose one from the list to see it here."))
+                        .brandScreen()
+                }
+            }
+            // Its own identity, so nothing of the one shown before stays, nor a screen opened from it.
+            .id(selected)
+        }
+        .navigationSplitViewStyle(.balanced)
+        // A deleted transaction closes, wherever it was deleted.
+        .onChange(of: transactions.count) { _, _ in
+            if let id = selected, !transactions.contains(where: { $0.id == id }) { selected = nil }
+        }
+        .sheet(item: $editorRoute) { route in TransactionEditorView(route: route) }
+        .financialInboxCapture($capture, currency: currency)
+        .sheet(isPresented: $showFilters) { TransactionFilterView(filter: $filter) }
+        .deleteFailureNotice($deleteFailure)
+        .alert("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
+            Button("Delete", role: .destructive) { delete(r) }
+            Button("Cancel", role: .cancel) {}
+        } message: { r in
+            Text("\(Self.listName(of: r)), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private var list: some View {
         let categoryByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
         let purposes = purposeByTransaction
         let items = filtered
-        NavigationStack {
-            Group {
-                if transactions.isEmpty {
-                    EmptyStateView(title: "No Transactions",
-                                   systemImage: "list.bullet.rectangle",
-                                   message: "Record income and expenses to see them here. Everything stays on this iPhone.",
-                                   actionTitle: "Add Transaction") { app.presentQuickCapture() }
-                } else if items.isEmpty {
-                    if filter.hasActiveFilters {
-                        EmptyStateView(title: "No Matches", systemImage: "line.3.horizontal.decrease.circle",
-                                       message: "No transactions match the current filters.",
-                                       actionTitle: "Clear Filters") { filter = TransactionFilter(searchText: filter.searchText) }
-                    } else {
-                        ContentUnavailableView.search(text: filter.searchText)
-                    }
+        return Group {
+            if transactions.isEmpty {
+                EmptyStateView(title: "No Transactions",
+                               systemImage: "list.bullet.rectangle",
+                               message: "Record income and expenses to see them here. Everything stays on this iPhone.",
+                               actionTitle: "Add Transaction") { app.presentQuickCapture() }
+            } else if items.isEmpty {
+                if filter.hasActiveFilters {
+                    EmptyStateView(title: "No Matches", systemImage: "line.3.horizontal.decrease.circle",
+                                   message: "No transactions match the current filters.",
+                                   actionTitle: "Clear Filters") { filter = TransactionFilter(searchText: filter.searchText) }
                 } else {
-                    BrandList {
-                        ForEach(sections(items), id: \.day) { section in
-                            Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
-                                ForEach(section.items) { t in
-                                    row(t, category: t.categoryId.flatMap { categoryByID[$0] }, purpose: purposes[t.id])
-                                }
+                    ContentUnavailableView.search(text: filter.searchText)
+                }
+            } else {
+                BrandSelectionList(selection: $selected) {
+                    ForEach(sections(items), id: \.day) { section in
+                        Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
+                            ForEach(section.items) { t in
+                                row(t, category: t.categoryId.flatMap { categoryByID[$0] }, purpose: purposes[t.id])
                             }
                         }
                     }
-                    .listStyle(.insetGrouped)
                 }
+                .listStyle(.insetGrouped)
             }
-            .brandScreen()
-            // "No Transactions" would be wrong when they can't be read.
-            .unavailable(when: RecordsRead.failed(_transactions.fetchError))
-            .screenTitle("Transactions")
-            .searchable(text: $filter.searchText, prompt: "Merchant or title")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showFilters = true } label: {
-                        Image(systemName: filter.hasActiveFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .brandScreen()
+        // "No Transactions" would be wrong when they can't be read.
+        .unavailable(when: RecordsRead.failed(_transactions.fetchError))
+        .screenTitle("Transactions")
+        .searchable(text: $filter.searchText, prompt: "Merchant or title")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showFilters = true } label: {
+                    Label("Filters", systemImage: filter.hasActiveFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel(filter.hasActiveFilters ? "Filters, active" : "Filters")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { app.presentQuickCapture(.new(.expense)) } label: { Label("Quick Add Expense", systemImage: "bolt.fill") }
+                    Button { app.presentQuickCapture(.new(.income)) } label: { Label("Quick Add Income", systemImage: "arrow.down.circle") }
+                    Button { app.presentQuickCapture(.new(.transfer)) } label: { Label("Transfer", systemImage: "arrow.left.arrow.right") }
+                    Button { app.presentQuickCapture(.newObligation(.bill)) } label: { Label("Bill", systemImage: ExpenseKind.bill.symbol) }
+                    Button { app.presentQuickCapture(.newObligation(.subscription)) } label: {
+                        Label("Subscription", systemImage: ExpenseKind.subscription.symbol)
                     }
-                    .accessibilityLabel(filter.hasActiveFilters ? "Filters, active" : "Filters")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button { app.presentQuickCapture(.new(.expense)) } label: { Label("Quick Add Expense", systemImage: "bolt.fill") }
-                        Button { app.presentQuickCapture(.new(.income)) } label: { Label("Quick Add Income", systemImage: "arrow.down.circle") }
-                        Button { app.presentQuickCapture(.new(.transfer)) } label: { Label("Transfer", systemImage: "arrow.left.arrow.right") }
-                        Button { app.presentQuickCapture(.newObligation(.bill)) } label: { Label("Bill", systemImage: ExpenseKind.bill.symbol) }
-                        Button { app.presentQuickCapture(.newObligation(.subscription)) } label: {
-                            Label("Subscription", systemImage: ExpenseKind.subscription.symbol)
-                        }
-                        Button { editorRoute = .new(currencyCode: currency) } label: { Label("Full Editor", systemImage: "square.and.pencil") }
-                        if capture.cameraAvailable {
-                            Button { capture.start(.camera) } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
-                        }
-                        Button { capture.start(.photoLibrary) } label: { Label("Receipt from Photos", systemImage: "photo") }
-                    } label: {
-                        Image(systemName: "plus")
-                    } primaryAction: {
-                        app.presentQuickCapture()
+                    Button { editorRoute = .new(currencyCode: currency) } label: { Label("Full Editor", systemImage: "square.and.pencil") }
+                    if capture.cameraAvailable {
+                        Button { capture.start(.camera) } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
                     }
-                    .accessibilityLabel("Add transaction")
-                    .accessibilityHint("Opens Quick Add. Touch and hold for more options.")
+                    Button { capture.start(.photoLibrary) } label: { Label("Receipt from Photos", systemImage: "photo") }
+                } label: {
+                    Label("Add Transaction", systemImage: "plus")
+                } primaryAction: {
+                    app.presentQuickCapture()
                 }
+                .accessibilityLabel("Add transaction")
+                .accessibilityHint("Opens Quick Add. Touch and hold for more options.")
             }
-            .navigationDestination(for: UUID.self) { id in
-                TransactionDetailView(transactionID: id)
-            }
-            .sheet(item: $editorRoute) { route in TransactionEditorView(route: route) }
-            .financialInboxCapture($capture, currency: currency)
-            .sheet(isPresented: $showFilters) { TransactionFilterView(filter: $filter) }
-            .deleteFailureNotice($deleteFailure)
-            .alert("Delete Transaction?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { r in
-                Button("Delete", role: .destructive) { delete(r) }
-                Button("Cancel", role: .cancel) {}
-            } message: { r in
-                Text("\(Self.listName(of: r)), \(CurrencyMath.format(r.amountMinorUnits, currencyCode: r.currencyCode)). This can't be undone.")
-            }
-            .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
         }
     }
 
@@ -130,6 +158,8 @@ struct TransactionsView: View {
         return NavigationLink(value: t.id) {
             TransactionRow(transaction: t, category: category, purpose: purpose)
         }
+        // Marks the open one in the list beside it.
+        .listRowBackground(horizontalSizeClass == .regular && selected == t.id ? Theme.surfaceSelected : Theme.surface)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             AskFirstDeleteButton { pendingDelete = record }
         }

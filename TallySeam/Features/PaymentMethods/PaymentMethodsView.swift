@@ -35,7 +35,7 @@ struct PaymentMethodsView: View {
             Menu {
                 Button { editing = .new } label: { Label("Add One", systemImage: "plus") }
                 Button { showSetup = true } label: { Label("Quick Setup", systemImage: "rectangle.stack.badge.plus") }
-            } label: { Image(systemName: "plus") }
+            } label: { Label("Add Payment Method", systemImage: "plus") }
                 .accessibilityLabel("Add payment method")
         }
         .sheet(item: $editing) { PaymentMethodEditorView(route: $0) }
@@ -153,6 +153,7 @@ struct PaymentMethodEditorView: View {
                                 }
                             }
                         }
+                        .ownScrollMargins()
                     }
                     TextField("Nickname (optional)", text: $nickname)
                 }

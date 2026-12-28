@@ -33,8 +33,8 @@ struct ReportsView: View {
                     let snap = model.snapshot(records: LedgerReporting.reportingRecords(personal, ledger: ledger), currencyCode: currency, finance: app.finance)
                     let flow = LedgerReporting.cashFlow(personal, ledger: ledger, in: snap.range, currencyCode: currency, calendar: app.finance.calendar)
                     ScrollView {
-                        VStack(spacing: Theme.spacing) {
-                            periodPicker
+                        CardStack {
+                            periodPicker.spansColumns()
                             // Phase 13: computed only when opened.
                             InsightsEntryCard()
                             // Phase 15: each currency, the user's own rates and money sent abroad.
@@ -60,6 +60,7 @@ struct ReportsView: View {
                             Text("Net cash flow is income minus expenses for the period. It is not your bank balance or net worth. Transfers, including credit-card payments, are not counted. When you confirm what a transaction was for, loan principal, money you lent or borrowed, reimbursements and moves between your own accounts are left out of income and expenses.")
                                 .font(.footnote).foregroundStyle(Theme.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .spansColumns()
                         }
                         .padding(.horizontal)
                         .padding(.bottom, Theme.spacing)

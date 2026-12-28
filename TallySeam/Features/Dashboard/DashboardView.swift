@@ -59,14 +59,14 @@ struct DashboardView: View {
 
         NavigationStack {
             ScrollView {
-                VStack(spacing: Theme.spacing) {
-                    HomeGreetingLine()
+                CardStack {
+                    HomeGreetingLine().spansColumns()
                     if cannotRead {
-                        periodSelector
-                        RecordsUnavailableCard()
-                        quickActions
+                        periodSelector.spansColumns()
+                        RecordsUnavailableCard().spansColumns()
+                        quickActions.spansColumns()
                     } else {
-                        periodSelector
+                        periodSelector.spansColumns()
                         // Someone with no transactions yet sees how to add the first one before four $0.00 tiles.
                         if transactions.isEmpty { todaySection }
                         summaryGrid(summary)

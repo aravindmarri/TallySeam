@@ -36,6 +36,7 @@ struct CatchUpSessionView: View {
                         }
                         .padding()
                     }
+                    .readableWidth()
                 }
             } else if app.catchUp.session == nil {
                 ContentUnavailableView {
@@ -218,6 +219,7 @@ struct CatchUpStandaloneDayView: View {
         ScrollView {
             CatchUpDayContent(day: day, workspace: workspace, session: nil).padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Review a Day")
         .navigationBarTitleDisplayMode(.inline)
@@ -578,6 +580,7 @@ struct CatchUpCompletionView: View {
             }
             .padding()
         }
+        .readableWidth()
     }
 
     private func row(_ title: String, _ value: Int) -> some View {

@@ -51,6 +51,7 @@ struct DailyReviewView: View {
                 }
                 .padding()
             }
+            .readableWidth()
             .brandScreen()
             .navigationTitle("Daily Tally")
             .navigationBarTitleDisplayMode(.inline)

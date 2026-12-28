@@ -127,7 +127,7 @@ struct LoansDashboardView: View {
         .unavailable(when: RecordsRead.failed($ledger))
         .screenTitle("Loans & Debts")
         .toolbar {
-            Button { showAdd = true } label: { Image(systemName: "plus") }
+            Button { showAdd = true } label: { Label("Add Loan", systemImage: "plus") }
                 .accessibilityLabel("Add loan")
         }
         .sheet(isPresented: $showAdd) { LoanSetupView(route: .new(currencyCode: preferredCurrency)) }

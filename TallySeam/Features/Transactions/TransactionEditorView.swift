@@ -515,7 +515,7 @@ struct TransactionEditorView: View {
         }
         if let onSimple {
             ToolbarItem(placement: .primaryAction) {
-                Button { onSimple(composition) } label: { Image(systemName: "rectangle.compress.vertical") }
+                Button { onSimple(composition) } label: { Label("Back to Quick Add", systemImage: "rectangle.compress.vertical") }
                     .accessibilityLabel("Back to Quick Add")
                     .accessibilityHint("Shows the short form with everything you entered.")
                     .accessibilityIdentifier("editor.simple")
