@@ -88,6 +88,7 @@ struct CategoryChart: View {
 /// Horizontal bar chart for ranked breakdowns (payment methods, merchants).
 struct RankedBarChart: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption) private var barHeight: CGFloat = 17
     let slices: [ChartSlice]
     let currencyCode: String
 
@@ -97,15 +98,14 @@ struct RankedBarChart: View {
 
     /// Names and amounts don't fit beside bars at the accessibility text sizes: each has its own lines, with its bar under it.
     private var rows: some View {
-        let largest = max(1, slices.map(\.minorUnits).max() ?? 1)
-        return VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
             ForEach(slices) { s in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(s.label)
                     Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode)).monospacedDigit().foregroundStyle(Theme.textSecondary).amountLine()
                     Capsule().fill(Theme.color(s.colorIdentifier).gradient)
                         .frame(height: 10)
-                        .scaleEffect(x: max(0.02, CGFloat(Double(max(0, s.minorUnits)) / Double(largest))), anchor: .leading)
+                        .scaleEffect(x: Self.share(of: s.minorUnits, in: slices), anchor: .leading)
                         .accessibilityHidden(true)
                 }
                 .font(.subheadline)
@@ -115,22 +115,52 @@ struct RankedBarChart: View {
         }
     }
 
+    /// Drawn without Swift Charts: where a chart puts the names of its bars depends on the iOS SDK the app is built with, and
+    /// with iOS 27's they sit on the lines between the bars.
     private var chart: some View {
-        Chart(slices) { s in
-            BarMark(x: .value("Amount", CurrencyMath.plotValue(s.minorUnits, currencyCode: currencyCode)),
-                    y: .value("Name", s.label))
-                .foregroundStyle(Theme.color(s.colorIdentifier).gradient)
-                .cornerRadius(5)
-                .annotation(position: .trailing, alignment: .leading) {
-                    Text(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(slices) { s in
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(s.label).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.leading, 4)
+                    bar(s)
                 }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(s.label)
-                .accessibilityValue(CurrencyMath.format(s.minorUnits, currencyCode: currencyCode))
+                .accessibilityValue(amount(s))
+            }
+            Divider()
         }
-        .chartXAxis(.hidden)
-        .chartXScale(range: .plotDimension(endPadding: 70))
-        .frame(height: CGFloat(max(1, slices.count)) * 40 + 10)
+    }
+
+    /// The bar with its amount after it. Every row keeps room for the widest amount, so the bars share one scale.
+    private func bar(_ s: ChartSlice) -> some View {
+        HStack(spacing: 8) {
+            GeometryReader { space in
+                HStack(spacing: 8) {
+                    UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5)
+                        .fill(Theme.color(s.colorIdentifier).gradient)
+                        .frame(width: space.size.width * Self.share(of: s.minorUnits, in: slices))
+                    amountText(s)
+                }
+                .frame(height: space.size.height)
+            }
+            ZStack { ForEach(slices) { amountText($0) } }.hidden()
+        }
+        .frame(height: barHeight)
+    }
+
+    private func amountText(_ s: ChartSlice) -> some View {
+        Text(amount(s)).font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary).fixedSize()
+    }
+
+    private func amount(_ s: ChartSlice) -> String { CurrencyMath.format(s.minorUnits, currencyCode: currencyCode) }
+
+    /// Length of a bar, from 0 to 1. The largest amount has the full length, and no bar is too short to see.
+    nonisolated static func share(of minorUnits: Int64, in slices: [ChartSlice]) -> CGFloat {
+        let largest = max(1, slices.map(\.minorUnits).max() ?? 1)
+        return max(0.02, CGFloat(Double(max(0, minorUnits)) / Double(largest)))
     }
 }
 
