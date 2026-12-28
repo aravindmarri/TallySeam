@@ -24,6 +24,8 @@ struct TransactionsView: View {
 
     private var currency: String { settings.first?.preferredCurrencyCode ?? CurrencyMath.defaultCode }
 
+    private var sheetIsOpen: Bool { app.quickCapture != nil || editorRoute != nil || showFilters }
+
     private var filtered: [MoneyTransaction] {
         // Search and bounds are worked out once per pass, and only stored fields are read.
         let prepared = PreparedTransactionFilter(filter)
@@ -53,6 +55,8 @@ struct TransactionsView: View {
                 } else {
                     ContentUnavailableView("No Transaction Selected", systemImage: "list.bullet.rectangle",
                                            description: Text("Choose one from the list to see it here."))
+                        // A sheet beside the fold covers half of it, and there is nothing to choose until the sheet closes.
+                        .opacity(sheetIsOpen ? 0 : 1)
                         .brandScreen()
                 }
             }

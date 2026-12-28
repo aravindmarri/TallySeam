@@ -68,13 +68,19 @@ final class DuoUITests: EntryUITestCase {
         let app = start(pose)
         let window = app.windows.firstMatch.frame
         var edges: Set<CGFloat> = []
+        let card = app.staticTexts["Budget Progress"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let top = card.frame.minY
         for _ in 0..<8 {
             for title in ["Recent Transactions", "Spending Breakdown", "Cash Flow", "Budget Progress"] {
                 let header = app.staticTexts[title].firstMatch
                 if header.exists { edges.insert(header.frame.minX.rounded()) }
             }
-            swipeUp(app)
+            // The screen itself, not a place in the window: on the inner display such a drag didn't move anything.
+            app.scrollViews.firstMatch.swipeUp()
+            settle(0.6)
         }
+        XCTAssertLessThan(card.frame.minY, top - 100, "Home scrolls.")
         if window.width > window.height, pose != .closed {
             XCTAssertEqual(edges.count, 2, "Cards are in two columns: \(edges)")
         } else {
