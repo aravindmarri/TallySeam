@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="What was checked in the screens of TallySeam 2.5, what holds and what is not good enough yet.">
+  <meta name="color-scheme" content="light dark">
+  <title>TallySeam UI audit</title>
+  <link rel="icon" href="../img/icon.png">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header"><div class="wrap">
+    <a class="brand" href="../"><img src="../img/icon.png" width="30" height="30" alt="">TallySeam</a>
+    <nav class="site-nav" aria-label="Main"><ul><li><a href="../features/">Features</a></li><li><a href="../explore/">Explore</a></li><li><a href="../guide/">Guide</a></li><li><a href="../map/">App map</a></li><li><a href="../faq/">FAQ</a></li><li><a href="../support.html">Support</a></li></ul></nav>
+  </div></header>
+  <main id="main" class="wrap" tabindex="-1">
+<h1>UI audit</h1><p class="lead">What was checked in the screens of TallySeam 2.5, what holds, and what is not good enough yet.</p>
+<div class="note"><p>This is our own review from December 27, 2026, not a certificate and not an outside audit. It used the source code, automated tests and pictures from the iPhone simulator. Nobody has gone through the app with an assistive feature on a real iPhone yet.</p></div>
+<h2>What was looked at</h2><ul class="nums"><li><strong>173</strong> screens, widgets and watch pages</li><li><strong>130</strong> of them seen in a simulator picture</li><li><strong>63</strong> seen at the largest text size</li><li><strong>54</strong> seen in dark mode</li></ul><p>43 screens have no picture yet. They were reviewed in the code only.</p>
+<h2>What holds</h2><ul><li>Text is easy to read against its background: 12.5 to 1 for body text, 5.7 to 1 for smaller notes. The usual minimum is 4.5 to 1.</li><li>Color never stands alone. Money in and money out have a sign, and states have a word.</li><li>Nothing from a receipt, a screenshot, speech or the watch is saved before you confirm it.</li><li>Every chart can be read as a table.</li><li>Motion stops when Reduce Motion is on.</li><li>The app was seen on small, medium and large iPhones.</li></ul>
+<h2>What is not good enough yet</h2><ul><li>Hide Income and Hide Net Worth cover Home and the Net Worth page. Some other pages still show amounts.</li><li>An entry that is only half typed is lost when the app locks.</li><li>Long titles can be cut at the largest text size.</li><li>The outlines of fields and chips are faint.</li><li>Budgets, bills, goals and loans are inside Settings, where they are not easy to find.</li><li>The page that records many rows of one screenshot has only been tested by its rules, not seen running. A row can be left out when the shop's name has a word like Tip, Tax or Discount in it. Compare the rows with your screenshot before you record them.</li><li>The app is in English only.</li></ul><p>These points are known. There is no date for them yet.</p>
+<h2>Accessibility in detail</h2>
+<div class="tw" tabindex="0" role="region" aria-label="Accessibility of TallySeam 2.5"><table><caption>Accessibility of TallySeam 2.5</caption><thead><tr><th scope=col>Subject</th><th scope=col>State</th><th scope=col>What we know</th></tr></thead><tbody><tr><th scope=row>VoiceOver</th><td>Partly</td><td>Labels and values are there. Not tried on a device.</td></tr><tr><th scope=row>Largest text</th><td>Partly</td><td>63 screens seen. Long titles can be cut.</td></tr><tr><th scope=row>Text contrast</th><td>Good</td><td>5.7 to 1 or more for normal text.</td></tr><tr><th scope=row>Without color</th><td>Good</td><td>Signs and words beside every color.</td></tr><tr><th scope=row>Reduce Motion</th><td>In the code</td><td>Every movement can be off. No picture of it yet.</td></tr><tr><th scope=row>Increase Contrast</th><td>Partly</td><td>Main colors get stronger. Outlines are still faint.</td></tr><tr><th scope=row>Touch size</th><td>Mostly</td><td>44 points is the rule. A few text links are not confirmed.</td></tr><tr><th scope=row>Voice Control, Switch Control, Bold Text</th><td>Not tested</td><td>No result yet.</td></tr></tbody></table></div>
+<h2>This website</h2><p>All 52 pages were opened by a script at three widths, and at phone width in dark mode too. Every picture that carries meaning has a description, no page scrolls sideways on a small phone, and there are no scripts, cookies or outside resources. It has not been tried with a screen reader yet.</p>
+<h2>Something in your way?</h2><p>Please write what happened, on which screen, on the <a href="../support.html">support page</a>. Leave out real names and amounts.</p><p>See also: <a href="../map/">every screen in the app map</a>, <a href="../design/">design</a>, <a href="../brand/">branding</a>.</p>
+  </main>
+  <footer class="site-footer"><div class="wrap">
+    <ul><li><a href="../features/">Features</a></li><li><a href="../explore/">Explore</a></li><li><a href="../guide/">Guide</a></li><li><a href="../map/">App map</a></li><li><a href="../design/">Design</a></li><li><a href="../brand/">Branding</a></li><li><a href="../ui-audit/">UI audit</a></li><li><a href="../releases/">Releases</a></li><li><a href="../faq/">FAQ</a></li><li><a href="../privacy.html">Privacy policy</a></li><li><a href="../support.html">Support</a></li><li><a href="https://github.com/aravindmarri/TallySeam">Source code</a></li></ul>
+    <p>&copy; 2026 Aravind Marri. Source code licensed under the Apache License 2.0. The TallySeam name and icon are reserved.</p>
+    <p>Apple, Apple Watch, iPhone, Face ID, Siri, Touch ID, Apple Intelligence and App Store are trademarks of Apple Inc., registered in the U.S. and other countries and regions.</p>
+  </div></footer>
+</body>
+</html>
