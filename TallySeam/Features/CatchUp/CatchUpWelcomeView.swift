@@ -36,6 +36,7 @@ struct CatchUpWelcomeView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Catch Up")
         .navigationBarTitleDisplayMode(.inline)

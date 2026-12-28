@@ -20,9 +20,13 @@ a calmer look with hidden amounts and achievement cards, Smart Check-Ins, Home b
 Control Center buttons, an Apple Watch app, sharing files to TallySeam, and entries prepared with Siri and Shortcuts, and version 2.4: a personal
 Getting Started, reminders for the next statement, your name on what you share, and one design for every screen. Version 2.4.1 has the corrections
 from the 2.4 release audit. Version 2.5 has the new widgets with privacy levels, and records every row of a list screenshot together.
+Version 2.6 is made for iPhone Duo.
 
 ### Added
 
+- Version 2.6: TallySeam fills both displays of iPhone Duo. On the open phone, Home and Reports show their cards in two columns, a
+  transaction opens beside the list, and lists and forms keep a width that is easy to read. Cards stay clear of the fold while the
+  phone is half open.
 - Version 2.5, widgets: four privacy levels in Settings > Widgets, each with an example. Maximum Privacy only offers quick actions, Private
   Progress shows rings and reviews, Spending Status says how you're doing without an amount, and Show Amounts shows what is left. With the app
   lock on, widgets no longer say "Locked": they offer quick actions, and you can choose progress or status for that time. Amounts are never

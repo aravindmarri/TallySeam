@@ -103,6 +103,7 @@ struct QuickCaptureView: View {
                 .motion(.expand, value: model.activity)
                 .motion(.expand, value: model.expenseKind)
             }
+            .readableWidth()
             .scrollDismissesKeyboard(.interactively)
             .brandScreen()
             .navigationTitle("Quick Add")
@@ -206,6 +207,7 @@ struct QuickCaptureView: View {
                     }
                 }
             }
+            .ownScrollMargins()
             .scrollClipDisabled()
             .onAppear { row.scrollTo(model.expenseKind) }
             .onChange(of: model.expenseKind) { _, kind in withMotion(.control) { row.scrollTo(kind) } }
@@ -426,6 +428,7 @@ struct QuickCaptureView: View {
                         }
                     }
                 }
+                .ownScrollMargins()
                 .scrollClipDisabled()
                 .accessibilityLabel(model.labels.source)
             }
@@ -534,6 +537,7 @@ struct QuickCaptureView: View {
                             }
                         }
                     }
+                    .ownScrollMargins()
                     .scrollClipDisabled()
                 }
             }
@@ -889,6 +893,7 @@ struct QuickCaptureView: View {
                     }
                 }
             }
+            .ownScrollMargins()
             .scrollClipDisabled()
             if let f = model.favorites.first(where: { fav in
                 model.entry.isEmpty && MerchantName.normalize(fav.merchant ?? fav.title) == MerchantName.normalize(model.draft.merchant.isEmpty ? model.draft.title : model.draft.merchant)
@@ -1132,7 +1137,7 @@ struct QuickCaptureView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .primaryAction) {
-            Button { openFullEditor() } label: { Image(systemName: "square.and.pencil") }
+            Button { openFullEditor() } label: { Label("Open Full Editor", systemImage: "square.and.pencil") }
                 .accessibilityLabel("Open full editor")
                 .disabled(!model.isEditing)
         }

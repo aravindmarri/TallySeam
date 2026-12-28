@@ -149,7 +149,7 @@ These checks are **not** compilation. Type errors, API misuse and test failures 
 
 ## Building on a Mac
 
-Requirements: macOS with **Xcode 26** (CI uses Xcode 26.6; iOS 17+ deployment target, Swift Testing) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: macOS with **Xcode 27.1 or later** (CI uses Xcode 27.2; iOS 17+ deployment target, Swift Testing) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 XcodeGen is a build-time tool only; the app has no dependencies.
 
 ```bash

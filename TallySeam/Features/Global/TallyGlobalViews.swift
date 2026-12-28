@@ -151,7 +151,7 @@ struct TallyGlobalView: View {
         .unavailable(when: cannotRead)
         .screenTitle("Tally Global")
         .toolbar {
-            Button { recording = true } label: { Image(systemName: "paperplane") }
+            Button { recording = true } label: { Label("Record Money Sent", systemImage: "paperplane") }
                 .accessibilityLabel("Record money sent")
         }
         .sheet(isPresented: $recording) {
@@ -360,7 +360,7 @@ struct ExchangeRatesView: View {
         .brandScreen()
         .screenTitle("Your Exchange Rates")
         .toolbar {
-            Button { editing = newRate() } label: { Image(systemName: "plus") }
+            Button { editing = newRate() } label: { Label("Add Rate", systemImage: "plus") }
                 .accessibilityLabel("Add rate")
         }
         .sheet(item: $editing) { r in

@@ -219,6 +219,7 @@ struct VoiceCaptureScreen: View {
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
+        .readableWidth()
         .brandScreen()
     }
 

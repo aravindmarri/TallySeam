@@ -167,7 +167,7 @@ struct SubscriptionsView: View {
         .unavailable(when: RecordsRead.failed(_allBills.fetchError, _transactions.fetchError, _categories.fetchError))
         .screenTitle("Subscriptions")
         .toolbar {
-            Button { app.presentQuickCapture(.newObligation(.subscription)) } label: { Image(systemName: "plus") }
+            Button { app.presentQuickCapture(.newObligation(.subscription)) } label: { Label("Add Subscription", systemImage: "plus") }
                 .accessibilityLabel("Add subscription")
         }
         .alert("Rename Type", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {

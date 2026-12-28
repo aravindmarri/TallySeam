@@ -30,3 +30,7 @@ Third-party software
 
 The app bundles no third-party libraries. It uses only Apple system
 frameworks provided by iOS.
+
+One file used only to test the app, tools/ci_duo_hinge.m, comes from
+https://github.com/tosbaha/duo-fold-control, Copyright (c) 2026 Mustafa Dur,
+under the MIT License. The license is in the file.

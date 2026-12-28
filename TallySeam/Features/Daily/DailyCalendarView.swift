@@ -31,6 +31,7 @@ struct DailyCalendarView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Review History")
         .navigationBarTitleDisplayMode(.inline)

@@ -111,7 +111,7 @@ struct SavingsGoalsView: View {
         .unavailable(when: cannotRead)
         .screenTitle("Savings Goals")
         .toolbar {
-            Button { editing = .new(currencyCode: currency, kind: .goal) } label: { Image(systemName: "plus") }
+            Button { editing = .new(currencyCode: currency, kind: .goal) } label: { Label("Add Goal", systemImage: "plus") }
                 .accessibilityLabel("Add goal")
         }
         .sheet(item: $editing) { route in

@@ -171,7 +171,7 @@ Type errors, API misuse and test failures only show up in CI or on a Mac.
 
 ### On a Mac
 
-Requirements: macOS with Xcode 26 (CI uses Xcode 26.6), and XcodeGen.
+Requirements: macOS with Xcode 27.1 or later (CI uses Xcode 27.2), and XcodeGen.
 
 ```bash
 brew install xcodegen

@@ -48,6 +48,7 @@ struct InvestmentsView: View {
             .padding(.horizontal)
             .padding(.bottom, Theme.spacing)
         }
+        .readableWidth()
         .brandScreen()
         .unavailable(when: RecordsRead.failed(_investments.fetchError, _snapshots.fetchError))
         .navigationTitle("Investments")

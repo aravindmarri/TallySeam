@@ -1,7 +1,7 @@
 #!/bin/sh
 # Selects the pinned Xcode so every job builds with the same toolchain. A newer Xcode on the
-# runner image is never picked up by surprise (CodeQL's Swift analysis also supports only
-# Xcode 26 or earlier). To update: change XCODE_VERSION in the workflows.
+# runner image is never picked up by surprise. codeql.yml pins an older one, because CodeQL's
+# Swift analysis supports only Xcode 26 or earlier. To update: change XCODE_VERSION in the workflows.
 set -eu
 : "${XCODE_VERSION:?set XCODE_VERSION}"
 X="/Applications/Xcode_${XCODE_VERSION}.app"

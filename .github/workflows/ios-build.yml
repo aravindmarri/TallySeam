@@ -20,14 +20,15 @@ env:
   # Must match PRODUCT_BUNDLE_IDENTIFIER of the app in project.yml. Keeping it stable lets a re-signed
   # build install over the previous one and keep the app's data.
   EXPECTED_BUNDLE_ID: io.github.aravindmarri.tallyseam
-  # The Xcode every job builds with (tools/ci_select_xcode.sh). Xcode 26 meets Apple's current
-  # App Store upload requirement and is the newest Xcode CodeQL can analyse Swift with.
-  XCODE_VERSION: "26.6"
+  # The Xcode every job builds with (tools/ci_select_xcode.sh). An app fills both
+  # displays of iPhone Duo only when it is built with Xcode 27.1 or later. codeql.yml stays on Xcode 26, the newest
+  # CodeQL can analyse Swift with, so what needs the iOS 27 SDK is inside `#if compiler(>=6.4)`.
+  XCODE_VERSION: "27.2"
 
 jobs:
   build-and-test:
     name: Simulator build and tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: read
@@ -65,17 +66,18 @@ jobs:
       - name: Pick an iPhone simulator
         id: sim
         run: |
-          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones).
+          # Newest iOS runtime that the pinned Xcode's SDK can run (the image may have newer ones), on an ordinary iPhone.
+          # iPhone Duo has its own tests (ui-audit.yml, suite duo).
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
           UDID=$(xcrun simctl list devices available --json | SDK="$SDK" python3 -c '
           import json, os, sys
           data = json.load(sys.stdin)["devices"]
           sdk = [int(p) for p in os.environ["SDK"].split(".")]
-          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")]
+          version = lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")[:2]]
           ios = sorted((k for k in data if "iOS" in k and version(k) <= sdk), key=version, reverse=True)
           for runtime in ios:
               for d in data[runtime]:
-                  if d["name"].startswith("iPhone"):
+                  if d["name"].startswith("iPhone") and "Duo" not in d["name"]:
                       print(d["udid"]); sys.exit(0)
           sys.exit("no iPhone simulator found")')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -178,7 +180,7 @@ jobs:
   # scheme builds the complications too.
   embedded-parts:
     name: Widgets, Share extension and Apple Watch builds
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: read
@@ -232,7 +234,7 @@ jobs:
     name: Unsigned device archive (IPA for re-signing)
     # Only archive code whose tests passed.
     needs: build-and-test
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: read

@@ -96,12 +96,13 @@ struct TallyRingsDetailView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle("Tally Rings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showInfo = true } label: { Image(systemName: "info.circle") }.accessibilityLabel("How Tally Rings work")
+                Button { showInfo = true } label: { Label("How Tally Rings Work", systemImage: "info.circle") }.accessibilityLabel("How Tally Rings work")
             }
         }
         .sheet(isPresented: $showInfo) { TallyRingsInfoSheet() }
@@ -185,6 +186,7 @@ struct TallyRingDetailView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -284,6 +286,7 @@ struct TallyRingsInfoSheet: View {
                 }
                 .padding()
             }
+            .readableWidth()
             .brandScreen()
             .navigationTitle("Tally Rings")
             .navigationBarTitleDisplayMode(.inline)

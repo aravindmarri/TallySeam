@@ -144,6 +144,7 @@ struct LoanSetupView: View {
             }
             .padding()
         }
+        .readableWidth()
         .brandScreen()
     }
 

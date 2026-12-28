@@ -84,6 +84,7 @@ struct FinancialInboxView: View {
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .searchable(text: $search, prompt: "Search the inbox")
         .brandScreen()
+        .readableWidth()
         .navigationTitle(day == nil ? "Financial Inbox" : "Inbox for this day")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -184,6 +185,7 @@ struct FinancialInboxView: View {
                 }
                 .padding(.vertical, 2)
             }
+            .ownScrollMargins()
             .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
         }
     }
@@ -224,7 +226,7 @@ struct FinancialInboxView: View {
                     Button { confirmSuggestAgain = true } label: { Label("Suggest Set-Aside Duplicates Again", systemImage: "arrow.uturn.backward") }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Label("Sort and Select", systemImage: "ellipsis.circle")
             }
             .accessibilityLabel("Sort and select")
         }
