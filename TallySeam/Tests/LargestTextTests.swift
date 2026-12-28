@@ -35,4 +35,15 @@ final class LargestTextTests: XCTestCase {
         XCTAssertTrue(ChartMonthWords.range(july, december).contains(" to "))
         XCTAssertFalse(ChartMonthWords.range(july, july).contains(" to "))
     }
+
+    func testTheBarsOfARankedChartShareOneScale() {
+        func slice(_ minorUnits: Int64) -> ChartSlice { ChartSlice(id: "\(minorUnits)", label: "Card", colorIdentifier: "gray", minorUnits: minorUnits) }
+        let slices = [slice(20_000), slice(5_000), slice(1)]
+        XCTAssertEqual(RankedBarChart.share(of: 20_000, in: slices), 1)
+        XCTAssertEqual(RankedBarChart.share(of: 5_000, in: slices), 0.25)
+        // Small and zero amounts still show a bar, and nothing is divided by zero.
+        XCTAssertEqual(RankedBarChart.share(of: 1, in: slices), 0.02)
+        XCTAssertEqual(RankedBarChart.share(of: 0, in: [slice(0)]), 0.02)
+        XCTAssertEqual(RankedBarChart.share(of: -500, in: slices), 0.02)
+    }
 }

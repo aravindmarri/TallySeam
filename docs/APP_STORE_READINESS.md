@@ -81,8 +81,8 @@ look finished, but App Store Connect was not looked at again.
 
 | Requirement | Status |
 |---|---|
-| Built with Xcode 26 and the iOS 26 SDK or later (since 28 April 2026) | CI is set to Xcode 27.2 on `xcode-27` from version 2.6. **Not run yet** |
-| iPhone Duo: fills both displays (needs Xcode 27.1 or later) | Written for version 2.6. **Not run yet**, neither on the simulator nor on a device |
+| Built with Xcode 26 and the iOS 26 SDK or later (since 28 April 2026) | CI is set to Xcode 27.2 on `xcode-27` from version 2.6. Builds and unit tests pass there |
+| iPhone Duo: fills both displays (needs Xcode 27.1 or later) | In version 2.6. Screen tests pass on the simulator, closed, half open and open. **Not tested on a device yet** |
 | Deployment target iOS 13 or later (since 9 September 2026) | Done: iOS 17.0 |
 | App icon 1024 x 1024, opaque, no alpha ([HIG](https://developer.apple.com/design/human-interface-guidelines/app-icons)) | Done: RGB, no alpha channel |
 | Privacy manifest with required-reason APIs ([docs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)) | Done: UserDefaults CA92.1, DiskSpace E174.1, FileTimestamp C617.1; no tracking, no collected data |
