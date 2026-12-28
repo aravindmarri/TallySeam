@@ -99,14 +99,17 @@ final class DuoUITests: EntryUITestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 10), "The list is there from the start.")
             row.tap()
             settle(2)
+            // Another row: the open transaction has a line with the name of its merchant too.
+            let other = app.cells.containing(NSPredicate(format: "label CONTAINS 'Quick Fuel'")).firstMatch
             XCTAssertTrue(app.buttons["Edit"].firstMatch.waitForExistence(timeout: 10), "The transaction is open.")
             captureDuo("\(pose.rawValue)-transaction\(upright ? "-upright" : "")")
             if pose == .closed {
-                XCTAssertFalse(row.isHittable, "It covers the list.")
-                app.navigationBars.buttons.firstMatch.tap()
-                XCTAssertTrue(row.waitForExistence(timeout: 10), "Back returns to the list.")
+                XCTAssertFalse(other.exists && other.isHittable, "It covers the list.")
+                app.buttons["BackButton"].firstMatch.tap()
+                settle(2)
+                XCTAssertTrue(other.waitForExistence(timeout: 10) && other.isHittable, "Back returns to the list.")
             } else {
-                XCTAssertTrue(row.isHittable, "The list stays beside it.")
+                XCTAssertTrue(other.isHittable, "The list stays beside it.")
             }
         }
     }

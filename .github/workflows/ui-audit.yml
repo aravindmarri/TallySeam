@@ -446,7 +446,7 @@ jobs:
     name: iPhone Duo (${{ matrix.pose }})
     if: inputs.suite == 'duo'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -512,7 +512,9 @@ jobs:
           build/duo-hinge -d "$UDID" "$ANGLE"
           sleep 10
 
+      # Usually 8 minutes. The limits stop a simulator that hangs early enough for its log and pictures to be kept.
       - name: Run the tests
+        timeout-minutes: 30
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           # xcodebuild hands variables with this prefix to the tests, without it.
@@ -523,6 +525,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build/DerivedData \
             -resultBundlePath build/Duo.xcresult \
             -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300 \
             -only-testing:TallySeamUITests/DuoUITests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
             > build/logs/duo.log 2>&1 && rc=0 || rc=$?
